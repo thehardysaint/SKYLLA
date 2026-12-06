@@ -1,5 +1,7 @@
 package com.hardysaint.skylla.economy;
 
+import com.hardysaint.skylla.chest.ChestService;
+import com.hardysaint.skylla.chest.ChestTier;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.data.ProfileService;
@@ -309,12 +311,18 @@ public final class EconomyService {
                     RuneMetadataService.isEnabled(def),
                     RuneMetadataService.discoveryHintKey(def)));
         }
+        List<S2CSyncEconomyPacket.ChestTierInfo> chests = new ArrayList<>();
+        for (ChestTier tier : ChestService.allTiers()) {
+            chests.add(S2CSyncEconomyPacket.ChestTierInfo.fromTier(tier));
+        }
         return S2CSyncEconomyPacket.fromServer(
                 listings,
+                chests,
                 ItemValueService.effectiveSellableValues(),
                 ItemValueService.currentBlacklistView(),
                 SkyllaConfig.storeEnabled(),
                 SkyllaConfig.sellingEnabled(),
+                SkyllaConfig.chestsEnabled(),
                 SkyllaConfig.sellAllowEnchanted(),
                 SkyllaConfig.sellAllowDamaged(),
                 SkyllaConfig.sellScaleByDurability(),

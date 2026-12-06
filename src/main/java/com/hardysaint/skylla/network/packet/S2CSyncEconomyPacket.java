@@ -1,5 +1,6 @@
 package com.hardysaint.skylla.network.packet;
 
+import com.hardysaint.skylla.chest.ChestTier;
 import com.hardysaint.skylla.client.ClientPacketHandlers;
 import com.hardysaint.skylla.economy.ItemValueService;
 import net.minecraft.network.FriendlyByteBuf;
@@ -17,19 +18,21 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * Authoritative server → client snapshot of Rune Store listings and item-selling rules/values.
- * Sent on login, datapack reload, and server config reload so remote clients always display exact
- * server prices instead of guessing from local defaults.
+ * Authoritative server → client snapshot of Rune Store listings, Rune Chest tiers, and item-selling
+ * rules/values. Sent on login, datapack reload, and server config reload so remote clients always
+ * display exact server prices and odds instead of guessing from local defaults.
  */
 public record S2CSyncEconomyPacket(
         boolean storeEnabled,
         boolean sellingEnabled,
+        boolean chestsEnabled,
         boolean allowEnchanted,
         boolean allowDamaged,
         boolean scaleByDurability,
         boolean allowCreative,
         double payoutMultiplier,
         List<StoreListing> storeListings,
+        List<ChestTierInfo> chestTiers,
         Map<ResourceLocation, Long> itemValues,
         Set<ResourceLocation> blacklistedItems,
         Set<ResourceLocation> blacklistedTags
@@ -45,9 +48,63 @@ public record S2CSyncEconomyPacket(
             String discoveryHintKey) {
     }
 
+    public record ChestTierInfo(
+            ResourceLocation id,
+            long price,
+            boolean enabled,
+            int accentColor,
+            Map<ResourceLocation, Integer> runeWeights,
+            int cashback0Weight,
+            int cashback20Weight,
+            int cashback50Weight,
+            int duplicateCashbackPercent) {
+
+        public static ChestTierInfo fromTier(final ChestTier tier) {
+            return new ChestTierInfo(
+                    tier.id(), tier.price(), tier.enabled(), tier.accentColor(), tier.runeWeights(),
+                    tier.cashback0Weight(), tier.cashback20Weight(), tier.cashback50Weight(),
+                    tier.duplicateCashbackPercent());
+        }
+
+        public long totalRuneWeight() {
+            long sum = 0L;
+            for (int w : runeWeights.values()) {
+                sum += Math.max(0, w);
+            }
+            return sum;
+        }
+
+        public long totalWeight() {
+            return totalRuneWeight() + cashback0Weight + cashback20Weight + cashback50Weight;
+        }
+
+        public double runeChancePercent() {
+            long total = totalWeight();
+            return total <= 0L ? 0.0D : totalRuneWeight() * 100.0D / total;
+        }
+
+        public double weightPercent(final long weight) {
+            long total = totalWeight();
+            return total <= 0L || weight <= 0L ? 0.0D : weight * 100.0D / total;
+        }
+
+        public ResourceLocation icon() {
+            return ResourceLocation.fromNamespaceAndPath(id.getNamespace(), "textures/gui/chests/" + id.getPath() + ".png");
+        }
+
+        public String translationKey() {
+            return "chest." + id.getNamespace() + "." + id.getPath();
+        }
+
+        public String descriptionKey() {
+            return translationKey() + ".desc";
+        }
+    }
+
     public void encode(final FriendlyByteBuf buf) {
         buf.writeBoolean(storeEnabled);
         buf.writeBoolean(sellingEnabled);
+        buf.writeBoolean(chestsEnabled);
         buf.writeBoolean(allowEnchanted);
         buf.writeBoolean(allowDamaged);
         buf.writeBoolean(scaleByDurability);
@@ -61,6 +118,23 @@ public record S2CSyncEconomyPacket(
             buf.writeBoolean(listing.purchasable());
             buf.writeBoolean(listing.enabled());
             buf.writeUtf(listing.discoveryHintKey(), 256);
+        }
+
+        buf.writeVarInt(chestTiers.size());
+        for (ChestTierInfo tier : chestTiers) {
+            buf.writeResourceLocation(tier.id());
+            buf.writeLong(tier.price());
+            buf.writeBoolean(tier.enabled());
+            buf.writeInt(tier.accentColor());
+            buf.writeVarInt(tier.runeWeights().size());
+            for (Map.Entry<ResourceLocation, Integer> entry : tier.runeWeights().entrySet()) {
+                buf.writeResourceLocation(entry.getKey());
+                buf.writeVarInt(entry.getValue());
+            }
+            buf.writeVarInt(tier.cashback0Weight());
+            buf.writeVarInt(tier.cashback20Weight());
+            buf.writeVarInt(tier.cashback50Weight());
+            buf.writeVarInt(tier.duplicateCashbackPercent());
         }
 
         buf.writeVarInt(itemValues.size());
@@ -83,6 +157,7 @@ public record S2CSyncEconomyPacket(
     public static S2CSyncEconomyPacket decode(final FriendlyByteBuf buf) {
         boolean storeEnabled = buf.readBoolean();
         boolean sellingEnabled = buf.readBoolean();
+        boolean chestsEnabled = buf.readBoolean();
         boolean allowEnchanted = buf.readBoolean();
         boolean allowDamaged = buf.readBoolean();
         boolean scaleByDurability = buf.readBoolean();
@@ -100,6 +175,29 @@ public record S2CSyncEconomyPacket(
             listings.add(new StoreListing(runeId, price, purchasable, enabled, hintKey));
         }
 
+        int chestCount = readBoundedCount(buf, 256);
+        List<ChestTierInfo> chests = new ArrayList<>(Math.min(chestCount, 16));
+        for (int i = 0; i < chestCount; i++) {
+            ResourceLocation id = buf.readResourceLocation();
+            long price = Math.max(0L, buf.readLong());
+            boolean enabled = buf.readBoolean();
+            int accent = buf.readInt() & 0xFFFFFF;
+            int runeCount = readBoundedCount(buf, MAX_LISTINGS);
+            Map<ResourceLocation, Integer> runeWeights = new LinkedHashMap<>();
+            for (int r = 0; r < runeCount; r++) {
+                ResourceLocation runeId = buf.readResourceLocation();
+                int weight = Math.max(0, buf.readVarInt());
+                if (weight > 0) {
+                    runeWeights.put(runeId, weight);
+                }
+            }
+            int w0 = Math.max(0, buf.readVarInt());
+            int w20 = Math.max(0, buf.readVarInt());
+            int w50 = Math.max(0, buf.readVarInt());
+            int dupPercent = Math.max(0, Math.min(100, buf.readVarInt()));
+            chests.add(new ChestTierInfo(id, price, enabled, accent, Map.copyOf(runeWeights), w0, w20, w50, dupPercent));
+        }
+
         int valueCount = readBoundedCount(buf, MAX_ITEM_VALUES);
         Map<ResourceLocation, Long> values = new LinkedHashMap<>();
         for (int i = 0; i < valueCount; i++) {
@@ -113,9 +211,10 @@ public record S2CSyncEconomyPacket(
         Set<ResourceLocation> blacklistItems = readIds(buf);
         Set<ResourceLocation> blacklistTags = readIds(buf);
         return new S2CSyncEconomyPacket(
-                storeEnabled, sellingEnabled, allowEnchanted, allowDamaged, scaleByDurability, allowCreative,
+                storeEnabled, sellingEnabled, chestsEnabled, allowEnchanted, allowDamaged, scaleByDurability, allowCreative,
                 Double.isNaN(payoutMultiplier) ? 1.0D : Math.max(0.0D, payoutMultiplier),
-                List.copyOf(listings), Map.copyOf(values), Set.copyOf(blacklistItems), Set.copyOf(blacklistTags));
+                List.copyOf(listings), List.copyOf(chests), Map.copyOf(values),
+                Set.copyOf(blacklistItems), Set.copyOf(blacklistTags));
     }
 
     private static int readBoundedCount(final FriendlyByteBuf buf, final int max) {
@@ -135,21 +234,23 @@ public record S2CSyncEconomyPacket(
         return ids;
     }
 
-    /** Server-side factory combining config, datapack sell tables, and rune metadata. */
+    /** Server-side factory combining config, datapack tables, chest tiers, and rune metadata. */
     public static S2CSyncEconomyPacket fromServer(
             final List<StoreListing> listings,
+            final List<ChestTierInfo> chests,
             final Map<ResourceLocation, Long> values,
             final ItemValueService.ParsedConfigView blacklist,
             final boolean storeEnabled,
             final boolean sellingEnabled,
+            final boolean chestsEnabled,
             final boolean allowEnchanted,
             final boolean allowDamaged,
             final boolean scaleByDurability,
             final boolean allowCreative,
             final double payoutMultiplier) {
         return new S2CSyncEconomyPacket(
-                storeEnabled, sellingEnabled, allowEnchanted, allowDamaged, scaleByDurability, allowCreative,
-                payoutMultiplier, List.copyOf(listings), Map.copyOf(values),
+                storeEnabled, sellingEnabled, chestsEnabled, allowEnchanted, allowDamaged, scaleByDurability, allowCreative,
+                payoutMultiplier, List.copyOf(listings), List.copyOf(chests), Map.copyOf(values),
                 Set.copyOf(blacklist.blacklistItems()), Set.copyOf(blacklist.blacklistTags()));
     }
 

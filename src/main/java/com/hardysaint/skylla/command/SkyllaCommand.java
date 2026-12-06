@@ -1,6 +1,10 @@
 package com.hardysaint.skylla.command;
 
 import com.hardysaint.skylla.Skylla;
+import com.hardysaint.skylla.chest.ChestOpenResult;
+import com.hardysaint.skylla.chest.ChestOutcome;
+import com.hardysaint.skylla.chest.ChestService;
+import com.hardysaint.skylla.chest.ChestTier;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.ActivationResult;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
@@ -196,6 +200,15 @@ public final class SkyllaCommand {
         root.then(sell);
 
         root.then(Commands.literal("value").executes(SkyllaCommand::inspectHeldValue));
+
+        var chest = Commands.literal("chest");
+        chest.then(Commands.literal("list").executes(SkyllaCommand::listChests));
+        chest.then(Commands.literal("open")
+                .then(Commands.argument("tier", ResourceLocationArgument.id())
+                        .suggests((ctx, builder) -> SharedSuggestionProvider.suggestResource(
+                                ChestService.allTiers().stream().filter(ChestTier::enabled).map(ChestTier::id), builder))
+                        .executes(ctx -> openChest(ctx, ResourceLocationArgument.getId(ctx, "tier")))));
+        root.then(chest);
 
         dispatcher.register(root);
     }
@@ -434,6 +447,51 @@ public final class SkyllaCommand {
                 Component.translatable(quote.result().translationKey()).withStyle(ChatFormatting.RED))
                 .withStyle(ChatFormatting.GRAY), false);
         return 0;
+    }
+
+    private static int listChests(final CommandContext<CommandSourceStack> ctx) {
+        CommandSourceStack src = ctx.getSource();
+        src.sendSuccess(() -> Component.translatable("message.skylla.chest.list_header")
+                .withStyle(ChatFormatting.LIGHT_PURPLE), false);
+        for (ChestTier tier : ChestService.allTiers()) {
+            src.sendSuccess(() -> Component.literal("- ")
+                    .append(Component.translatable(tier.translationKey())
+                            .withStyle(style -> style.withColor(tier.accentColor())))
+                    .append(Component.literal(" [" + tier.id() + "] ").withStyle(ChatFormatting.DARK_GRAY))
+                    .append(Component.translatable("message.skylla.chest.list_entry",
+                            tier.price(), formatNumber(ChestService.effectiveTotalWeight(tier) <= 0L
+                                    ? 0.0D
+                                    : ChestService.eligibleRuneWeights(tier).values().stream().mapToLong(i -> i).sum()
+                                    * 100.0D / ChestService.effectiveTotalWeight(tier)))
+                            .withStyle(ChatFormatting.GOLD)), false);
+        }
+        return ChestService.allTiers().size();
+    }
+
+    private static int openChest(final CommandContext<CommandSourceStack> ctx, final ResourceLocation tierId)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        ChestOpenResult result = ChestService.openChest(player, tierId);
+        if (!result.changed()) {
+            ctx.getSource().sendFailure(Component.translatable(result.status().translationKey()));
+            return 0;
+        }
+        ChestOutcome outcome = result.outcome();
+        if (outcome != null && outcome.runeUnlocked() && outcome.runeId() != null) {
+            RuneDefinition def = RuneRegistry.get(outcome.runeId()).orElse(null);
+            ChestTier tier = ChestService.getTier(tierId).orElse(null);
+            if (def != null && tier != null) {
+                ctx.getSource().sendSuccess(() -> Component.translatable("message.skylla.chest.won_rune",
+                        Component.translatable(tier.translationKey()),
+                        Component.translatable(def.translationKey()).withStyle(def.rarity().chatFormatting())), false);
+            }
+            return 1;
+        }
+        if (outcome != null) {
+            ctx.getSource().sendSuccess(() -> Component.translatable("message.skylla.chest.cashback_receipt",
+                    outcome.cashbackCoins(), outcome.cashbackPercent()).withStyle(ChatFormatting.GOLD), false);
+        }
+        return 1;
     }
 
     private static Component yesNo(final boolean value) {

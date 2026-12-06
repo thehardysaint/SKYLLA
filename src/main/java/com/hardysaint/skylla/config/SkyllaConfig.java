@@ -42,6 +42,7 @@ public final class SkyllaConfig {
 
     private static final ForgeConfigSpec.LongValue STARTING_RUNIC_COINS;
     private static final ForgeConfigSpec.BooleanValue STORE_ENABLED;
+    private static final ForgeConfigSpec.BooleanValue CHESTS_ENABLED;
     private static final ForgeConfigSpec.LongValue LIFESTEAL_STORE_PRICE;
     private static final ForgeConfigSpec.LongValue SHURA_STORE_PRICE;
 
@@ -125,6 +126,10 @@ public final class SkyllaConfig {
         STORE_ENABLED = builder
                 .comment("Allow players to buy store-purchasable runes with Runic Coins in the Rune Store.")
                 .define("storeEnabled", true);
+        CHESTS_ENABLED = builder
+                .comment("Allow players to open datapack-defined Rune Chests (weighted rune or 0/20/50% cashback). "
+                        + "Tiers are defined in data/<namespace>/skylla/chests/*.json.")
+                .define("chestsEnabled", true);
         LIFESTEAL_STORE_PRICE = builder
                 .comment("Base Rune Store price of Lifesteal (datapack rune metadata may override).")
                 .defineInRange("lifestealStorePrice", 500L, 0L, Long.MAX_VALUE);
@@ -299,6 +304,10 @@ public final class SkyllaConfig {
 
     public static boolean storeEnabled() {
         return STORE_ENABLED.get();
+    }
+
+    public static boolean chestsEnabled() {
+        return CHESTS_ENABLED.get();
     }
 
     public static boolean sellingEnabled() {

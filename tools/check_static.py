@@ -16,7 +16,7 @@ IMPORT_RE = re.compile(r"^import\s+([\w.]+);", re.M)
 CLIENT_PREFIXES = ("net.minecraft.client.", "net.minecraftforge.client.", "org.lwjgl.")
 TRANSLATABLE_RE = re.compile(r'Component\.translatable\(\s*"([\w.]+)"')
 LANG_LITERAL_RE = re.compile(
-    r'"((?:message|gui|state|rarity|key|screen|rune_category)\.skylla\.[\w.]*[\w])"'
+    r'"((?:message|gui|state|rarity|key|screen|rune_category|chest)\.skylla\.[\w.]*[\w])"'
 )
 
 

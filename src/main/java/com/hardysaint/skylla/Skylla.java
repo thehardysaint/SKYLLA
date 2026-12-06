@@ -1,5 +1,6 @@
 package com.hardysaint.skylla;
 
+import com.hardysaint.skylla.chest.ChestReloadListener;
 import com.hardysaint.skylla.client.SkyllaClient;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.PlayerProfileCapability;
@@ -61,6 +62,7 @@ public final class Skylla {
         event.addListener(new RuneMetadataReloadListener());
         event.addListener(new DiscoveryReloadListener());
         event.addListener(new SellValueReloadListener());
+        event.addListener(new ChestReloadListener());
     }
 
     private void onConfigReloaded(final ModConfigEvent.Reloading event) {
