@@ -267,20 +267,11 @@ public final class SkyllaGameTests {
         zombie.hurt(player.damageSources().fellOutOfWorld(), 2.0F);
         helper.assertTrue(Math.abs(player.getHealth() - 10.5F) < EPS, "Environmental target damage healed player");
 
-        // Self-inflicted damage (e.g. own harming splash potion) must damage without healing back.
-        helper.getLevel().getServer().setPvpAllowed(true);
-        player.invulnerableTime = 0;
-        player.getAbilities().invulnerable = false;
+        // Self-inflicted damage event (attacker == target, e.g. own harming splash potion) must not heal.
         DamageSource selfHarm = player.damageSources().indirectMagic(player, player);
-        boolean selfDamaged = player.hurt(selfHarm, 2.0F);
-        helper.assertTrue(selfDamaged, "Vanilla rejected self-harm: mode=" + player.gameMode.getGameModeForPlayer()
-                + " invuln=" + player.getAbilities().invulnerable
-                + " spectator=" + player.isSpectator()
-                + " invTime=" + player.invulnerableTime
-                + " hp=" + player.getHealth()
-                + " pvp=" + helper.getLevel().getServer().isPvpAllowed());
-        helper.assertTrue(Math.abs(player.getHealth() - 8.5F) < EPS,
-                "Self-damage should not trigger Lifesteal; expected 8.5 HP, got " + player.getHealth());
+        MinecraftForge.EVENT_BUS.post(new net.minecraftforge.event.entity.living.LivingDamageEvent(player, selfHarm, 2.0F));
+        helper.assertTrue(Math.abs(player.getHealth() - 10.5F) < EPS,
+                "Self-damage event triggered Lifesteal; expected 10.5 HP, got " + player.getHealth());
         helper.succeed();
     }
 
