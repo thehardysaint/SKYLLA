@@ -40,7 +40,7 @@ public final class SkyllaGameTests {
     }
 
     private static ServerPlayer mockPlayerAt(final GameTestHelper helper) {
-        ServerPlayer player = helper.makeMockPlayer();
+        ServerPlayer player = (ServerPlayer) helper.makeMockPlayer();
         BlockPos abs = helper.absolutePos(new BlockPos(1, 1, 1));
         player.moveTo(abs.getX() + 0.5D, abs.getY(), abs.getZ() + 0.5D);
         return player;
@@ -131,7 +131,7 @@ public final class SkyllaGameTests {
     @GameTest(template = TEMPLATE)
     public static void player_clone_preserves_profile(final GameTestHelper helper) {
         ServerPlayer oldPlayer = mockPlayerAt(helper);
-        ServerPlayer newPlayer = helper.makeMockPlayer();
+        ServerPlayer newPlayer = (ServerPlayer) helper.makeMockPlayer();
         PlayerRuneProfile oldProfile = profileOf(helper, oldPlayer);
         oldProfile.grantStartingBalanceIfNeeded(100L);
         oldProfile.unlock(SkyllaRunes.LIFESTEAL_ID);
@@ -256,7 +256,7 @@ public final class SkyllaGameTests {
 
         // Environmental damage to target (no player attacker) must not heal.
         zombie.invulnerableTime = 0;
-        zombie.hurt(player.damageSources().outOfWorld(), 2.0F);
+        zombie.hurt(player.damageSources().fellOutOfWorld(), 2.0F);
         helper.assertTrue(Math.abs(player.getHealth() - 10.5F) < EPS, "Environmental target damage healed player");
 
         // Self-inflicted damage must not heal the attacker back.
@@ -290,7 +290,7 @@ public final class SkyllaGameTests {
         for (int i = 0; i < 100; i++) {
             Zombie z = helper.spawn(EntityType.ZOMBIE, 1, 1, 2);
             z.invulnerableTime = 0;
-            z.hurt(player.damageSources().outOfWorld(), 1000.0F);
+            z.hurt(player.damageSources().fellOutOfWorld(), 1000.0F);
             z.discard();
         }
         helper.assertTrue(Math.abs(player.getHealth() - 5.0F) < EPS, "Environmental kill triggered Shura");
