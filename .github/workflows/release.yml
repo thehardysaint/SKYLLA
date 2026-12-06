@@ -105,6 +105,28 @@ jobs:
             ls -la build/libs/
             exit 1
           fi
+          python3 - "build/libs/$JAR" "${{ steps.meta.outputs.version }}" <<'EOF'
+          import json, sys, zipfile
+          jar_path, version = sys.argv[1], sys.argv[2]
+          with zipfile.ZipFile(jar_path) as z:
+              names = set(z.namelist())
+              manifest = z.read("META-INF/MANIFEST.MF").decode("utf-8")
+              mods = z.read("META-INF/mods.toml").decode("utf-8")
+              json.loads(z.read("assets/skylla/lang/en_us.json").decode("utf-8"))
+              assert f"Implementation-Version: {version}" in manifest, "MANIFEST Implementation-Version mismatch"
+              assert f'version="{version}"' in mods, "mods.toml version mismatch"
+              for required in (
+                  "skylla_logo.png",
+                  "pack.png",
+                  "assets/skylla/textures/gui/runes/lifesteal.png",
+                  "assets/skylla/textures/gui/runes/shura.png",
+                  "assets/skylla/textures/gui/runes/rune_unknown.png",
+                  "com/hardysaint/skylla/client/gui/RuneMenuScreen.class",
+                  "com/hardysaint/skylla/economy/EconomyService.class",
+              ):
+                  assert required in names, f"Missing jar entry: {required}"
+          print(f"Verified jar contents of {jar_path} ({len(names)} entries)")
+          EOF
           cp "build/libs/$JAR" "out/$JAR"
           sha256sum "out/$JAR" > "out/$JAR.sha256"
 

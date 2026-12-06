@@ -23,6 +23,9 @@ public final class RuneMetadataService {
     }
 
     public static boolean isEnabled(final RuneDefinition definition) {
+        if (!SkyllaConfig.runeEnabled(definition.id())) {
+            return false;
+        }
         RuneMetadataOverride override = overrides.get(definition.id());
         return override == null || override.enabled() == null || override.enabled();
     }

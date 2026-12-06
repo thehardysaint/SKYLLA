@@ -8,6 +8,11 @@ import com.hardysaint.skylla.data.ProfileService;
 import com.hardysaint.skylla.discovery.DiscoveryResult;
 import com.hardysaint.skylla.discovery.DiscoverySource;
 import com.hardysaint.skylla.economy.CoinReason;
+import com.hardysaint.skylla.economy.EconomyService;
+import com.hardysaint.skylla.economy.ItemValueService;
+import com.hardysaint.skylla.economy.PurchaseResult;
+import com.hardysaint.skylla.economy.SaleQuote;
+import com.hardysaint.skylla.economy.SaleSummary;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneMetadataService;
 import com.hardysaint.skylla.rune.RuneRegistry;
@@ -25,6 +30,7 @@ import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -60,6 +66,16 @@ public final class SkyllaCommand {
         return SharedSuggestionProvider.suggestResource(ProfileService.get(viewer)
                 .map(profile -> profile.ownedRunes().stream())
                 .orElseGet(java.util.stream.Stream::empty), builder);
+    };
+
+    private static final SuggestionProvider<CommandSourceStack> SUGGEST_PURCHASABLE_RUNES = (ctx, builder) -> {
+        ServerPlayer viewer = ctx.getSource().getPlayer();
+        PlayerRuneProfile profile = viewer == null ? null : ProfileService.get(viewer).orElse(null);
+        return SharedSuggestionProvider.suggestResource(RuneRegistry.all().stream()
+                .filter(RuneMetadataService::isStorePurchasable)
+                .filter(RuneMetadataService::isEnabled)
+                .filter(def -> profile == null || !profile.isOwned(def.id()))
+                .map(RuneDefinition::id), builder);
     };
 
     private static final SuggestionProvider<CommandSourceStack> SUGGEST_ALL_RUNES = (ctx, builder) ->
@@ -102,6 +118,10 @@ public final class SkyllaCommand {
                 .then(Commands.argument("rune", ResourceLocationArgument.id())
                         .suggests(SUGGEST_OWNED_RUNES)
                         .executes(ctx -> toggleActive(ctx, ResourceLocationArgument.getId(ctx, "rune")))));
+        rune.then(Commands.literal("buy")
+                .then(Commands.argument("rune", ResourceLocationArgument.id())
+                        .suggests(SUGGEST_PURCHASABLE_RUNES)
+                        .executes(ctx -> buyRune(ctx, ResourceLocationArgument.getId(ctx, "rune")))));
 
         rune.then(Commands.literal("unlock")
                 .requires(src -> src.hasPermission(2))
@@ -163,6 +183,19 @@ public final class SkyllaCommand {
                                 .executes(ctx -> setCoins(ctx, EntityArgument.getPlayer(ctx, "player"),
                                         LongArgumentType.getLong(ctx, "amount"))))));
         root.then(coins);
+
+        var sell = Commands.literal("sell");
+        sell.then(Commands.literal("hand").executes(ctx -> {
+            ServerPlayer player = ctx.getSource().getPlayerOrException();
+            return reportSale(ctx, EconomyService.sellSlot(player, player.getInventory().selected, true));
+        }));
+        sell.then(Commands.literal("all").executes(ctx -> {
+            ServerPlayer player = ctx.getSource().getPlayerOrException();
+            return reportSale(ctx, EconomyService.sellAllValuables(player));
+        }));
+        root.then(sell);
+
+        root.then(Commands.literal("value").executes(SkyllaCommand::inspectHeldValue));
 
         dispatcher.register(root);
     }
@@ -348,6 +381,59 @@ public final class SkyllaCommand {
         ctx.getSource().sendSuccess(() -> Component.translatable("message.skylla.coins.set",
                 target.getDisplayName(), Math.max(0L, amount)), true);
         return 1;
+    }
+
+    private static int buyRune(final CommandContext<CommandSourceStack> ctx, final ResourceLocation runeId)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        PurchaseResult result = EconomyService.purchaseRune(player, runeId);
+        if (result.changed()) {
+            // EconomyService already sent the detailed purchase receipt.
+            return 1;
+        }
+        RuneDefinition def = RuneRegistry.get(runeId).orElse(null);
+        Component runeName = def != null
+                ? Component.translatable(def.translationKey()).withStyle(def.rarity().chatFormatting())
+                : Component.literal(String.valueOf(runeId));
+        ctx.getSource().sendFailure(result.takesRuneName()
+                ? Component.translatable(result.translationKey(), runeName)
+                : Component.translatable(result.translationKey()));
+        return 0;
+    }
+
+    private static int reportSale(final CommandContext<CommandSourceStack> ctx, final SaleSummary summary) {
+        if (summary.changed()) {
+            ctx.getSource().sendSuccess(() -> Component.translatable("message.skylla.sell.sold",
+                    summary.itemsSold(), summary.stacksSold(), summary.coinsCredited())
+                    .withStyle(ChatFormatting.GOLD), false);
+            return summary.itemsSold();
+        }
+        ctx.getSource().sendFailure(Component.translatable(summary.result().translationKey()));
+        return 0;
+    }
+
+    private static int inspectHeldValue(final CommandContext<CommandSourceStack> ctx)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        ServerPlayer player = ctx.getSource().getPlayerOrException();
+        ItemStack held = player.getMainHandItem();
+        CommandSourceStack src = ctx.getSource();
+        if (held.isEmpty()) {
+            src.sendFailure(Component.translatable("message.skylla.sell.empty"));
+            return 0;
+        }
+        SaleQuote quote = ItemValueService.quote(held, held.getCount());
+        src.sendSuccess(() -> Component.translatable("message.skylla.value.header", held.getHoverName())
+                .withStyle(ChatFormatting.LIGHT_PURPLE), false);
+        if (quote.sellable()) {
+            src.sendSuccess(() -> Component.translatable("message.skylla.value.detail",
+                    quote.baseUnitValue(), quote.unitPayout(), held.getCount(), quote.stackPayout())
+                    .withStyle(ChatFormatting.GOLD), false);
+            return 1;
+        }
+        src.sendSuccess(() -> Component.translatable("message.skylla.value.unsellable",
+                Component.translatable(quote.result().translationKey()).withStyle(ChatFormatting.RED))
+                .withStyle(ChatFormatting.GRAY), false);
+        return 0;
     }
 
     private static Component yesNo(final boolean value) {
