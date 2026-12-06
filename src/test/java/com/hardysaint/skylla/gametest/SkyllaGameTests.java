@@ -1115,8 +1115,15 @@ public final class SkyllaGameTests {
         helper.assertTrue(Math.abs(self.getAmount() - 10.0F) < EPS, "Self magic damage must bypass defense");
 
         // Real vanilla hurt() from a mob for a light 4.0 hit (Aegis still on cooldown): 20.0 → 16.4 HP.
+        player.getAbilities().invulnerable = false;
         player.invulnerableTime = 0;
-        helper.assertTrue(player.hurt(mobHit, 4.0F), "Mob hit on player should connect");
+        boolean hitConnected = player.hurt(mobHit, 4.0F);
+        helper.assertTrue(hitConnected, "Mob hit on player should connect (hp=" + player.getHealth()
+                + ", diff=" + helper.getLevel().getDifficulty()
+                + ", invulnTo=" + player.isInvulnerableTo(mobHit)
+                + ", invulnFlag=" + player.getAbilities().invulnerable
+                + ", removed=" + player.isRemoved()
+                + ", invTime=" + player.invulnerableTime + ")");
         helper.assertTrue(Math.abs(player.getHealth() - 16.4F) < EPS,
                 "Expected 16.4 HP after Stoneguard-mitigated 4.0 mob hit, got " + player.getHealth());
 

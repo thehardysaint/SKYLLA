@@ -73,7 +73,12 @@ public final class BloodrushAbility implements RuneAbility {
         if (!shouldApplyOrRefresh(existing, amplifier, durationTicks)) {
             return false;
         }
-        return entity.addEffect(new MobEffectInstance(effect, durationTicks, amplifier, false, true, true));
+        // Note: 1.20.1 MobEffectInstance.update() refreshes equal-amplifier duration in place but returns
+        // false (it only returns true on strictly higher amplifier), so verify the resulting state instead.
+        entity.addEffect(new MobEffectInstance(effect, durationTicks, amplifier, false, true, true));
+        MobEffectInstance after = entity.getEffect(effect);
+        return after != null && after.getAmplifier() >= amplifier
+                && (after.isInfiniteDuration() || after.getDuration() >= durationTicks);
     }
 
     /**
