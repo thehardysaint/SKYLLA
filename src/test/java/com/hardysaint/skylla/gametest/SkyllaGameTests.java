@@ -267,9 +267,12 @@ public final class SkyllaGameTests {
         zombie.hurt(player.damageSources().fellOutOfWorld(), 2.0F);
         helper.assertTrue(Math.abs(player.getHealth() - 10.5F) < EPS, "Environmental target damage healed player");
 
-        // Self-inflicted damage must not heal the attacker back.
+        // Self-inflicted damage (e.g. own harming splash potion) must damage without healing back.
+        helper.getLevel().getServer().setPvpAllowed(true);
         player.invulnerableTime = 0;
-        player.hurt(attack, 2.0F);
+        DamageSource selfHarm = player.damageSources().indirectMagic(player, player);
+        boolean selfDamaged = player.hurt(selfHarm, 2.0F);
+        helper.assertTrue(selfDamaged, "Vanilla rejected self-harm damage source");
         helper.assertTrue(Math.abs(player.getHealth() - 8.5F) < EPS,
                 "Self-damage should not trigger Lifesteal; expected 8.5 HP, got " + player.getHealth());
         helper.succeed();
