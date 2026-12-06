@@ -177,15 +177,66 @@ without losing context. Nothing is marked "verified" here until an actual build/
     (0 client-classloading errors) and reported **`All 12 required tests passed :)`** — the original 11
     tests plus `mythical_rarity_and_rune_registry`.
 
+### v0.0.1 Release History
+- PR #1 (`arena/a93df8f5-skylla` → `main`): merged at `ffec0a1` after runs `47627556321` (push) and
+  `47627559400` (PR) passed (12/12 GameTests, 55s build with reused FG cache).
+- Release run `47627876151` (tag `v0.0.1` on `ffec0a1`): **PASS** — 12/12 GameTests, published
+  `skylla-0.0.1-forge-1.20.1.jar` (116,268 bytes) + `.sha256` to GitHub Release `v0.0.1`.
+
+---
+
+## Milestone 4 — Economy: Rune Store & Item Selling (v0.0.2, 2026-12-06)
+
+### Architecture & Changes
+- **Network protocol bumped to `2`:**
+  - `C2SPurchaseRunePacket(runeId)` — intent only; server resolves price and executes atomically.
+  - `C2SSellItemsPacket(mode, slot)` — `SELL_ONE` / `SELL_STACK` / `SELL_ALL_VALUABLES`; no client count
+    or price is trusted. Out-of-range slots are rejected on the server as `INVALID_SLOT`.
+  - `S2CSyncEconomyPacket` — authoritative store listings (`runeId`, `price`, `purchasable`, `enabled`,
+    `discoveryHintKey`), effective post-blacklist item base values, blacklist items/tags, and selling
+    rule flags/multiplier. Sent via `OnDatapackSyncEvent` (login + `/reload`) and `ModConfigEvent.Reloading`
+    (`ServerLifecycleHooks.getCurrentServer()`), with defensive decode bounds.
+- **`EconomyService` (server-only mutation entry):**
+  - `purchaseRune`: validates store toggle → registration → `RuneMetadataService.isEnabled` →
+    `isStorePurchasable` → `!isOwned` → atomic `trySpendCoins` + `unlock` (+ optional auto-activate),
+    single `S2CSyncProfilePacket`, chat receipt + actionbar + subtle enchant particles/level-up chime.
+  - `sellSlot` / `sellAllValuables`: validates selling toggle, creative/spectator guard, 2-tick per-player
+    rate limit (cleared on logout/stop), live inventory re-read across all 36 main+hotbar slots, full-balance
+    guard, `Inventory.setChanged()` + `containerMenu.broadcastChanges()`, saturating `addCoins`, single sync.
+- **`ItemValueService` + `SellValueReloadListener`:**
+  - Priority: config exact item → config `#tag` (max) → datapack exact item → datapack `#tag` (max) →
+    curated vanilla defaults → 0. Blacklist (config + datapack) always wins.
+  - Always rejects bundles/containers with root `Items` or non-empty `BlockEntityTag`.
+  - Enchanted items rejected when `allowEnchantedItems=false`; damaged items rejected when
+    `allowDamagedItems=false` or scaled by remaining durability when `scaleByDurability=true`
+    (minimum 1 coin per valued item when multiplier > 0; zero/NaN multiplier pays 0 and is never consumed).
+  - `quoteWithRules(...)` is a pure evaluator shared by the server and `ClientEconomySnapshot` previews.
+- **GUI (`RuneMenuScreen`):**
+  - Top view switcher: **Collection** · **Rune Store** · **Sell** (tabs rebuilt in `tick()` on economy sync).
+  - Store reveals purchasable runes with exact prices, affordability/missing/balance-after lines.
+  - Sell renders the real 9×4 main+hotbar inventory (`renderItem`/`renderItemDecorations`), dims unsellable
+    items, marks sellable ones with a gold pip, appends SKYLLA quotes to full vanilla tooltips
+    (`GuiGraphics.renderTooltip(font, lines, tooltipImage, stack, x, y)`), and supports select / R-click
+    sell-1 / Shift+L-click sell-stack / Sell All Valuables.
+- **Commands:** `/skylla rune buy <rune>`, `/skylla sell hand`, `/skylla sell all`, `/skylla value`.
+- **Bug fix:** `RuneMetadataService.isEnabled` now honors `SkyllaConfig.runeEnabled` (`runes.<rune>.enabled`),
+  so config-disabled runes cannot be unlocked, activated, or purchased.
+- **Static checks & release hardening:** `check_static.py` now validates all SKYLLA lang-key string literals
+  (including enums) and uses a balanced-parenthesis scanner to verify `Component.translatable("key", ...)`
+  argument counts against `en_us.json` placeholders (caught two `%s` order bugs during M4). `release.yml`
+  now inspects jar manifest, `mods.toml`, lang JSON, icons, and core classes with Python `zipfile` before upload.
+
+### v0.0.2 Build / Test History
+- Pending CI run (15 GameTests: original 12 + `rune_store_purchase_is_atomic_and_validated`,
+  `item_sale_rules_protect_gear_and_scale_durability`, `economy_sell_transactions_and_packet_roundtrip`).
+
 ### Known Limitations / Not Yet Implemented
 - **Manual client GUI / multiplayer playtest:** headless CI cannot open an OpenGL window or drive mouse
-  input; `RuneMenuScreen` is compiled and its underlying snapshot/packet/config semantics are tested on
-  the dedicated server, but visual/interactive client QA remains for Milestone 6.
-- **Milestone 4 (Economy):** Runic Coin balances, starting grant, coin commands, stats, and pricing
-  resolution are implemented and tested; the item-selling UI/server validation and Rune Store purchase
-  flow are intentionally omitted from v0.0.1 (no fake buttons).
-- **Milestone 5 (Chests):** five-tier Rune Chests, cashback tables, and opening UI are not built yet.
+  input; server-side economy logic, client preview math, and packet serialization are covered by GameTests,
+  while visual/interactive client QA remains for Milestone 6.
+- **Milestone 5 (Chests):** five-tier Rune Chests, cashback tables (rune OR 0/20/50% cashback), and
+  opening UI are not built yet.
 
 ### Recommended Next Milestone
-**Milestone 4 — Economy (Rune Store + server-validated item selling UI)**, followed by
-**Milestone 5 — Rune Chests** and **Milestone 6 — In-client & multiplayer manual QA**.
+**Milestone 5 — Rune Chests (server-resolved loot/cashback + Chest view in `L` menu)**, followed by
+**Milestone 6 — In-client & multiplayer manual QA**.

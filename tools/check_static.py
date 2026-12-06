@@ -15,6 +15,48 @@ PACKAGE_RE = re.compile(r"^package\s+([\w.]+);", re.M)
 IMPORT_RE = re.compile(r"^import\s+([\w.]+);", re.M)
 CLIENT_PREFIXES = ("net.minecraft.client.", "net.minecraftforge.client.", "org.lwjgl.")
 TRANSLATABLE_RE = re.compile(r'Component\.translatable\(\s*"([\w.]+)"')
+LANG_LITERAL_RE = re.compile(
+    r'"((?:message|gui|state|rarity|key|screen|rune_category)\.skylla\.[\w.]*[\w])"'
+)
+
+
+def _translatable_calls(text: str):
+    """Yields (literal_key, argument_count) for Component.translatable("key", ...) calls."""
+    pattern = re.compile(r'Component\.translatable\(\s*"([\w.]+)"')
+    for match in pattern.finditer(text):
+        key = match.group(1)
+        i = match.end()
+        while i < len(text) and text[i].isspace():
+            i += 1
+        if i >= len(text) or text[i] == ")":
+            yield key, 0
+            continue
+        if text[i] != ",":
+            continue
+        i += 1
+        depth = 0
+        count = 1
+        in_string = False
+        while i < len(text):
+            ch = text[i]
+            if in_string:
+                if ch == "\\":
+                    i += 2
+                    continue
+                if ch == '"':
+                    in_string = False
+            elif ch == '"':
+                in_string = True
+            elif ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                if depth == 0:
+                    break
+                depth -= 1
+            elif ch == "," and depth == 0:
+                count += 1
+            i += 1
+        yield key, count
 
 
 def main() -> int:
@@ -63,9 +105,25 @@ def main() -> int:
     if lang_path.exists():
         lang = json.loads(lang_path.read_text(encoding="utf-8"))
         for path in pathlib.Path("src/main/java").rglob("*.java"):
-            for key in TRANSLATABLE_RE.findall(path.read_text(encoding="utf-8")):
+            text = path.read_text(encoding="utf-8")
+            keys = set(TRANSLATABLE_RE.findall(text)) | set(LANG_LITERAL_RE.findall(text))
+            for key in sorted(keys):
                 if key not in lang:
                     errors.append(f"{path}: missing en_us.json translation key '{key}'")
+
+    if lang_path.exists():
+        lang = json.loads(lang_path.read_text(encoding="utf-8"))
+        for path in pathlib.Path("src/main/java").rglob("*.java"):
+            text = path.read_text(encoding="utf-8")
+            for key, arg_count in _translatable_calls(text):
+                template = lang.get(key)
+                if template is None:
+                    continue
+                expected = len(re.findall(r"%\d*\$?[sd]", template))
+                if arg_count != expected:
+                    errors.append(
+                        f"{path}: {key} passes {arg_count} arg(s) but en_us.json expects {expected}"
+                    )
 
     if errors:
         print("\n".join(errors))

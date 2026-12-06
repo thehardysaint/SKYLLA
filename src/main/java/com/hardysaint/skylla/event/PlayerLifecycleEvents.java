@@ -4,6 +4,7 @@ import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.data.PlayerProfileCapability;
 import com.hardysaint.skylla.data.PlayerProfileProvider;
 import com.hardysaint.skylla.data.ProfileService;
+import com.hardysaint.skylla.economy.EconomyService;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -64,10 +65,12 @@ public final class PlayerLifecycleEvents {
     @SubscribeEvent
     public static void onPlayerLoggedOut(final PlayerEvent.PlayerLoggedOutEvent event) {
         RuneTriggerEffects.clearPlayer(event.getEntity().getUUID());
+        EconomyService.clearPlayer(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
     public static void onServerStopped(final ServerStoppedEvent event) {
         RuneTriggerEffects.clearAll();
+        EconomyService.clearAll();
     }
 }

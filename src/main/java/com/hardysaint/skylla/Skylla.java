@@ -4,6 +4,8 @@ import com.hardysaint.skylla.client.SkyllaClient;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.PlayerProfileCapability;
 import com.hardysaint.skylla.discovery.DiscoveryReloadListener;
+import com.hardysaint.skylla.economy.EconomyService;
+import com.hardysaint.skylla.economy.SellValueReloadListener;
 import com.hardysaint.skylla.network.SkyllaNetwork;
 import com.hardysaint.skylla.rune.RuneMetadataReloadListener;
 import com.hardysaint.skylla.rune.SkyllaRunes;
@@ -15,8 +17,10 @@ import net.minecraftforge.event.AddReloadListenerEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.config.ModConfigEvent;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.server.ServerLifecycleHooks;
 import org.slf4j.Logger;
 
 /**
@@ -41,6 +45,8 @@ public final class Skylla {
         modBus.addListener(PlayerProfileCapability::register);
         modBus.addListener(SkyllaConfig::onModConfigEvent);
 
+        modBus.addListener(this::onConfigReloaded);
+
         MinecraftForge.EVENT_BUS.addListener(this::onAddReloadListeners);
 
         // Double-lambda keeps SkyllaClient (and everything it touches) unloaded on dedicated servers.
@@ -54,6 +60,17 @@ public final class Skylla {
     private void onAddReloadListeners(final AddReloadListenerEvent event) {
         event.addListener(new RuneMetadataReloadListener());
         event.addListener(new DiscoveryReloadListener());
+        event.addListener(new SellValueReloadListener());
+    }
+
+    private void onConfigReloaded(final ModConfigEvent.Reloading event) {
+        if (event.getConfig().getSpec() != SkyllaConfig.SERVER_SPEC) {
+            return;
+        }
+        var server = ServerLifecycleHooks.getCurrentServer();
+        if (server != null && !server.isStopped()) {
+            server.execute(() -> EconomyService.syncEconomyToAll(server));
+        }
     }
 
     public static ResourceLocation id(final String path) {

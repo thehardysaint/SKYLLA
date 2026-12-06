@@ -6,40 +6,57 @@ SKYLLA is a vanilla+ Minecraft rune collection, ability, discovery, and runic ec
 **Minecraft 1.20.1 · Minecraft Forge 47.4.27 · Java 17**.
 
 Ancient inscriptions hold collectible runes that grant passive and active powers. Discover them through
-combat, advancements, exploration, and quests — or earn **Runic Coins** to spend in the Rune Store and
-Rune Chests. All progression is per-player, persistent, and server-authoritative for multiplayer and
-dedicated servers.
+combat, advancements, exploration, and quests — or earn **Runic Coins** by selling spare loot and spend
+them in the Rune Store (and soon Rune Chests). All progression is per-player, persistent, and
+server-authoritative for multiplayer and dedicated servers.
 
-## Current Release — v0.0.1
+## Current Release — v0.0.2
 
-Artifact: **`skylla-0.0.1-forge-1.20.1.jar`** (install on both client and server for multiplayer).
+Artifact: **`skylla-0.0.2-forge-1.20.1.jar`** (install on both client and server for multiplayer).
 
-The first release focuses on quality over quantity: **two Mythical runes**, the **`L` Rune Menu**, and an
-architecture designed to scale to 10 categories and 100+ runes.
+SKYLLA currently ships **two Mythical runes**, the **`L` Rune Menu** (Collection, Rune Store, and Item
+Selling), and an architecture designed to scale to 10 categories and 100+ runes.
 
-| Rune | Category | Rarity | Effect (defaults) | Store Price *(M4)* |
-|------|----------|--------|-------------------|--------------------|
+| Rune | Category | Rarity | Effect (defaults) | Store Price |
+|------|----------|--------|-------------------|-------------|
 | **Lifesteal** | Vitality | **Mythical** | Restores **0.5 HP** (¼ heart) per successful hit on another living entity | 500 Runic Coins |
 | **Shura** | Soul | **Mythical** | **2%** chance on a valid player kill to instantly restore health to full | 1,500 Runic Coins |
 
-### How to obtain & use runes (v0.0.1 — Milestones 1–3)
-- **Rune Menu (`L`):** press **L** in-game (rebindable under *Options → Controls → Key Binds → SKYLLA*) to
-  open the Rune Menu:
-  - View Runic Coin balance, collection progress, and active rune count.
+### Rune Menu (`L`) — Milestones 3 & 4
+Press **L** in-game (rebindable under *Options → Controls → Key Binds → SKYLLA*) to open the Rune Menu:
+- **Collection:**
+  - View Runic Coin balance (hover for lifetime earned/spent), collection progress, and active rune count.
   - Filter by implemented categories (**Vitality**, **Soul**), scroll/arrow-key through runes, and hover
     for rarity, lore, and status tooltips.
   - Undiscovered runes appear as `???` silhouettes with discovery hints until deciphered.
-  - **Activate Rune / Deactivate Rune** sends an intent packet to the server, which re-validates
-    ownership, enabled state, `requireActivation`, and `maxActiveRunes`.
+  - **Activate / Deactivate Rune** sends an intent packet to the server for validation.
+- **Rune Store:**
+  - Browse store-purchasable runes at **exact server-synced prices** (including config & datapack overrides).
+  - See missing coins or projected post-purchase balance; **Buy** validates affordability, enabled state,
+    and ownership atomically on the server and syncs once.
+- **Sell:**
+  - 9×4 main-inventory + hotbar grid with full vanilla tooltips plus SKYLLA unit/stack valuations.
+  - **Left-click** selects · **Right-click** sells 1 · **Shift+Left-click** sells a stack ·
+    **Sell All Valuables** sells every eligible stack in one server-validated transaction.
+  - **Safe by default:** enchanted gear, blacklisted items (nether stars, dragon eggs, elytras, shulker
+    boxes, etc.), and containers with contents (bundles, chests, backpacks) are protected from sale.
+    Creative/spectator selling is blocked so infinite items cannot mint coins. Damaged gear scales by
+    remaining durability (minimum 1 coin per valued item).
+
+### Other ways to obtain runes
 - **Combat discovery:** killing undead monsters tracks progress and can drop Lifesteal (0.5%); killing
   bosses (Ender Dragon, Wither, Warden, Elder Guardian) can drop Shura (2%).
 - **Advancements:** *Monsters Hunted* (`adventure/kill_all_mobs`) unlocks Lifesteal; *Free the End*
   (`end/kill_dragon`) unlocks Shura.
 - **Testing / admin:** `/skylla rune unlock skylla:lifesteal [player]` (permission level 2).
-- **Commands (optional alongside the menu):**
-  - `/skylla profile` — view Runic Coin balance and collection summary
-  - `/skylla rune list` / `/skylla rune info skylla:lifesteal`
-  - `/skylla rune activate skylla:lifesteal` / `deactivate` / `toggle`
+
+### Commands
+- `/skylla profile` — Runic Coin balance and collection summary
+- `/skylla rune list` · `/skylla rune info <rune>` · `/skylla rune activate|deactivate|toggle <rune>`
+- `/skylla rune buy <rune>` — purchase a rune from the Rune Store
+- `/skylla sell hand` · `/skylla sell all` — sell held stack or all sellable items
+- `/skylla value` — inspect held item's base value, per-item payout, stack payout, or rejection reason
+- `/skylla coins get` — check balance (`give|take|set` require permission level 2)
 
 ## Configuration
 
@@ -52,7 +69,15 @@ server and synced to clients automatically.
 - `runes.lifesteal`: `enabled`, `healingPerHit` (`0.5`), `allowProjectiles`
 - `runes.shura`: `enabled`, `activationChancePercent` (`2.0`), `healMode`
   (`FULL` | `PERCENT_OF_MAX` | `FLAT`), `healPercentOfMax`, `flatHealAmount`, `allowProjectiles`
-- `economy`: `startingRunicCoins` (`100`), `lifestealStorePrice` (`500`), `shuraStorePrice` (`1500`)
+- `economy`: `startingRunicCoins` (`100`), `storeEnabled` (`true`),
+  `lifestealStorePrice` (`500`), `shuraStorePrice` (`1500`)
+- `economy.selling`:
+  - `enabled` (`true`), `payoutMultiplier` (`1.0`, `0.0`–`100.0`)
+  - `allowEnchantedItems` (`false`), `allowDamagedItems` (`true`), `scaleByDurability` (`true`)
+  - `allowCreativeSelling` (`false`)
+  - `blacklist`: item IDs or `#namespace:tag` entries that can never be sold
+  - `itemValueOverrides`: `"namespace:item=coins"` or `"#namespace:tag=coins"` entries
+    (exact item > tag > datapack > built-in defaults; `=0` makes an item unsellable without blacklisting)
 - `discovery`: `entityKillDiscoveryEnabled`, fallback drop chances
 
 All numeric values are range-validated by Forge and defensively clamped at read time (including NaN
@@ -67,6 +92,18 @@ protection) so invalid edits cannot corrupt balances or crash gameplay.
   "store_purchasable": true,
   "store_price": 750,
   "discovery_hint": "rune.skylla.lifesteal.hint"
+}
+```
+
+### Item sale values — `data/<namespace>/skylla/sell_values/<file>.json`
+```json
+{
+  "values": {
+    "minecraft:diamond": 40,
+    "#minecraft:logs": 2,
+    "minecraft:cobblestone": 0
+  },
+  "blacklist": ["minecraft:spawner", "#minecraft:beds"]
 }
 ```
 
@@ -93,9 +130,9 @@ protection) so invalid edits cannot corrupt balances or crash gameplay.
 Requires JDK 17 and internet access to Gradle, Forge Maven, and Mojang servers:
 
 ```bash
-python3 tools/check_static.py  # JSON syntax, package/import integrity, client-class leaks, lang keys
-./gradlew build                # compiles & reobfuscates build/libs/skylla-0.0.1-forge-1.20.1.jar
-./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 12 SkyllaGameTests
+python3 tools/check_static.py  # JSON syntax, package/import integrity, client-class leaks, lang keys + arg counts
+./gradlew build                # compiles & reobfuscates build/libs/skylla-0.0.2-forge-1.20.1.jar
+./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 15 SkyllaGameTests
 ./gradlew runClient            # launches a dev client
 ./gradlew runServer            # launches a dev dedicated server (accept EULA in run/server)
 ```
@@ -103,8 +140,9 @@ python3 tools/check_static.py  # JSON syntax, package/import integrity, client-c
 - **CI** (`.github/workflows/build.yml`) runs static checks, `build`, and `runGameTestServer` on every push
   and pull request, uploading the built jar as an artifact.
 - **Releases** (`.github/workflows/release.yml`) trigger on `v*` tags (or manual dispatch), re-run static
-  checks + build + GameTests, verify `mod_version` matches the tag and `releases/v<version>/release-notes.md`
-  exists, and attach `skylla-<version>-forge-1.20.1.jar` plus its SHA-256 checksum to the GitHub Release.
+  checks + build + GameTests, verify `mod_version`, release notes, and internal jar contents (manifest,
+  `mods.toml`, lang JSON, icons, core classes), and attach `skylla-<version>-forge-1.20.1.jar` plus its
+  SHA-256 checksum to the GitHub Release.
 
 See [`docs/DEVLOG.md`](docs/DEVLOG.md) for the development log and architectural decisions.
 

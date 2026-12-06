@@ -1,6 +1,7 @@
 package com.hardysaint.skylla.gametest;
 
 import com.hardysaint.skylla.Skylla;
+import com.hardysaint.skylla.client.ClientEconomySnapshot;
 import com.hardysaint.skylla.client.ClientRuneSnapshot;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.ActivationResult;
@@ -8,6 +9,15 @@ import com.hardysaint.skylla.data.PlayerProfileCapability;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.data.ProfileService;
 import com.hardysaint.skylla.discovery.DiscoverySource;
+import com.hardysaint.skylla.economy.EconomyService;
+import com.hardysaint.skylla.economy.ItemValueService;
+import com.hardysaint.skylla.economy.PurchaseResult;
+import com.hardysaint.skylla.economy.SaleQuote;
+import com.hardysaint.skylla.economy.SaleResult;
+import com.hardysaint.skylla.economy.SaleSummary;
+import com.hardysaint.skylla.network.packet.C2SPurchaseRunePacket;
+import com.hardysaint.skylla.network.packet.C2SSellItemsPacket;
+import com.hardysaint.skylla.network.packet.S2CSyncEconomyPacket;
 import com.hardysaint.skylla.rune.RuneCategories;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneMetadataService;
@@ -19,13 +29,21 @@ import com.hardysaint.skylla.rune.ability.ShuraAbility;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import io.netty.buffer.Unpooled;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.GameType;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -404,6 +422,196 @@ public final class SkyllaGameTests {
                 "Expected between 1 and 3 tracked undead kills, got " + undeadKills);
         if (!profile.isOwned(SkyllaRunes.LIFESTEAL_ID)) {
             helper.assertTrue(undeadKills == 3L, "Unowned Lifesteal should track all 3 undead kills, got " + undeadKills);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void rune_store_purchase_is_atomic_and_validated(final GameTestHelper helper) {
+        ServerPlayer player = mockPlayerAt(helper);
+        PlayerRuneProfile profile = profileOf(helper, player);
+
+        profile.setCoins(499L);
+        helper.assertTrue(EconomyService.purchaseRune(player, SkyllaRunes.LIFESTEAL_ID) == PurchaseResult.INSUFFICIENT_COINS,
+                "Purchase below price must be rejected");
+        helper.assertTrue(profile.runicCoins() == 499L, "Rejected purchase must not deduct coins");
+        helper.assertTrue(!profile.isDiscovered(SkyllaRunes.LIFESTEAL_ID), "Rejected purchase must not discover rune");
+        helper.assertTrue(!profile.isOwned(SkyllaRunes.LIFESTEAL_ID), "Rejected purchase must not grant rune");
+
+        profile.setCoins(500L);
+        helper.assertTrue(EconomyService.purchaseRune(player, SkyllaRunes.LIFESTEAL_ID) == PurchaseResult.PURCHASED,
+                "Exact-price purchase should succeed");
+        helper.assertTrue(profile.runicCoins() == 0L, "Expected 0 coins after 500-coin purchase");
+        helper.assertTrue(profile.totalCoinsSpent() == 500L, "Lifetime spent must record 500");
+        helper.assertTrue(profile.isOwned(SkyllaRunes.LIFESTEAL_ID) && profile.isDiscovered(SkyllaRunes.LIFESTEAL_ID),
+                "Purchase must grant both discovery and ownership");
+        helper.assertTrue(!profile.isExplicitlyActive(SkyllaRunes.LIFESTEAL_ID),
+                "Purchase must not auto-activate when autoActivateOnUnlock=false");
+
+        helper.assertTrue(EconomyService.purchaseRune(player, SkyllaRunes.LIFESTEAL_ID) == PurchaseResult.ALREADY_OWNED,
+                "Duplicate purchase must be rejected");
+        helper.assertTrue(EconomyService.purchaseRune(player, Skylla.id("does_not_exist")) == PurchaseResult.UNKNOWN_RUNE,
+                "Unknown rune purchase must be rejected");
+
+        profile.setCoins(1500L);
+        helper.assertTrue(EconomyService.purchaseRune(player, SkyllaRunes.SHURA_ID) == PurchaseResult.PURCHASED,
+                "Shura purchase at 1500 should succeed");
+        helper.assertTrue(profile.runicCoins() == 0L && profile.isOwned(SkyllaRunes.SHURA_ID),
+                "Shura purchase must deduct 1500 and grant ownership");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void item_sale_rules_protect_gear_and_scale_durability(final GameTestHelper helper) {
+        helper.assertTrue(ItemValueService.baseUnitValue(new ItemStack(Items.DIAMOND)) == 25L, "Diamond base value 25");
+        helper.assertTrue(ItemValueService.baseUnitValue(new ItemStack(Items.IRON_INGOT)) == 4L, "Iron ingot base value 4");
+        helper.assertTrue(ItemValueService.baseUnitValue(new ItemStack(Items.COBBLESTONE)) == 0L, "Cobblestone unsellable");
+
+        helper.assertTrue(ItemValueService.quote(new ItemStack(Items.NETHER_STAR, 1), 1).result() == SaleResult.BLACKLISTED,
+                "Nether star must be blacklisted");
+        helper.assertTrue(ItemValueService.quote(new ItemStack(Items.SHULKER_BOX, 1), 1).result() == SaleResult.BLACKLISTED,
+                "Shulker boxes must be blacklisted via tag");
+
+        ItemStack enchantedSword = new ItemStack(Items.DIAMOND_SWORD);
+        enchantedSword.enchant(Enchantments.SHARPNESS, 5);
+        helper.assertTrue(ItemValueService.quote(enchantedSword, 1).result() == SaleResult.ENCHANTED_PROTECTED,
+                "Enchanted gear must be protected by default");
+
+        ItemStack bundle = new ItemStack(Items.BUNDLE);
+        CompoundTag bundleTag = new CompoundTag();
+        ListTag contents = new ListTag();
+        contents.add(new ItemStack(Items.DIAMOND, 3).save(new CompoundTag()));
+        bundleTag.put("Items", contents);
+        bundle.setTag(bundleTag);
+        helper.assertTrue(ItemValueService.quote(bundle, 1).result() == SaleResult.CONTAINER_NOT_EMPTY_SAFE,
+                "Bundles holding items must never be sold");
+
+        ItemStack filledChest = new ItemStack(Items.CHEST);
+        CompoundTag chestTag = new CompoundTag();
+        CompoundTag bet = new CompoundTag();
+        bet.put("Items", contents);
+        chestTag.put("BlockEntityTag", bet);
+        filledChest.setTag(chestTag);
+        helper.assertTrue(ItemValueService.quote(filledChest, 1).result() == SaleResult.CONTAINER_NOT_EMPTY_SAFE,
+                "Chests with BlockEntityTag contents must never be sold");
+
+        // Durability & multiplier math (pure, overflow-safe).
+        helper.assertTrue(ItemValueService.computePayout(25L, 1, 1.0D, 1.0D) == 25L, "Full durability diamond = 25");
+        helper.assertTrue(ItemValueService.computePayout(25L, 1, 0.5D, 1.0D) == 13L, "Half durability diamond rounds to 13");
+        helper.assertTrue(ItemValueService.computePayout(25L, 1, 0.01D, 1.0D) == 1L, "Nearly broken item pays at least 1");
+        helper.assertTrue(ItemValueService.computePayout(25L, 1, 0.0D, 1.0D) == 0L, "Broken item pays 0");
+        helper.assertTrue(ItemValueService.computePayout(25L, 10, 1.0D, 0.0D) == 0L, "Zero multiplier pays 0");
+        helper.assertTrue(ItemValueService.computePayout(25L, 10, 1.0D, Double.NaN) == 0L, "NaN multiplier pays 0");
+        helper.assertTrue(ItemValueService.computePayout(ItemValueService.MAX_UNIT_VALUE, Integer.MAX_VALUE, 1.0D, 100.0D)
+                == Long.MAX_VALUE, "Payout multiplication must saturate at Long.MAX_VALUE");
+
+        ItemStack damagedTool = new ItemStack(Items.IRON_PICKAXE);
+        damagedTool.setDamageValue(100);
+        SaleQuote blockedDamaged = ItemValueService.quoteWithRules(
+                damagedTool, 1, 12L, false, false, false, true, 1.0D);
+        helper.assertTrue(blockedDamaged.result() == SaleResult.DAMAGED_NOT_ALLOWED,
+                "allowDamaged=false must reject damaged tools");
+        SaleQuote scaled = ItemValueService.quoteWithRules(
+                new ItemStack(Items.DIAMOND, 8), 8, 25L, false, false, true, true, 2.0D);
+        helper.assertTrue(scaled.sellable() && scaled.stackPayout() == 400L,
+                "8 diamonds at 2.0x multiplier should pay 400, got " + scaled.stackPayout());
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void economy_sell_transactions_and_packet_roundtrip(final GameTestHelper helper) {
+        ServerPlayer player = mockPlayerAt(helper);
+        PlayerRuneProfile profile = profileOf(helper, player);
+        player.getInventory().clearContent();
+
+        player.getInventory().setItem(0, new ItemStack(Items.ROTTEN_FLESH, 64));
+        player.getInventory().setItem(9, new ItemStack(Items.DIAMOND, 10));
+        ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+        sword.enchant(Enchantments.SHARPNESS, 5);
+        player.getInventory().setItem(1, sword);
+        player.getInventory().setItem(2, new ItemStack(Items.NETHER_STAR, 1));
+        player.getInventory().setItem(3, new ItemStack(Items.COBBLESTONE, 64));
+
+        helper.assertTrue(EconomyService.sellSlot(player, -5, true).result() == SaleResult.INVALID_SLOT,
+                "Negative slot must be rejected");
+        helper.assertTrue(EconomyService.sellSlot(player, 99, true).result() == SaleResult.INVALID_SLOT,
+                "Out-of-range slot must be rejected");
+
+        SaleSummary oneFlesh = EconomyService.sellSlot(player, 0, false);
+        helper.assertTrue(oneFlesh.changed() && oneFlesh.itemsSold() == 1 && oneFlesh.coinsCredited() == 1L,
+                "Selling 1 rotten flesh should credit 1 coin");
+        helper.assertTrue(player.getInventory().getItem(0).getCount() == 63, "Expected 63 rotten flesh left");
+        helper.assertTrue(profile.runicCoins() == 1L, "Expected balance 1");
+
+        helper.assertTrue(EconomyService.sellSlot(player, 0, false).result() == SaleResult.RATE_LIMITED,
+                "Same-tick repeat sale must be rate-limited");
+        helper.assertTrue(player.getInventory().getItem(0).getCount() == 63, "Rate-limited sale must not consume items");
+
+        EconomyService.clearPlayer(player.getUUID());
+        SaleSummary diamonds = EconomyService.sellSlot(player, 9, true);
+        helper.assertTrue(diamonds.changed() && diamonds.coinsCredited() == 250L, "10 diamonds should credit 250");
+        helper.assertTrue(player.getInventory().getItem(9).isEmpty(), "Diamond slot should be empty");
+        helper.assertTrue(profile.runicCoins() == 251L, "Expected balance 251");
+
+        EconomyService.clearPlayer(player.getUUID());
+        SaleSummary all = EconomyService.sellAllValuables(player);
+        helper.assertTrue(all.changed() && all.itemsSold() == 63 && all.coinsCredited() == 63L,
+                "Sell-all should sell only remaining 63 rotten flesh");
+        helper.assertTrue(profile.runicCoins() == 314L, "Expected balance 314, got " + profile.runicCoins());
+        helper.assertTrue(player.getInventory().getItem(0).isEmpty(), "Rotten flesh should be gone");
+        helper.assertTrue(!player.getInventory().getItem(1).isEmpty(), "Enchanted sword must survive sell-all");
+        helper.assertTrue(!player.getInventory().getItem(2).isEmpty(), "Nether star must survive sell-all");
+        helper.assertTrue(player.getInventory().getItem(3).getCount() == 64, "Cobblestone must survive sell-all");
+
+        EconomyService.clearPlayer(player.getUUID());
+        helper.assertTrue(EconomyService.sellAllValuables(player).result() == SaleResult.NOTHING_TO_SELL,
+                "Second sell-all with only protected items should report NOTHING_TO_SELL");
+
+        player.setGameMode(GameType.CREATIVE);
+        player.getInventory().setItem(4, new ItemStack(Items.DIAMOND, 64));
+        EconomyService.clearPlayer(player.getUUID());
+        helper.assertTrue(EconomyService.sellSlot(player, 4, true).result() == SaleResult.CREATIVE_NOT_ALLOWED,
+                "Creative selling must be blocked by default");
+        helper.assertTrue(player.getInventory().getItem(4).getCount() == 64, "Creative diamonds must not be consumed");
+
+        // Packet wire round-trip + client snapshot parity.
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            S2CSyncEconomyPacket original = EconomyService.createEconomySyncPacket();
+            original.encode(buf);
+            S2CSyncEconomyPacket decoded = S2CSyncEconomyPacket.decode(buf);
+            helper.assertTrue(decoded.storeEnabled() && decoded.sellingEnabled(), "Economy flags lost on wire");
+            helper.assertTrue(decoded.itemValues().getOrDefault(
+                    ResourceLocation.fromNamespaceAndPath("minecraft", "diamond"), 0L) == 25L,
+                    "Diamond value lost on wire");
+            helper.assertTrue(decoded.storeListings().size() == 2, "Expected 2 store listings");
+
+            C2SPurchaseRunePacket buy = new C2SPurchaseRunePacket(SkyllaRunes.LIFESTEAL_ID);
+            buy.encode(buf);
+            helper.assertTrue(C2SPurchaseRunePacket.decode(buf).equals(buy), "Purchase packet round-trip failed");
+
+            C2SSellItemsPacket sell = new C2SSellItemsPacket(C2SSellItemsPacket.Mode.SELL_STACK, 9);
+            sell.encode(buf);
+            helper.assertTrue(C2SSellItemsPacket.decode(buf).equals(sell), "Sell packet round-trip failed");
+
+            java.util.Map<ResourceLocation, ClientEconomySnapshot.Listing> listings = new java.util.LinkedHashMap<>();
+            for (S2CSyncEconomyPacket.StoreListing l : decoded.storeListings()) {
+                listings.put(l.runeId(), new ClientEconomySnapshot.Listing(
+                        l.price(), l.purchasable(), l.enabled(), l.discoveryHintKey()));
+            }
+            ClientEconomySnapshot clientView = new ClientEconomySnapshot(
+                    true, decoded.storeEnabled(), decoded.sellingEnabled(), decoded.allowEnchanted(),
+                    decoded.allowDamaged(), decoded.scaleByDurability(), decoded.allowCreative(),
+                    decoded.payoutMultiplier(), listings, decoded.itemValues(),
+                    decoded.blacklistedItems(), decoded.blacklistTagKeys());
+            helper.assertTrue(clientView.quote(new ItemStack(Items.DIAMOND, 4), 4).stackPayout() == 100L,
+                    "Client snapshot diamond quote mismatch");
+            helper.assertTrue(clientView.quote(new ItemStack(Items.NETHER_STAR), 1).result() == SaleResult.BLACKLISTED,
+                    "Client snapshot must mirror blacklist");
+            helper.assertTrue(clientView.quote(sword, 1).result() == SaleResult.ENCHANTED_PROTECTED,
+                    "Client snapshot must mirror enchanted protection");
+        } finally {
+            buf.release();
         }
         helper.succeed();
     }
