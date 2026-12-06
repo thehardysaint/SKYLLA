@@ -140,6 +140,7 @@ public final class SkyllaConfig {
     private SkyllaConfig() {
     }
 
+    @SuppressWarnings("removal") // Forge 47.4 backports 1.21's deprecation; ModLoadingContext.get() is still the 1.20.1 API.
     public static void register() {
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, SERVER_SPEC, "skylla-server.toml");
     }

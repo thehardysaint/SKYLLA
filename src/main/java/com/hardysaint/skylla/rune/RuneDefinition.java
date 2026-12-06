@@ -28,7 +28,7 @@ public final class RuneDefinition {
         this.accentColor = builder.accentColor & 0xFFFFFF;
         this.icon = builder.icon != null
                 ? builder.icon
-                : new ResourceLocation(id.getNamespace(), "textures/gui/runes/" + id.getPath() + ".png");
+                : ResourceLocation.fromNamespaceAndPath(id.getNamespace(), "textures/gui/runes/" + id.getPath() + ".png");
         this.storePurchasableByDefault = builder.storePurchasableByDefault;
         if (builder.defaultStorePrice < 0L) {
             throw new IllegalArgumentException("defaultStorePrice must be >= 0 for " + id);

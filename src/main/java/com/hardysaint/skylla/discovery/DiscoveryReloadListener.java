@@ -63,7 +63,7 @@ public final class DiscoveryReloadListener extends SimpleJsonResourceReloadListe
                 if (source != DiscoverySource.ENTITY_KILL && source != DiscoverySource.ADVANCEMENT) {
                     throw new IllegalArgumentException("Unsupported JSON discovery source: " + source);
                 }
-                ResourceLocation runeId = new ResourceLocation(GsonHelper.getAsString(obj, "rune"));
+                ResourceLocation runeId = ResourceLocation.parse(GsonHelper.getAsString(obj, "rune"));
                 if (!RuneRegistry.contains(runeId)) {
                     throw new IllegalArgumentException("Unknown or unimplemented rune: " + runeId);
                 }
@@ -79,10 +79,10 @@ public final class DiscoveryReloadListener extends SimpleJsonResourceReloadListe
                     }
                 }
                 ResourceLocation tag = obj.has("entity_tag")
-                        ? new ResourceLocation(GsonHelper.getAsString(obj, "entity_tag"))
+                        ? ResourceLocation.parse(GsonHelper.getAsString(obj, "entity_tag"))
                         : null;
                 ResourceLocation advancement = obj.has("advancement")
-                        ? new ResourceLocation(GsonHelper.getAsString(obj, "advancement"))
+                        ? ResourceLocation.parse(GsonHelper.getAsString(obj, "advancement"))
                         : null;
 
                 if (source == DiscoverySource.ENTITY_KILL && entities.isEmpty() && tag == null) {
@@ -116,7 +116,7 @@ public final class DiscoveryReloadListener extends SimpleJsonResourceReloadListe
     }
 
     private static ResourceLocation parseEntityType(final String raw) {
-        ResourceLocation id = new ResourceLocation(raw);
+        ResourceLocation id = ResourceLocation.parse(raw);
         if (!ForgeRegistries.ENTITY_TYPES.containsKey(id)) {
             throw new IllegalArgumentException("Unknown entity type: " + id);
         }

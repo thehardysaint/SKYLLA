@@ -30,13 +30,13 @@ public final class Skylla {
     public static final String MOD_ID = "skylla";
     public static final Logger LOGGER = LogUtils.getLogger();
 
-    public Skylla() {
+    public Skylla(final FMLJavaModLoadingContext modContext) {
         SkyllaConfig.register();
 
         // Built-in rune & category definitions contain no config reads and are safe to register now.
         SkyllaRunes.bootstrap();
 
-        IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
+        IEventBus modBus = modContext.getModEventBus();
         modBus.addListener(this::onCommonSetup);
         modBus.addListener(PlayerProfileCapability::register);
         modBus.addListener(SkyllaConfig::onModConfigEvent);
@@ -57,6 +57,6 @@ public final class Skylla {
     }
 
     public static ResourceLocation id(final String path) {
-        return new ResourceLocation(MOD_ID, path);
+        return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
     }
 }

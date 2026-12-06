@@ -5,14 +5,13 @@ import com.hardysaint.skylla.data.PlayerRuneProfile;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.network.CustomPayloadEvent;
 import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
 
 /**
  * Authoritative server → client snapshot of the receiving player's SKYLLA profile.
@@ -63,11 +62,10 @@ public record S2CSyncProfilePacket(
         return new S2CSyncProfilePacket(revision, coins, earned, spent, discovered, owned, active, progress);
     }
 
-    public void handle(final Supplier<NetworkEvent.Context> contextSupplier) {
-        NetworkEvent.Context ctx = contextSupplier.get();
-        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(
+    /** Invoked on the client main thread via {@code consumerMainThread}. */
+    public void handle(final CustomPayloadEvent.Context ctx) {
+        DistExecutor.unsafeRunWhenOn(
                 Dist.CLIENT,
-                () -> () -> ClientPacketHandlers.handleProfileSync(this)));
-        ctx.setPacketHandled(true);
+                () -> () -> ClientPacketHandlers.handleProfileSync(this));
     }
 }

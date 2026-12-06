@@ -45,7 +45,7 @@ public final class RuneMetadataReloadListener extends SimpleJsonResourceReloadLi
                 Skylla.LOGGER.warn("Ignoring rune metadata {}: root must be a JSON object", fileId);
                 return;
             }
-            ResourceLocation runeId = new ResourceLocation(fileId.getNamespace(), fileId.getPath());
+            ResourceLocation runeId = ResourceLocation.fromNamespaceAndPath(fileId.getNamespace(), fileId.getPath());
             if (!RuneRegistry.contains(runeId)) {
                 Skylla.LOGGER.warn("Ignoring rune metadata {}: no implemented rune {}", fileId, runeId);
                 return;
