@@ -1,0 +1,62 @@
+package com.hardysaint.skylla;
+
+import com.hardysaint.skylla.client.SkyllaClient;
+import com.hardysaint.skylla.config.SkyllaConfig;
+import com.hardysaint.skylla.data.PlayerProfileCapability;
+import com.hardysaint.skylla.discovery.DiscoveryReloadListener;
+import com.hardysaint.skylla.network.SkyllaNetwork;
+import com.hardysaint.skylla.rune.RuneMetadataReloadListener;
+import com.hardysaint.skylla.rune.SkyllaRunes;
+import com.mojang.logging.LogUtils;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.AddReloadListenerEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.fml.DistExecutor;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import org.slf4j.Logger;
+
+/**
+ * SKYLLA — Discover. Collect. Empower. Transcend.
+ *
+ * <p>Common entry point. Client-only initialization must never be referenced here;
+ * client hooks are registered from a {@code Dist.CLIENT}-isolated entry point.</p>
+ */
+@Mod(Skylla.MOD_ID)
+public final class Skylla {
+    public static final String MOD_ID = "skylla";
+    public static final Logger LOGGER = LogUtils.getLogger();
+
+    public Skylla() {
+        SkyllaConfig.register();
+
+        // Built-in rune & category definitions contain no config reads and are safe to register now.
+        SkyllaRunes.bootstrap();
+
+        IEventBus modBus = FMLJavaModLoadingContext.get().getModEventBus();
+        modBus.addListener(this::onCommonSetup);
+        modBus.addListener(PlayerProfileCapability::register);
+        modBus.addListener(SkyllaConfig::onModConfigEvent);
+
+        MinecraftForge.EVENT_BUS.addListener(this::onAddReloadListeners);
+
+        // Double-lambda keeps SkyllaClient (and everything it touches) unloaded on dedicated servers.
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> SkyllaClient.init(modBus));
+    }
+
+    private void onCommonSetup(final FMLCommonSetupEvent event) {
+        event.enqueueWork(SkyllaNetwork::register);
+    }
+
+    private void onAddReloadListeners(final AddReloadListenerEvent event) {
+        event.addListener(new RuneMetadataReloadListener());
+        event.addListener(new DiscoveryReloadListener());
+    }
+
+    public static ResourceLocation id(final String path) {
+        return new ResourceLocation(MOD_ID, path);
+    }
+}
