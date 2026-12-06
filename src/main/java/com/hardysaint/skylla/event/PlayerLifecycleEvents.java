@@ -1,6 +1,7 @@
 package com.hardysaint.skylla.event;
 
 import com.hardysaint.skylla.Skylla;
+import com.hardysaint.skylla.chest.ChestService;
 import com.hardysaint.skylla.data.PlayerProfileCapability;
 import com.hardysaint.skylla.data.PlayerProfileProvider;
 import com.hardysaint.skylla.data.ProfileService;
@@ -66,11 +67,13 @@ public final class PlayerLifecycleEvents {
     public static void onPlayerLoggedOut(final PlayerEvent.PlayerLoggedOutEvent event) {
         RuneTriggerEffects.clearPlayer(event.getEntity().getUUID());
         EconomyService.clearPlayer(event.getEntity().getUUID());
+        ChestService.clearPlayer(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
     public static void onServerStopped(final ServerStoppedEvent event) {
         RuneTriggerEffects.clearAll();
         EconomyService.clearAll();
+        ChestService.clearAll();
     }
 }

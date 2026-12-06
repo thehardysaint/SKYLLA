@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "price": 250,
+  "color": "#58C9B9",
+  "runes": {
+    "skylla:lifesteal": 24,
+    "skylla:shura": 6
+  },
+  "cashback_weights": {
+    "0": 30,
+    "20": 25,
+    "50": 15
+  },
+  "duplicate_cashback_percent": 50
+}

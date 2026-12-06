@@ -123,8 +123,19 @@ jobs:
                   "assets/skylla/textures/gui/runes/rune_unknown.png",
                   "com/hardysaint/skylla/client/gui/RuneMenuScreen.class",
                   "com/hardysaint/skylla/economy/EconomyService.class",
+                  "com/hardysaint/skylla/chest/ChestService.class",
+                  "com/hardysaint/skylla/chest/ChestReloadListener.class",
+                  "com/hardysaint/skylla/network/packet/C2SOpenChestPacket.class",
+                  "com/hardysaint/skylla/network/packet/S2CChestOpenedPacket.class",
               ):
                   assert required in names, f"Missing jar entry: {required}"
+              for tier in ("worn", "runic", "arcane", "exalted", "mythical"):
+                  icon_path = f"assets/skylla/textures/gui/chests/{tier}.png"
+                  data_path = f"data/skylla/skylla/chests/{tier}.json"
+                  assert icon_path in names, f"Missing chest icon: {icon_path}"
+                  assert data_path in names, f"Missing chest datapack file: {data_path}"
+                  tier_json = json.loads(z.read(data_path).decode("utf-8"))
+                  assert tier_json["price"] > 0, f"Chest {tier} must have positive price"
           print(f"Verified jar contents of {jar_path} ({len(names)} entries)")
           EOF
           cp "build/libs/$JAR" "out/$JAR"

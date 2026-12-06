@@ -12,6 +12,7 @@ import pathlib
 from PIL import Image
 
 OUT_DIR = pathlib.Path("src/main/resources/assets/skylla/textures/gui/runes")
+CHEST_OUT_DIR = pathlib.Path("src/main/resources/assets/skylla/textures/gui/chests")
 PREVIEW_DIR = pathlib.Path.home() / ".cache" / "skylla-tools" / "icon_previews"
 SIZE = 32
 
@@ -322,6 +323,112 @@ def make_unknown() -> Image.Image:
     return img
 
 
+def make_chest(
+    stone_dark: str,
+    stone_mid: str,
+    stone_light: str,
+    inner_glow: str,
+    tick_color: str,
+    body_light: str,
+    body_mid: str,
+    body_dark: str,
+    metal_light: str,
+    metal_mid: str,
+    gem_bright: str,
+    gem_core: str,
+    mythical: bool = False,
+) -> Image.Image:
+    img = draw_medallion(
+        stone_dark=stone_dark,
+        stone_mid=stone_mid,
+        stone_light=stone_light,
+        stone_shadow=stone_dark,
+        inner="#15121B",
+        inner_glow=inner_glow,
+        tick_color=tick_color,
+    )
+    # 22x22 chest centered on x=10.5: O=outline, M=metal, m=metal highlight,
+    # L=body light, W=body mid, D=body dark, G=gem core, g=gem sparkle.
+    glyph = [
+        "......................",
+        ".......OOOOOOOO.......",
+        ".....OOmmmmmmmmOO.....",
+        "....OmMMLLLLLLLLMMO...",
+        "...OmMLLWWWWWWWWLLMO..",
+        "..OMMMMMMMMMMMMMMMMMO.",
+        "..OMWWMWWWWWWWWWMWWMO.",
+        "..OMWWMWWWWWWWWWMWWMO.",
+        "..OMMMMMMOOOOOOMMMMMMO",
+        "..ODWWWMWOGGGGOWMWWDO.",
+        "..ODWWWMWOgGGGOWMWWDO.",
+        "..OMMMMMMOGGGGOMMMMMMO",
+        "..ODWWWWWWOGGOWWWWWDO.",
+        "..ODWWWWWWOOOOWWWWWDO.",
+        "..ODWWWMWWWWWWWWMWWDO.",
+        "..ODWWWMWWWWWWWWMWWDO.",
+        "..ODDDDDDDDDDDDDDDDDO.",
+        "..OMMMMMMMMMMMMMMMMMO.",
+        "...OOOOOOOOOOOOOOOOO..",
+        "......................",
+        "......................",
+        "......................",
+    ]
+    fixed = [r[:22].ljust(22, ".") for r in glyph]
+    stamp_glyph(img, fixed, {
+        "O": "#0F0C14",
+        "M": metal_mid,
+        "m": metal_light,
+        "L": body_light,
+        "W": body_mid,
+        "D": body_dark,
+        "G": gem_core,
+        "g": gem_bright,
+    })
+    if mythical:
+        add_mythical_star(img)
+    return img
+
+
+CHEST_PALETTES = {
+    "worn": dict(
+        stone_dark="#20222A", stone_mid="#313642", stone_light="#4B5262",
+        inner_glow="#232833", tick_color="#5A6475",
+        body_light="#7B5B43", body_mid="#5C4231", body_dark="#3A291E",
+        metal_light="#B8BEC7", metal_mid="#6E7684",
+        gem_bright="#E4EAF4", gem_core="#8E99AC",
+    ),
+    "runic": dict(
+        stone_dark="#17282A", stone_mid="#244044", stone_light="#3B6668",
+        inner_glow="#1D3B3E", tick_color="#58C9B9",
+        body_light="#8A6648", body_mid="#664B34", body_dark="#3F2D20",
+        metal_light="#8CF0DF", metal_mid="#3F9E90",
+        gem_bright="#D8FFF8", gem_core="#58C9B9",
+    ),
+    "arcane": dict(
+        stone_dark="#221C30", stone_mid="#382E4E", stone_light="#5E4F7E",
+        inner_glow="#2B1B42", tick_color="#A97BFF",
+        body_light="#5B4478", body_mid="#43315B", body_dark="#291D39",
+        metal_light="#D9C2FF", metal_mid="#8A63D6",
+        gem_bright="#F3EAFF", gem_core="#A97BFF",
+    ),
+    "exalted": dict(
+        stone_dark="#2D2417", stone_mid="#4A3A22", stone_light="#7A6136",
+        inner_glow="#3D2E18", tick_color="#F0B35A",
+        body_light="#8F5E2E", body_mid="#69421F", body_dark="#412912",
+        metal_light="#FFE3A3", metal_mid="#D99A3E",
+        gem_bright="#FFF6D6", gem_core="#F0B35A",
+    ),
+    "mythical": dict(
+        stone_dark="#2E1826", stone_mid="#4E2640", stone_light="#7E3E68",
+        inner_glow="#3A1A31", tick_color="#F45B9A",
+        body_light="#7A2D55", body_mid="#591E3E", body_dark="#361226",
+        metal_light="#FFC2DB", metal_mid="#E0539A",
+        gem_bright="#FFF0F6", gem_core="#F45B9A",
+        mythical=True,
+    ),
+}
+
+
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
@@ -343,6 +450,18 @@ def main() -> None:
     pack.save("src/main/resources/pack.png")
     emblem.resize((256, 256), Image.Resampling.NEAREST).save(PREVIEW_DIR / "emblem_preview.png")
     print("Wrote src/main/resources/skylla_logo.png and src/main/resources/pack.png")
+
+    CHEST_OUT_DIR.mkdir(parents=True, exist_ok=True)
+    scale = 6
+    pad = 16
+    sheet = Image.new("RGBA", (len(CHEST_PALETTES) * (32 * scale + pad) + pad, 32 * scale + 2 * pad), (18, 17, 24, 255))
+    for idx, (name, palette) in enumerate(CHEST_PALETTES.items()):
+        icon = make_chest(**palette)
+        icon.save(CHEST_OUT_DIR / f"{name}.png")
+        sheet.alpha_composite(icon.resize((32 * scale, 32 * scale), Image.Resampling.NEAREST),
+                              (pad + idx * (32 * scale + pad), pad))
+        print(f"Wrote {CHEST_OUT_DIR / f'{name}.png'}")
+    sheet.save(PREVIEW_DIR / "v003_chests.png")
 
 
 if __name__ == "__main__":

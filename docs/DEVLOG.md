@@ -243,13 +243,86 @@ without losing context. Nothing is marked "verified" here until an actual build/
   annotations), and **`All 15 required tests passed :)`** on headless Forge 1.20.1-47.4.27 dedicated server;
   reobfuscated `skylla-0.0.2-forge-1.20.1.jar` uploaded as CI artifact.
 
-### Known Limitations / Not Yet Implemented
+### Known Limitations / Not Yet Implemented (v0.0.2)
 - **Manual client GUI / multiplayer playtest:** headless CI cannot open an OpenGL window or drive mouse
   input; server-side economy logic, client preview math, and packet serialization are covered by GameTests,
   while visual/interactive client QA remains for Milestone 6.
 - **Milestone 5 (Chests):** five-tier Rune Chests, cashback tables (rune OR 0/20/50% cashback), and
-  opening UI are not built yet.
+  opening UI are not built yet *(superseded by v0.0.3 below)*.
 
-### Recommended Next Milestone
+### Recommended Next Milestone (as of v0.0.2)
 **Milestone 5 — Rune Chests (server-resolved loot/cashback + Chest view in `L` menu)**, followed by
 **Milestone 6 — In-client & multiplayer manual QA**.
+
+---
+
+## Milestone 5 — Rune Chests (v0.0.3)
+
+### Scope & Architecture
+- **`ChestTier` / `ChestOutcome` / `ChestOpenResult`:**
+  - `ChestTier(id, price, enabled, accentColor, runeWeights, cashback0Weight, cashback20Weight,
+    cashback50Weight, duplicateCashbackPercent)` validates bounds (`price >= 0`, non-negative weights,
+    duplicate refund percent in `[0, 100]`) and resolves icon/name keys (`textures/gui/chests/<path>.png`,
+    `chest.<namespace>.<path>`).
+  - `ChestOutcome` is either `runeUnlocked(runeId)` or `cashback(coins, percent, duplicateRefund)`.
+- **`ChestReloadListener` (`data/<namespace>/skylla/chests/*.json`):**
+  - Built-in tiers: `worn` (100), `runic` (250), `arcane` (550), `exalted` (1000), `mythical` (1800).
+  - Validates hex `#RRGGBB` color, weights in `[0, 1_000_000]`, `duplicate_cashback_percent` in `[0, 100]`,
+    known registered rune IDs, and positive total weight. Invalid files are logged & skipped without
+    discarding valid sibling tiers. Tiers are sorted by price then ID for deterministic UI/command order.
+- **`ChestService` (server-authoritative):**
+  - `effectiveTotalWeight` / `eligibleRuneWeights` filter to registered AND `RuneMetadataService.isEnabled`
+    runes *before* `trySpendCoins`, so config-disabled runes never silently skew odds and an empty table
+    rejects (`EMPTY_TABLE`) without touching balance or `totalCoinsSpent`.
+  - Single uniform roll (`nextLongBounded` handles bounds > `Integer.MAX_VALUE`): rune unlock (with
+    optional auto-activation) OR exact 0% / 20% / 50% cashback (`percentOf` uses quotient/remainder split
+    so `Long.MAX_VALUE * percent` cannot overflow). Owned rune rolls convert to `duplicateCashbackPercent`
+    (default 50%) cashback.
+  - 5-tick per-player rate limit (`LAST_OPEN_TICK`), cleared on logout/server stop; single
+    `ProfileService.sync` per mutation; tier-specific particles/sounds (challenge toast + enchant/soul for
+    runes, amethyst chime + end rod for cashback, soul escape + ash for 0%).
+- **Networking (protocol `3`, ids `0..6`):**
+  - `5 = C2SOpenChestPacket(tierId)`, `6 = S2CChestOpenedPacket(tierId, runeUnlocked, runeId?, cashbackCoins,
+    cashbackPercent, duplicateRefund)`. Decoder guards malformed `runeUnlocked=true` without `runeId` by
+    degrading to a harmless 0% reveal instead of throwing.
+  - `S2CSyncEconomyPacket` now carries `chestsEnabled` and bounded `List<ChestTierInfo>` (≤256 tiers, ≤4096
+    rune weights each) on login, `/reload`, and config reload.
+- **GUI (`RuneMenuScreen` — 4 views: Collection · Store · Chests · Sell):**
+  - Unified list scrolling/keyboard math via `listRowHeight()` / `listEntryCount()` (`CHEST_ROW_H = 30`).
+  - Chest list: 16×16 tier icon, name, price (color-coded by affordability), and rune % when space permits.
+  - Detail panel: 32×32 tier medallion, cost, projected balance/missing coins, description, exact
+    effective drop odds per rune (with `Owned` badge), cashback bands, duplicate refund rule, and a live
+    10-second reveal banner driven only by `S2CChestOpenedPacket` (never client-rolled).
+  - Open button has a 6-tick client cooldown matching the server's 5-tick guard and shows explicit
+    disabled reasons (syncing, chests disabled, tier disabled, empty table, missing coins, opening).
+  - Custom datapack chest icons fall back to `rune_unknown.png` if missing so `/reload` never crashes GUI.
+- **Assets:** `tools/generate_rune_icons.py` now generates `worn`, `runic`, `arcane`, `exalted`, and
+  `mythical` (crowned) 32×32 pixel-art chest medallions on the same charcoal-stone SKYLLA identity.
+- **Commands:** `/skylla chest list`, `/skylla chest open <tier>` (tab-completes enabled tier IDs).
+- **GameTests (+3 → 18 total):**
+  - `rune_chest_datapack_tiers_and_math`: 5 tiers loaded/ordered, Mythical guaranteed rune table,
+    `percentOf` exactness up to `Long.MAX_VALUE`, `nextLongBounded` > 2^31.
+  - `rune_chest_weighted_rolls_and_duplicate_protection`: 20,000 seeded Worn rolls within ±200 of
+    expected counts (emulated `java.util.Random` locally: 2386 / 607 / 8961 / 5002 / 3044), deterministic
+    duplicate refunds on Mythical, dead-table rejection.
+  - `rune_chest_atomic_open_rate_limit_and_packets`: unknown/insufficient rejection leaves coins & spent
+    untouched; 8 funded Mythical opens (zero probabilistic flakiness: open #1 guaranteed unlock, every
+    post-ownership open guaranteed 900-coin refund), same-tick rate limit, packet round-trips including
+    malformed reveal guard and synced `ChestTierInfo`.
+- **Static checks & release hardening:** `check_static.py` validates `chest.skylla.*` literals (caught a
+  dynamic `"chest." + ...` concatenation in `SkyllaCommand`, refactored to `ChestTier.translationKey()`).
+  `release.yml` verifies all 5 chest PNGs, parses all 5 chest datapack JSONs, and checks chest classes.
+
+### v0.0.3 Build / Test History
+- Run `47636945312` (`df276bf`): static checks (64 classes) and `compileJava`/`jar`/`assemble` passed with
+  0 main-code warnings; `compileTestJava` failed because `ChestService.nextLongBounded` was package-private
+  while called from `SkyllaGameTests`. Fixed in `7088430` by making it `public`.
+- Run `47637106586` (`7088430`): **PASS** — static checks (64 classes), `./gradlew build`
+  (`BUILD SUCCESSFUL in 24s`, 0 compiler/code annotations; sole annotation is Gradle's own version notice),
+  server log `Loaded 5 SKYLLA Rune Chest tier(s)`, and **`All 18 required tests passed :)`**
+  (`BUILD SUCCESSFUL in 1m 4s`) on headless Forge 1.20.1-47.4.27 dedicated server.
+
+### Known Limitations / Not Yet Implemented (v0.0.3)
+- **Manual client GUI / 2-player dedicated-server playtest (M6):** headless CI cannot open an OpenGL
+  window or verify real client rendering/mouse feel; server roll logic, atomic coin/rune mutations,
+  effective odds math, and packet round-trips are covered by GameTests.

@@ -1,5 +1,6 @@
 package com.hardysaint.skylla.client;
 
+import com.hardysaint.skylla.network.packet.S2CChestOpenedPacket;
 import com.hardysaint.skylla.network.packet.S2CSyncEconomyPacket;
 import com.hardysaint.skylla.network.packet.S2CSyncProfilePacket;
 import net.minecraft.resources.ResourceLocation;
@@ -37,15 +38,21 @@ public final class ClientPacketHandlers {
                 true,
                 packet.storeEnabled(),
                 packet.sellingEnabled(),
+                packet.chestsEnabled(),
                 packet.allowEnchanted(),
                 packet.allowDamaged(),
                 packet.scaleByDurability(),
                 packet.allowCreative(),
                 packet.payoutMultiplier(),
                 Map.copyOf(listings),
+                packet.chestTiers(),
                 packet.itemValues(),
                 packet.blacklistedItems(),
                 packet.blacklistedTags()
         ));
+    }
+
+    public static void handleChestOpened(final S2CChestOpenedPacket packet) {
+        ClientEconomyCache.acceptChestReveal(packet);
     }
 }

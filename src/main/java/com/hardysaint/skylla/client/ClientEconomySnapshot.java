@@ -3,6 +3,7 @@ package com.hardysaint.skylla.client;
 import com.hardysaint.skylla.economy.ItemValueService;
 import com.hardysaint.skylla.economy.SaleQuote;
 import com.hardysaint.skylla.economy.SaleResult;
+import com.hardysaint.skylla.network.packet.S2CSyncEconomyPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -22,12 +23,14 @@ public record ClientEconomySnapshot(
         boolean synced,
         boolean storeEnabled,
         boolean sellingEnabled,
+        boolean chestsEnabled,
         boolean allowEnchanted,
         boolean allowDamaged,
         boolean scaleByDurability,
         boolean allowCreative,
         double payoutMultiplier,
         Map<ResourceLocation, Listing> listings,
+        List<S2CSyncEconomyPacket.ChestTierInfo> chestTiers,
         Map<ResourceLocation, Long> itemValues,
         Set<ResourceLocation> blacklistedItems,
         Set<ResourceLocation> blacklistedTags
@@ -37,8 +40,12 @@ public record ClientEconomySnapshot(
 
     public static ClientEconomySnapshot unsynced() {
         return new ClientEconomySnapshot(
-                false, false, false, false, true, true, false, 1.0D,
-                Map.of(), Map.of(), Set.of(), Set.of());
+                false, false, false, false, false, true, true, false, 1.0D,
+                Map.of(), List.of(), Map.of(), Set.of(), Set.of());
+    }
+
+    public Optional<S2CSyncEconomyPacket.ChestTierInfo> chestTier(final ResourceLocation tierId) {
+        return chestTiers.stream().filter(t -> t.id().equals(tierId)).findFirst();
     }
 
     public Optional<Listing> listing(final ResourceLocation runeId) {
