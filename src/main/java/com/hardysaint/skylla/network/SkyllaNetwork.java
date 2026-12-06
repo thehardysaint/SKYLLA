@@ -20,8 +20,8 @@ import java.util.Optional;
  * mutation is re-validated on the server thread.
  */
 public final class SkyllaNetwork {
-    /** v5 (v0.1.1): adds Sealed Rune item registry and event-driven ability status sync (packet id 7). */
-    public static final String PROTOCOL_VERSION = "5";
+    /** v6 (v0.2.0): S2CSyncEconomyPacket carries server datapack constellation skill-tree layout overrides. */
+    public static final String PROTOCOL_VERSION = "6";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.ChannelBuilder
             .named(Skylla.id("network"))

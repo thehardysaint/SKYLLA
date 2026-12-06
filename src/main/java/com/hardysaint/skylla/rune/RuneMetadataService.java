@@ -1,6 +1,7 @@
 package com.hardysaint.skylla.rune;
 
 import com.hardysaint.skylla.config.SkyllaConfig;
+import com.hardysaint.skylla.rune.tree.SkillTreeGraph;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.Map;
@@ -52,5 +53,11 @@ public final class RuneMetadataService {
             return override.discoveryHintKey();
         }
         return definition.defaultDiscoveryHintKey();
+    }
+
+    /** Optional server datapack skill-tree placement/parents for constellation rendering. */
+    public static SkillTreeGraph.TreeOverride treeOverride(final ResourceLocation runeId) {
+        RuneMetadataOverride override = overrides.get(runeId);
+        return override == null ? SkillTreeGraph.TreeOverride.NONE : override.toTreeOverride();
     }
 }

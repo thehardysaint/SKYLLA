@@ -248,6 +248,58 @@ def main() -> int:
                 if not re.fullmatch(r"[a-z0-9_.-]+:chests/[a-z0-9_/.-]+", table):
                     errors.append(f"{rule_path}: loot table '{table}' is not a valid <ns>:chests/<path> ID")
 
+    # v0.2.0: constellation skill-tree & category emblem sprites exist with exact PNG IHDR dimensions.
+    expected_sprites = {
+        "textures/gui/tree/soft_glow.png": (64, 64),
+        "textures/gui/tree/oct_ring.png": (64, 64),
+        "textures/gui/tree/oct_disc.png": (64, 64),
+        "textures/gui/tree/sparkle.png": (16, 16),
+        "textures/gui/tree/nexus_sigil.png": (64, 64),
+        "textures/gui/categories/vitality.png": (32, 32),
+        "textures/gui/categories/soul.png": (32, 32),
+        "textures/gui/categories/fury.png": (32, 32),
+        "textures/gui/categories/bulwark.png": (32, 32),
+    }
+    for rel, (exp_w, exp_h) in expected_sprites.items():
+        sprite = pathlib.Path(f"src/main/resources/assets/skylla/{rel}")
+        if not sprite.is_file():
+            errors.append(f"v0.2.0 UI: missing sprite {sprite} (run tools/generate_tree_textures.py)")
+            continue
+        raw = sprite.read_bytes()
+        if len(raw) < 33 or raw[:8] != b"\x89PNG\r\n\x1a\n" or raw[12:16] != b"IHDR":
+            errors.append(f"{sprite}: invalid PNG header")
+            continue
+        w, h = struct.unpack(">II", raw[16:24])
+        if (w, h) != (exp_w, exp_h):
+            errors.append(f"{sprite}: expected {exp_w}x{exp_h}, got {w}x{h}")
+
+    # v0.2.0: pure math/layout modules must stay free of client-only imports so GameTests run headlessly.
+    pure_math_files = [
+        pathlib.Path("src/main/java/com/hardysaint/skylla/client/HudLayoutMath.java"),
+        *sorted(pathlib.Path("src/main/java/com/hardysaint/skylla/rune/tree").glob("*.java")),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/economy/CoinFormat.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/economy/SellConfirmationPolicy.java"),
+    ]
+    for pure in pure_math_files:
+        if not pure.is_file():
+            errors.append(f"v0.2.0 UI: missing pure-math class {pure}")
+            continue
+        for imp in re.findall(r"^import\s+([\w.]+);", pure.read_text(encoding="utf-8"), re.MULTILINE):
+            if imp.startswith(CLIENT_PREFIXES):
+                errors.append(f"{pure}: pure-math module must not import client-only {imp}")
+
+    # Unique GameTest method names across the test suite.
+    for test_file in pathlib.Path("src/test/java").rglob("*.java"):
+        names = re.findall(
+            r"@GameTest\([^)]*\)\s*public\s+static\s+void\s+(\w+)\s*\(",
+            test_file.read_text(encoding="utf-8"),
+        )
+        seen_names: set[str] = set()
+        for name in names:
+            if name in seen_names:
+                errors.append(f"{test_file}: duplicate @GameTest method '{name}'")
+            seen_names.add(name)
+
     if errors:
         print("\n".join(errors))
         return 1

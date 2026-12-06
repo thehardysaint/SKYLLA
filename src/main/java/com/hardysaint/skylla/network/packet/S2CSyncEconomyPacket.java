@@ -4,6 +4,7 @@ import com.hardysaint.skylla.chest.ChestTier;
 import com.hardysaint.skylla.client.ClientPacketHandlers;
 import com.hardysaint.skylla.economy.ItemValueService;
 import com.hardysaint.skylla.rune.ability.AbilityTuning;
+import com.hardysaint.skylla.rune.tree.SkillTreeGraph;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
@@ -49,7 +50,47 @@ public record S2CSyncEconomyPacket(
             long price,
             boolean purchasable,
             boolean enabled,
-            String discoveryHintKey) {
+            String discoveryHintKey,
+            boolean hasTreePosition,
+            int treeX,
+            int treeY,
+            List<ResourceLocation> treeParents) {
+
+        public StoreListing {
+            treeX = hasTreePosition ? clampTreeCoord(treeX) : 0;
+            treeY = hasTreePosition ? clampTreeCoord(treeY) : 0;
+            if (treeParents == null || treeParents.isEmpty()) {
+                treeParents = List.of();
+            } else {
+                LinkedHashSet<ResourceLocation> unique = new LinkedHashSet<>();
+                for (ResourceLocation parent : treeParents) {
+                    if (parent != null && unique.size() < SkillTreeGraph.MAX_PARENTS) {
+                        unique.add(parent);
+                    }
+                }
+                treeParents = List.copyOf(unique);
+            }
+        }
+
+        public StoreListing(
+                final ResourceLocation runeId,
+                final long price,
+                final boolean purchasable,
+                final boolean enabled,
+                final String discoveryHintKey) {
+            this(runeId, price, purchasable, enabled, discoveryHintKey, false, 0, 0, List.of());
+        }
+
+        public SkillTreeGraph.TreeOverride toTreeOverride() {
+            return new SkillTreeGraph.TreeOverride(
+                    hasTreePosition ? treeX : null,
+                    hasTreePosition ? treeY : null,
+                    treeParents);
+        }
+    }
+
+    private static int clampTreeCoord(final int value) {
+        return Math.max(-SkillTreeGraph.MAX_COORD, Math.min(SkillTreeGraph.MAX_COORD, value));
     }
 
     public record ChestTierInfo(
@@ -153,6 +194,15 @@ public record S2CSyncEconomyPacket(
             buf.writeBoolean(listing.purchasable());
             buf.writeBoolean(listing.enabled());
             buf.writeUtf(listing.discoveryHintKey(), 256);
+            buf.writeBoolean(listing.hasTreePosition());
+            if (listing.hasTreePosition()) {
+                buf.writeShort(listing.treeX());
+                buf.writeShort(listing.treeY());
+            }
+            buf.writeVarInt(listing.treeParents().size());
+            for (ResourceLocation parent : listing.treeParents()) {
+                buf.writeResourceLocation(parent);
+            }
         }
 
         buf.writeVarInt(chestTiers.size());
@@ -208,7 +258,16 @@ public record S2CSyncEconomyPacket(
             boolean purchasable = buf.readBoolean();
             boolean enabled = buf.readBoolean();
             String hintKey = buf.readUtf(256);
-            listings.add(new StoreListing(runeId, price, purchasable, enabled, hintKey));
+            boolean hasTreePos = buf.readBoolean();
+            int tx = hasTreePos ? buf.readShort() : 0;
+            int ty = hasTreePos ? buf.readShort() : 0;
+            int parentCount = readBoundedCount(buf, SkillTreeGraph.MAX_PARENTS);
+            List<ResourceLocation> parents = new ArrayList<>(parentCount);
+            for (int p = 0; p < parentCount; p++) {
+                parents.add(buf.readResourceLocation());
+            }
+            listings.add(new StoreListing(
+                    runeId, price, purchasable, enabled, hintKey, hasTreePos, tx, ty, parents));
         }
 
         int chestCount = readBoundedCount(buf, 256);

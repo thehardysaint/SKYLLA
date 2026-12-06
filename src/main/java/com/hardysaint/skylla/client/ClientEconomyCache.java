@@ -29,7 +29,8 @@ public final class ClientEconomyCache {
         return snapshot;
     }
 
-    static void accept(final ClientEconomySnapshot incoming) {
+    /** Public (and free of client-only imports) so headless GameTests can drive economy cache updates. */
+    public static void accept(final ClientEconomySnapshot incoming) {
         snapshot = incoming;
     }
 
@@ -38,7 +39,7 @@ public final class ClientEconomyCache {
         return lastChestReveal != null && lastChestReveal.isFresh() ? lastChestReveal : null;
     }
 
-    static void acceptChestReveal(final S2CChestOpenedPacket packet) {
+    public static void acceptChestReveal(final S2CChestOpenedPacket packet) {
         lastChestReveal = new ChestReveal(packet, Util.getMillis());
     }
 
@@ -46,7 +47,7 @@ public final class ClientEconomyCache {
         lastChestReveal = null;
     }
 
-    static void clear() {
+    public static void clear() {
         snapshot = ClientEconomySnapshot.unsynced();
         lastChestReveal = null;
     }
