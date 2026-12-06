@@ -277,7 +277,6 @@ public final class SkyllaGameTests {
                 + " invuln=" + player.getAbilities().invulnerable
                 + " spectator=" + player.isSpectator()
                 + " invTime=" + player.invulnerableTime
-                + " lastHurt=" + player.lastHurt
                 + " hp=" + player.getHealth()
                 + " pvp=" + helper.getLevel().getServer().isPvpAllowed());
         helper.assertTrue(Math.abs(player.getHealth() - 8.5F) < EPS,
