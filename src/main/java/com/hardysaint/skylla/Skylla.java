@@ -4,9 +4,14 @@ import com.hardysaint.skylla.chest.ChestReloadListener;
 import com.hardysaint.skylla.client.SkyllaClient;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.PlayerProfileCapability;
+import com.hardysaint.skylla.data.ProfileService;
 import com.hardysaint.skylla.discovery.DiscoveryReloadListener;
 import com.hardysaint.skylla.economy.EconomyService;
 import com.hardysaint.skylla.economy.SellValueReloadListener;
+import com.hardysaint.skylla.item.SkyllaItems;
+import com.hardysaint.skylla.loot.RuneLootReloadListener;
+import com.hardysaint.skylla.loot.SkyllaLootModifiers;
+import com.hardysaint.skylla.network.RuneStatusService;
 import com.hardysaint.skylla.network.SkyllaNetwork;
 import com.hardysaint.skylla.rune.RuneMetadataReloadListener;
 import com.hardysaint.skylla.rune.SkyllaRunes;
@@ -42,11 +47,13 @@ public final class Skylla {
         SkyllaRunes.bootstrap();
 
         IEventBus modBus = modContext.getModEventBus();
+        SkyllaItems.register(modBus);
+        SkyllaLootModifiers.register(modBus);
         modBus.addListener(this::onCommonSetup);
         modBus.addListener(PlayerProfileCapability::register);
         modBus.addListener(SkyllaConfig::onModConfigEvent);
 
-        modBus.addListener(this::onConfigReloaded);
+        modBus.addListener(this::onConfigChanged);
 
         MinecraftForge.EVENT_BUS.addListener(this::onAddReloadListeners);
 
@@ -63,15 +70,30 @@ public final class Skylla {
         event.addListener(new DiscoveryReloadListener());
         event.addListener(new SellValueReloadListener());
         event.addListener(new ChestReloadListener());
+        event.addListener(new RuneLootReloadListener());
     }
 
-    private void onConfigReloaded(final ModConfigEvent.Reloading event) {
+    private void onConfigChanged(final ModConfigEvent event) {
+        if (!(event instanceof ModConfigEvent.Reloading) && !(event instanceof ModConfigEvent.Loading)) {
+            return;
+        }
         if (event.getConfig().getSpec() != SkyllaConfig.SERVER_SPEC) {
             return;
         }
         var server = ServerLifecycleHooks.getCurrentServer();
         if (server != null && !server.isStopped()) {
-            server.execute(() -> EconomyService.syncEconomyToAll(server));
+            server.execute(() -> {
+                EconomyService.syncEconomyToAll(server);
+                // Live config edits (e.g. lowering maxActiveRunes) take effect without relogging.
+                for (var player : server.getPlayerList().getPlayers()) {
+                    ProfileService.get(player).ifPresent(profile -> {
+                        if (profile.normalize(SkyllaConfig.maxActiveRunes())) {
+                            ProfileService.sync(player, profile);
+                        }
+                    });
+                    RuneStatusService.sync(player);
+                }
+            });
         }
     }
 

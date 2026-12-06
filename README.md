@@ -6,17 +6,20 @@ SKYLLA is a vanilla+ Minecraft rune collection, ability, discovery, and runic ec
 **Minecraft 1.20.1 · Minecraft Forge 47.4.27 · Java 17**.
 
 Ancient inscriptions hold collectible runes that grant passive and active powers. Discover them through
-combat, advancements, exploration, and quests — or earn **Runic Coins** by selling spare loot and spend
-them in the Rune Store or on five tiers of **Rune Chests**. All progression is per-player, persistent, and
-server-authoritative for multiplayer and dedicated servers.
+combat, advancements, **Sealed Rune Tomes** hidden in structure chests, and quests — or earn
+**Runic Coins** by selling spare loot and spend them in the Rune Store or on five tiers of
+**Rune Chests**. All progression is per-player, persistent, and server-authoritative for multiplayer and
+dedicated servers.
 
-## Current Release — v0.1.0
+## Current Release — v0.1.1
 
-Artifact: **`skylla-0.1.0-forge-1.20.1.jar`** (install on both client and server for multiplayer).
+Artifact: **`skylla-0.1.1-forge-1.20.1.jar`** (install on both client and server for multiplayer;
+network protocol `5`, so v0.1.0 and v0.1.1 cannot cross-connect).
 
 SKYLLA currently ships **six collectible runes across four categories** (Vitality, Soul, Fury, Bulwark),
-the **`L` Rune Menu** (Collection, Rune Store, Rune Chests, and Item Selling), and an open/closed
-architecture designed to scale to 10 categories and 100+ runes.
+**Sealed Rune Tomes** in 20 vanilla structure loot tables, an optional **Aegis / Bloodrush status HUD**,
+spoiler-safe **search & sorting** in the **`L` Rune Menu** (Collection, Rune Store, Rune Chests, and Item
+Selling), and an open/closed architecture designed to scale to 10 categories and 100+ runes.
 
 | Rune | Category | Rarity | Effect (defaults) | Store Price |
 |------|----------|--------|-------------------|-------------|
@@ -29,8 +32,16 @@ architecture designed to scale to 10 categories and 100+ runes.
 
 ### Rune Menu (`L`) — Milestones 3, 4 & 5
 Press **L** in-game (rebindable under *Options → Controls → Key Binds → SKYLLA*) to open the Rune Menu:
+- **Search & Sort (Collection & Store):**
+  - Type in the **Search runes…** bar to filter by visible name, ID, category, rarity, or `???`/`undiscovered`.
+    Undiscovered runes never match their hidden name, ID, or rarity, so searching cannot spoil unlocks.
+    While typing, keys (including `L` and `E`) go to the search box; `Esc`/`Enter` releases focus.
+  - Click **Sort** to cycle **Default → Status → Rarity → Name → Price**. Collection *Status* puts
+    active/owned runes first; Store *Status* puts unowned purchases first.
 - **Collection:**
   - View Runic Coin balance (hover for lifetime earned/spent), collection progress, and active rune count.
+  - Every stat line, projectile note, and activation button reads **server-synced ability tuning**
+    (`AbilityTuning`), never the client's local config file.
   - Filter by implemented categories (**Vitality**, **Soul**, **Fury**, **Bulwark**) — tabs wrap across
     rows automatically and show category descriptions on hover. Scroll/arrow-key through runes and hover
     for rarity, lore, and status tooltips; every rune displays live config-reflecting stat lines.
@@ -50,7 +61,9 @@ Press **L** in-game (rebindable under *Options → Controls → Key Binds → SK
   - **Duplicate protection:** rolling an already-owned rune refunds **50%** of the chest price. The
     **Mythical Chest** always grants a rune from its pool (Execution 15%, Bloodrush 20%, Lifesteal 20%,
     Aegis 15%, Shura 30%), or always refunds 900 coins once you own all five.
-  - Authoritative reveal banner shows the unlocked rune, cashback amount, duplicate refund, or empty result.
+  - Authoritative reveal banner shows the unlocked rune, cashback amount, duplicate refund, or empty result
+    for the **currently selected chest tier**. The drop table scrolls independently with the mouse wheel
+    when all rune/cashback rows do not fit vertically, and disabled/unknown runes are excluded from odds.
 - **Sell:**
   - 9×4 main-inventory + hotbar grid with full vanilla tooltips plus SKYLLA unit/stack valuations.
   - **Left-click** selects · **Right-click** sells 1 · **Shift+Left-click** sells a stack ·
@@ -58,7 +71,39 @@ Press **L** in-game (rebindable under *Options → Controls → Key Binds → SK
   - **Safe by default:** enchanted gear, blacklisted items (nether stars, dragon eggs, elytras, shulker
     boxes, etc.), and containers with contents (bundles, chests, backpacks) are protected from sale.
     Creative/spectator selling is blocked so infinite items cannot mint coins. Damaged gear scales by
-    remaining durability (minimum 1 coin per valued item).
+    remaining durability (minimum 1 coin per valued item). Sealed Rune Tomes are blacklisted from sale.
+  - Narrow game windows automatically switch Sell to a stacked layout (grid centered above full-width
+    action buttons) so panel widths never collapse.
+
+### In-game Status HUD
+When **Aegis** or **Bloodrush** is active, compact status chips render above the right end of the hotbar:
+- **Aegis:** shows **Ready** (green full bar) or remaining cooldown seconds with a depleting progress bar.
+  Synced event-driven on login, respawn, dimension change, proc, and config reload — **zero per-tick packets**.
+- **Bloodrush:** shows remaining surge time while its Speed/Strength burst is running (external beacon or
+  higher-amplifier/longer potion effects are ignored).
+
+Configure locally in `config/skylla-client.toml` (`[hud]` → `enabled = true`, `offsetX = 0`, `offsetY = 0`).
+
+### Sealed Rune Tomes (world loot)
+**Sealed Rune** tablets (`skylla:sealed_rune`, max stack 16, enchant glint when bound) can appear as bonus
+loot in **20 vanilla structure chest tables** via Forge's `SealedRuneLootModifier` global loot modifier:
+- **Overworld dungeons (8%):** Simple Dungeon, Desert Pyramid, Jungle Temple, Abandoned Mineshaft,
+  Shipwreck Treasure → Stoneguard 40% / Execution 35% / Lifesteal 25%
+- **Overworld treasure (12%):** Buried Treasure, Woodland Mansion, Pillager Outpost →
+  Execution 40% / Stoneguard 30% / Lifesteal 30%
+- **Nether & Ruined Portals (10%):** Nether Fortress, all 4 Bastion chest tables, Ruined Portal →
+  Bloodrush 45% / Execution 30% / Shura 25%
+- **Strongholds (10%):** Library, Crossing, Corridor → Lifesteal 35% / Bloodrush 35% / Aegis 30%
+- **End Cities & Ancient Cities (14%):** End City Treasure, Ancient City, Ancient City Ice Box →
+  Aegis 40% / Shura 35% / Lifesteal 25%
+
+- **Right-click** (or `/skylla tome decipher`) deciphers an unowned rune into permanent discovery + ownership
+  (`DiscoverySource.EXPLORATION`) with enchant/end-rod particles.
+- **Already own the rune?** Deciphering salvages it for **max(25, 35% of effective store price)** Runic
+  Coins by default (Stoneguard 210 · Lifesteal 175 · Execution 280 · Bloodrush 420 · Shura 525 · Aegis 770).
+- **Safe by design:** disabled runes, unknown/corrupted seals, disabled salvage, or a full (`Long.MAX_VALUE`)
+  coin balance **never consume** the tome. Undiscovered tomes show `Sealed: ???` until deciphered/discovered
+  (or `F3+H` advanced tooltips). All 6 bound variants appear in Creative *Tools & Utilities* / Search.
 
 ### Other ways to obtain runes
 - **Combat discovery:**
@@ -68,14 +113,20 @@ Press **L** in-game (rebindable under *Options → Controls → Key Binds → SK
 - **Advancements:** *Monsters Hunted* → Lifesteal · *Free the End* → Shura ·
   *Hidden in the Depths* → Stoneguard · *Hero of the Village* → Execution ·
   *How Did We Get Here?* → Bloodrush · *Beaconator* → Aegis.
-- **Testing / admin:** `/skylla rune unlock skylla:lifesteal [player]` (permission level 2).
+- **Testing / admin:** `/skylla rune unlock skylla:lifesteal [player]` or
+  `/skylla tome give <rune> [count] [player]` (permission level 2).
+
+Offensive runes and kill discovery **never** trigger on Armor Stands, FakePlayers, scoreboard teammates,
+or your own tamed/owned pets; allied/pet hits never burn Aegis cooldown or get reduced by Stoneguard.
 
 ### Commands
 - `/skylla profile` — Runic Coin balance and collection summary
 - `/skylla rune list` · `/skylla rune info <rune>` · `/skylla rune activate|deactivate|toggle <rune>`
 - `/skylla rune buy <rune>` — purchase a rune from the Rune Store
 - `/skylla chest list` · `/skylla chest open <tier>` — inspect tiers or open a Rune Chest
-- `/skylla sell hand` · `/skylla sell all` — sell held stack or all sellable items
+- `/skylla tome decipher` — decipher/salvage the Sealed Rune held in your main hand
+- `/skylla tome give <rune> [count] [player]` — give bound Sealed Runes (op level 2; drops overflow safely)
+- `/skylla sell hand` · `/skylla sell all` — sell held stack or all sellable items (main 36 inventory slots)
 - `/skylla value` — inspect held item's base value, per-item payout, stack payout, or rejection reason
 - `/skylla coins get` — check balance (`give|take|set` require permission level 2)
 
@@ -107,10 +158,21 @@ server and synced to clients automatically.
   - `blacklist`: item IDs or `#namespace:tag` entries that can never be sold
   - `itemValueOverrides`: `"namespace:item=coins"` or `"#namespace:tag=coins"` entries
     (exact item > tag > datapack > built-in defaults; `=0` makes an item unsellable without blacklisting)
-- `discovery`: `entityKillDiscoveryEnabled`, fallback drop chances
+- `discovery`: `entityKillDiscoveryEnabled` (`true`), `advancementDiscoveryEnabled` (`true`),
+  fallback drop chances (`lifestealKillChancePercent` / `shuraKillChancePercent`)
+- `discovery.tomes`:
+  - `worldLootEnabled` (`true`)
+  - `globalChanceMultiplier` (`1.0`, range `0.0`–`5.0`; `0.0` disables world tome drops)
+  - `allowDuplicateSalvage` (`true`)
+  - `salvagePercentOfStorePrice` (`35`, range `0`–`100`)
+  - `minimumSalvageCoins` (`25`, range `0`–`1,000,000,000`)
 
 All numeric values are range-validated by Forge and defensively clamped at read time (including NaN
-protection) so invalid edits cannot corrupt balances or crash gameplay.
+protection) so invalid edits cannot corrupt balances or crash gameplay. Live edits to
+`world/serverconfig/skylla-server.toml` (both `Loading` and `Reloading`) re-sync economy/tuning and ability
+status to all online players and immediately re-normalize active rune loadouts if `maxActiveRunes` shrinks.
+
+Client-only HUD preferences live in `config/skylla-client.toml` (`[hud]`: `enabled`, `offsetX`, `offsetY`).
 
 ## Datapack Extensibility
 
@@ -181,15 +243,41 @@ medallion if a custom tier has no texture). Name/description keys are `chest.<na
   "advancement": "minecraft:nether/kill_wither"
 }
 ```
+Rules are evaluated deterministically in `(source, id)` order: at most one datapack roll per rune per
+kill, and fallback undead/boss kill rolls are suppressed **per rune** only when a datapack kill rule
+matches that same rune and entity.
+
+### Sealed Rune world-loot rules — `data/<namespace>/skylla/loot/<rule>.json`
+```json
+{
+  "enabled": true,
+  "loot_tables": ["minecraft:chests/simple_dungeon"],
+  "loot_table_prefix": "minecraft:chests/village/",
+  "chance_percent": 8.0,
+  "min_count": 1,
+  "max_count": 1,
+  "runes": {
+    "skylla:stoneguard": 40,
+    "skylla:execution": 35,
+    "skylla:lifesteal": 25
+  }
+}
+```
+- `count: N` is shorthand for `min_count = max_count = N` (`1..16`).
+- `loot_table` (single string) or `loot_tables` (array) and/or `loot_table_prefix` select tables.
+- Matching rules are checked in sorted rule-ID order and roll at most one tome stack per generated chest,
+  using the `LootContext` `RandomSource` (world-seed deterministic) and skipping disabled/unknown runes.
+- Further conditions (e.g. `LootTableIdCondition`) can be added in
+  `data/skylla/loot_modifiers/sealed_rune.json`.
 
 ## Building, Testing & Releasing
 
 Requires JDK 17 and internet access to Gradle, Forge Maven, and Mojang servers:
 
 ```bash
-python3 tools/check_static.py  # JSON/package/import/client-leak checks, lang literals + arg counts, dynamic rune/category/chest keys & icons
-./gradlew build                # compiles & reobfuscates build/libs/skylla-0.1.0-forge-1.20.1.jar
-./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 22 SkyllaGameTests
+python3 tools/check_static.py  # JSON/PNG/package/import/client-leak/client-config-desync checks, lang args, item/chest/loot/GLM assets
+./gradlew build                # compiles & reobfuscates build/libs/skylla-0.1.1-forge-1.20.1.jar
+./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 33 SkyllaGameTests
 ./gradlew runClient            # launches a dev client
 ./gradlew runServer            # launches a dev dedicated server (accept EULA in run/server)
 ```

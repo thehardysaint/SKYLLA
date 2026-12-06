@@ -43,6 +43,7 @@ public final class PlayerRuneProfile {
     private static final String KEY_OWNED = "OwnedRunes";
     private static final String KEY_ACTIVE = "ActiveRunes";
     private static final String KEY_PROGRESS = "DiscoveryProgress";
+    private static final String KEY_REVISION = "Revision";
 
     private long runicCoins;
     private long totalCoinsEarned;
@@ -268,6 +269,9 @@ public final class PlayerRuneProfile {
     }
 
     public void copyFrom(final PlayerRuneProfile other) {
+        // Monotonic across death & End-return clones: a fresh capability starts at revision 0, which
+        // would otherwise cause ClientProfileCache to reject every post-respawn sync as "stale".
+        this.revision = Math.max(this.revision, other.revision);
         this.runicCoins = other.runicCoins;
         this.totalCoinsEarned = other.totalCoinsEarned;
         this.totalCoinsSpent = other.totalCoinsSpent;
@@ -297,10 +301,12 @@ public final class PlayerRuneProfile {
         CompoundTag progress = new CompoundTag();
         discoveryProgress.forEach((id, value) -> progress.putLong(id.toString(), value));
         tag.put(KEY_PROGRESS, progress);
+        tag.putLong(KEY_REVISION, revision);
         return tag;
     }
 
     public void loadNBT(final CompoundTag tag) {
+        long savedRevision = Math.max(0L, tag.getLong(KEY_REVISION));
         runicCoins = Math.max(0L, tag.getLong(KEY_COINS));
         totalCoinsEarned = Math.max(0L, tag.getLong(KEY_TOTAL_EARNED));
         totalCoinsSpent = Math.max(0L, tag.getLong(KEY_TOTAL_SPENT));
@@ -327,12 +333,18 @@ public final class PlayerRuneProfile {
         }
 
         // Always repair invariants on load, even if NBT was hand-edited or came from an older schema.
-        normalize(-1);
-        touch();
+        // Preserve exact saved revision on clean loads; bump only if invariant repair changed state.
+        if (normalize(-1)) {
+            revision = saturatingAdd(savedRevision, 1L);
+        } else {
+            revision = savedRevision;
+        }
     }
 
     private void touch() {
-        revision++;
+        if (revision < Long.MAX_VALUE) {
+            revision++;
+        }
     }
 
     public static long saturatingAdd(final long a, final long b) {

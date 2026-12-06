@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import pathlib
 import re
+import struct
 import sys
 
 PACKAGE_RE = re.compile(r"^package\s+([\w.]+);", re.M)
@@ -16,8 +17,16 @@ IMPORT_RE = re.compile(r"^import\s+([\w.]+);", re.M)
 CLIENT_PREFIXES = ("net.minecraft.client.", "net.minecraftforge.client.", "org.lwjgl.")
 TRANSLATABLE_RE = re.compile(r'Component\.translatable\(\s*"([\w.]+)"')
 LANG_LITERAL_RE = re.compile(
-    r'"((?:message|gui|state|rarity|key|screen|rune_category|chest)\.skylla\.[\w.]*[\w])"'
+    r'"((?:message|gui|state|rarity|key|screen|rune_category|chest|item)\.skylla\.[\w.]*[\w])"'
 )
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def _png_size(path: pathlib.Path) -> tuple[int, int] | None:
+    data = path.read_bytes()
+    if len(data) < 24 or not data.startswith(PNG_SIGNATURE) or data[12:16] != b"IHDR":
+        return None
+    return struct.unpack(">II", data[16:24])
 
 
 def _translatable_calls(text: str):
@@ -67,6 +76,11 @@ def main() -> int:
             json.loads(path.read_text(encoding="utf-8"))
         except Exception as exc:
             errors.append(f"{path}: invalid JSON: {exc}")
+
+    for path in pathlib.Path("src/main/resources").rglob("*.png"):
+        size = _png_size(path)
+        if size is None or size[0] <= 0 or size[1] <= 0:
+            errors.append(f"{path}: corrupt or empty PNG header")
 
     main_root = pathlib.Path("src/main/java")
     internal: set[str] = set()
@@ -125,6 +139,9 @@ def main() -> int:
                         f"{path}: {key} passes {arg_count} arg(s) but en_us.json expects {expected}"
                     )
 
+    runes_src = pathlib.Path("src/main/java/com/hardysaint/skylla/rune/SkyllaRunes.java")
+    runes_defined = set(re.findall(r'Skylla\.id\("([\w/]+)"\)', runes_src.read_text(encoding="utf-8"))) if runes_src.exists() else set()
+
     # Data-driven completeness: every built-in rune, category, and chest tier must have all of its
     # dynamically constructed translation keys and texture assets present.
     if lang_path.exists():
@@ -160,10 +177,76 @@ def main() -> int:
                 if not icon.is_file():
                     errors.append(f"{chest_json}: missing chest icon {icon}")
                 data = json.loads(chest_json.read_text(encoding="utf-8"))
-                runes_defined = set(re.findall(r'Skylla\.id\("([\w/]+)"\)', runes_src.read_text(encoding="utf-8")))
                 for ref in data.get("runes", {}):
                     if ref.startswith("skylla:") and ref.split(":", 1)[1] not in runes_defined:
                         errors.append(f"{chest_json}: references unregistered built-in rune {ref}")
+
+    # BUG 3 regression guard: client UI/HUD must never read local SkyllaConfig (dedicated-server desync).
+    for path in pathlib.Path("src/main/java/com/hardysaint/skylla/client").rglob("*.java"):
+        if path.name == "ClientEconomySnapshot.java":
+            continue  # Single audited pre-sync fallback point.
+        text = path.read_text(encoding="utf-8")
+        if "SkyllaConfig" in text:
+            errors.append(
+                f"{path}: client code must use economy.displayTuning()/requireActivation(), not SkyllaConfig"
+            )
+
+    # Registered items: model JSON, layer0 texture, base lang key, and sale-blacklist protection.
+    items_src = pathlib.Path("src/main/java/com/hardysaint/skylla/item/SkyllaItems.java")
+    if items_src.exists() and lang_path.exists():
+        lang = json.loads(lang_path.read_text(encoding="utf-8"))
+        cfg_src = pathlib.Path("src/main/java/com/hardysaint/skylla/config/SkyllaConfig.java").read_text(encoding="utf-8")
+        for item_id in sorted(set(re.findall(r'ITEMS\.register\("([\w/]+)"', items_src.read_text(encoding="utf-8")))):
+            key = f"item.skylla.{item_id}"
+            if key not in lang:
+                errors.append(f"SkyllaItems: missing lang key '{key}'")
+            model_path = pathlib.Path(f"src/main/resources/assets/skylla/models/item/{item_id}.json")
+            if not model_path.is_file():
+                errors.append(f"SkyllaItems: missing item model {model_path}")
+            else:
+                model = json.loads(model_path.read_text(encoding="utf-8"))
+                layer0 = model.get("textures", {}).get("layer0", "")
+                if layer0.startswith("skylla:"):
+                    tex = pathlib.Path(f"src/main/resources/assets/skylla/textures/{layer0.split(':', 1)[1]}.png")
+                    if not tex.is_file():
+                        errors.append(f"{model_path}: missing layer0 texture {tex}")
+            if f'"skylla:{item_id}"' not in cfg_src:
+                errors.append(f"SkyllaConfig: 'skylla:{item_id}' must be in the default sell blacklist")
+
+    # Global loot modifier manifest entries must resolve to serializer JSONs.
+    glm_manifest = pathlib.Path("src/main/resources/data/forge/loot_modifiers/global_loot_modifiers.json")
+    if glm_manifest.exists():
+        manifest = json.loads(glm_manifest.read_text(encoding="utf-8"))
+        for entry in manifest.get("entries", []):
+            if entry.startswith("skylla:"):
+                glm_file = pathlib.Path(f"src/main/resources/data/skylla/loot_modifiers/{entry.split(':', 1)[1]}.json")
+                if not glm_file.is_file():
+                    errors.append(f"{glm_manifest}: missing loot modifier JSON {glm_file}")
+
+    # Datapack world-loot rules: valid chance range, positive weights, known runes, chest table IDs.
+    loot_dir = pathlib.Path("src/main/resources/data/skylla/skylla/loot")
+    if loot_dir.exists():
+        for rule_path in sorted(loot_dir.glob("*.json")):
+            data = json.loads(rule_path.read_text(encoding="utf-8"))
+            chance = data.get("chance_percent", 10.0)
+            if not isinstance(chance, (int, float)) or not (0.0 <= chance <= 100.0):
+                errors.append(f"{rule_path}: chance_percent {chance} out of [0, 100]")
+            weights = data.get("runes", {})
+            if not weights or not any(isinstance(w, int) and w > 0 for w in weights.values()):
+                errors.append(f"{rule_path}: requires at least one positive rune weight")
+            for ref, w in weights.items():
+                if not isinstance(w, int) or w < 0:
+                    errors.append(f"{rule_path}: negative/non-int weight for {ref}")
+                if ref.startswith("skylla:") and ref.split(":", 1)[1] not in runes_defined:
+                    errors.append(f"{rule_path}: references unregistered built-in rune {ref}")
+            tables = list(data.get("loot_tables", []))
+            if "loot_table" in data:
+                tables.append(data["loot_table"])
+            if not tables and not data.get("loot_table_prefix"):
+                errors.append(f"{rule_path}: requires loot_tables or loot_table_prefix")
+            for table in tables:
+                if not re.fullmatch(r"[a-z0-9_.-]+:chests/[a-z0-9_/.-]+", table):
+                    errors.append(f"{rule_path}: loot table '{table}' is not a valid <ns>:chests/<path> ID")
 
     if errors:
         print("\n".join(errors))

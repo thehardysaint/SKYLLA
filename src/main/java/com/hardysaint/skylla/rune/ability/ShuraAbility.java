@@ -27,14 +27,14 @@ public final class ShuraAbility implements RuneAbility {
     }
 
     @Override
-    public boolean allowsProjectiles() {
-        return SkyllaConfig.shuraAllowProjectiles();
+    public boolean allowsProjectiles(final AbilityTuning tuning) {
+        return tuning.shuraAllowProjectiles();
     }
 
     @Override
-    public List<Component> statLines() {
+    public List<Component> statLines(final AbilityTuning tuning) {
         return List.of(Component.translatable("gui.skylla.stat.shura",
-                RuneMath.formatDecimal(SkyllaConfig.shuraActivationChancePercent())));
+                RuneMath.formatDecimal(tuning.shuraActivationChancePercent())));
     }
 
     @Override

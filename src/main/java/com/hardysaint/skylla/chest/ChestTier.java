@@ -1,8 +1,10 @@
 package com.hardysaint.skylla.chest;
 
-import com.hardysaint.skylla.Skylla;
 import net.minecraft.resources.ResourceLocation;
 
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
@@ -33,7 +35,12 @@ public record ChestTier(
             throw new IllegalArgumentException("Chest price must be >= 0 for " + id);
         }
         accentColor &= 0xFFFFFF;
-        runeWeights = Map.copyOf(runeWeights);
+        // Deterministic weighted-roll order across JVM restarts (Map.copyOf varies with hash salt).
+        Map<ResourceLocation, Integer> sortedWeights = new LinkedHashMap<>();
+        runeWeights.entrySet().stream()
+                .sorted(Map.Entry.comparingByKey(Comparator.comparing(ResourceLocation::toString)))
+                .forEach(e -> sortedWeights.put(e.getKey(), e.getValue()));
+        runeWeights = Collections.unmodifiableMap(sortedWeights);
         if (cashback0Weight < 0 || cashback20Weight < 0 || cashback50Weight < 0) {
             throw new IllegalArgumentException("Cashback weights must be >= 0 for " + id);
         }
@@ -55,7 +62,7 @@ public record ChestTier(
     }
 
     public ResourceLocation icon() {
-        return Skylla.id("textures/gui/chests/" + id.getPath() + ".png");
+        return ResourceLocation.fromNamespaceAndPath(id.getNamespace(), "textures/gui/chests/" + id.getPath() + ".png");
     }
 
     public String translationKey() {

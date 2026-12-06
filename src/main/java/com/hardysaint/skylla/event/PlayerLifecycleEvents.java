@@ -6,6 +6,7 @@ import com.hardysaint.skylla.data.PlayerProfileCapability;
 import com.hardysaint.skylla.data.PlayerProfileProvider;
 import com.hardysaint.skylla.data.ProfileService;
 import com.hardysaint.skylla.economy.EconomyService;
+import com.hardysaint.skylla.network.RuneStatusService;
 import com.hardysaint.skylla.rune.ability.AegisAbility;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -65,6 +66,7 @@ public final class PlayerLifecycleEvents {
     public static void onPlayerChangedDimension(final PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
             ProfileService.sync(serverPlayer);
+            RuneStatusService.sync(serverPlayer);
         }
     }
 

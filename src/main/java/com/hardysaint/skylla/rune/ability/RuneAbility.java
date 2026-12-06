@@ -30,11 +30,21 @@ public interface RuneAbility {
 
     /** Whether player-owned projectiles (arrows, tridents) can trigger offensive hit/kill hooks. */
     default boolean allowsProjectiles() {
+        return allowsProjectiles(AbilityTuning.fromServerConfig());
+    }
+
+    /** Projectile policy under a specific (possibly server-synced) tuning snapshot. */
+    default boolean allowsProjectiles(AbilityTuning tuning) {
         return false;
     }
 
-    /** Live, config-reflecting stat lines displayed in the Rune Menu and {@code /skylla rune info}. */
+    /** Server-config stat lines (used by {@code /skylla rune info} on the logical server). */
     default List<Component> statLines() {
+        return statLines(AbilityTuning.fromServerConfig());
+    }
+
+    /** Stat lines rendered from a specific (possibly server-synced) tuning snapshot. */
+    default List<Component> statLines(AbilityTuning tuning) {
         return List.of();
     }
 

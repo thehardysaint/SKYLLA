@@ -1,0 +1,17 @@
+{
+  "enabled": true,
+  "loot_tables": [
+    "minecraft:chests/simple_dungeon",
+    "minecraft:chests/desert_pyramid",
+    "minecraft:chests/jungle_temple",
+    "minecraft:chests/abandoned_mineshaft",
+    "minecraft:chests/shipwreck_treasure"
+  ],
+  "chance_percent": 8.0,
+  "count": 1,
+  "runes": {
+    "skylla:stoneguard": 40,
+    "skylla:execution": 35,
+    "skylla:lifesteal": 25
+  }
+}

@@ -127,7 +127,7 @@ public final class ChestService {
         return Optional.of(ChestOutcome.cashback(0L, 0, false));
     }
 
-    /** Uniform long in [0, bound) without int truncation. */
+    /** Uniform long in [0, bound) without int truncation or modulo bias (JDK-style rejection sampling). */
     public static long nextLongBounded(final RandomSource random, final long bound) {
         if (bound <= 0L) {
             throw new IllegalArgumentException("bound must be > 0");
@@ -135,8 +135,17 @@ public final class ChestService {
         if (bound <= Integer.MAX_VALUE) {
             return random.nextInt((int) bound);
         }
-        long candidate = random.nextLong() & Long.MAX_VALUE;
-        return candidate % bound;
+        long m = bound - 1L;
+        if ((bound & m) == 0L) {
+            return (random.nextLong() >>> 1) & m;
+        }
+        long u = random.nextLong() >>> 1;
+        long r = u % bound;
+        while (u + m - r < 0L) {
+            u = random.nextLong() >>> 1;
+            r = u % bound;
+        }
+        return r;
     }
 
     /** Exact integer percentage floor (price * percent / 100), overflow-safe. */
@@ -274,9 +283,13 @@ public final class ChestService {
         LAST_OPEN_TICK.clear();
     }
 
-    /** Percent numerator helper for UI/odds tests: returns weight share in [0, 100]. */
+    /**
+     * Percent numerator helper for UI/odds tests: returns cashback band shares in [0, 100] over the
+     * <b>effective</b> table (disabled/unknown runes excluded), matching {@link #rollOutcome} exactly.
+     */
     public static List<Double> cashbackProbabilities(final ChestTier tier) {
-        double total = Math.max(1L, tier.totalWeight());
+        long effective = effectiveTotalWeight(tier);
+        double total = Math.max(1L, effective);
         List<Double> result = new ArrayList<>(3);
         result.add(tier.cashback0Weight() * 100.0D / total);
         result.add(tier.cashback20Weight() * 100.0D / total);

@@ -27,15 +27,15 @@ public final class ExecutionAbility implements RuneAbility {
     }
 
     @Override
-    public boolean allowsProjectiles() {
-        return SkyllaConfig.executionAllowProjectiles();
+    public boolean allowsProjectiles(final AbilityTuning tuning) {
+        return tuning.executionAllowProjectiles();
     }
 
     @Override
-    public List<Component> statLines() {
+    public List<Component> statLines(final AbilityTuning tuning) {
         return List.of(Component.translatable("gui.skylla.stat.execution",
-                RuneMath.formatDecimal(SkyllaConfig.executionBonusDamagePercent()),
-                RuneMath.formatDecimal(SkyllaConfig.executionHealthThresholdPercent())));
+                RuneMath.formatDecimal(tuning.executionBonusDamagePercent()),
+                RuneMath.formatDecimal(tuning.executionHealthThresholdPercent())));
     }
 
     @Override

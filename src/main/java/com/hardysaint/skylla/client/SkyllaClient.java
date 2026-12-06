@@ -1,6 +1,7 @@
 package com.hardysaint.skylla.client;
 
 import com.hardysaint.skylla.client.keybind.SkyllaKeyBindings;
+import com.hardysaint.skylla.config.SkyllaClientConfig;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
 
@@ -13,7 +14,9 @@ public final class SkyllaClient {
     }
 
     public static void init(final IEventBus modBus) {
+        SkyllaClientConfig.register();
         modBus.addListener(SkyllaKeyBindings::register);
         MinecraftForge.EVENT_BUS.register(SkyllaClientEvents.class);
+        MinecraftForge.EVENT_BUS.register(SkyllaHudOverlay.class);
     }
 }

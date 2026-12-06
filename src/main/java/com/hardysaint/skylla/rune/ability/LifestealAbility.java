@@ -27,14 +27,14 @@ public final class LifestealAbility implements RuneAbility {
     }
 
     @Override
-    public boolean allowsProjectiles() {
-        return SkyllaConfig.lifestealAllowProjectiles();
+    public boolean allowsProjectiles(final AbilityTuning tuning) {
+        return tuning.lifestealAllowProjectiles();
     }
 
     @Override
-    public List<Component> statLines() {
+    public List<Component> statLines(final AbilityTuning tuning) {
         return List.of(Component.translatable("gui.skylla.stat.lifesteal",
-                RuneMath.formatDecimal(SkyllaConfig.lifestealHealingPerHit())));
+                RuneMath.formatDecimal(tuning.lifestealHealingPerHit())));
     }
 
     @Override

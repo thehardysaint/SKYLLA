@@ -22,9 +22,9 @@ public final class StoneguardAbility implements RuneAbility {
     }
 
     @Override
-    public List<Component> statLines() {
+    public List<Component> statLines(final AbilityTuning tuning) {
         return List.of(Component.translatable("gui.skylla.stat.stoneguard",
-                RuneMath.formatDecimal(SkyllaConfig.stoneguardDamageReductionPercent())));
+                RuneMath.formatDecimal(tuning.stoneguardDamageReductionPercent())));
     }
 
     @Override

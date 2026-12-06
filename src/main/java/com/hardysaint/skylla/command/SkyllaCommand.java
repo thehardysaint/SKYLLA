@@ -11,6 +11,8 @@ import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.data.ProfileService;
 import com.hardysaint.skylla.discovery.DiscoveryResult;
 import com.hardysaint.skylla.discovery.DiscoverySource;
+import com.hardysaint.skylla.discovery.TomeService;
+import com.hardysaint.skylla.item.SealedRuneItem;
 import com.hardysaint.skylla.economy.CoinReason;
 import com.hardysaint.skylla.economy.EconomyService;
 import com.hardysaint.skylla.economy.ItemValueService;
@@ -21,6 +23,7 @@ import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneMetadataService;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
@@ -33,6 +36,7 @@ import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -208,6 +212,32 @@ public final class SkyllaCommand {
                                 ChestService.allTiers().stream().filter(ChestTier::enabled).map(ChestTier::id), builder))
                         .executes(ctx -> openChest(ctx, ResourceLocationArgument.getId(ctx, "tier")))));
         root.then(chest);
+
+        var tome = Commands.literal("tome");
+        tome.then(Commands.literal("decipher").executes(ctx -> {
+            ServerPlayer player = ctx.getSource().getPlayerOrException();
+            ItemStack held = player.getMainHandItem();
+            if (!(held.getItem() instanceof SealedRuneItem)) {
+                ctx.getSource().sendFailure(Component.translatable("message.skylla.tome.not_holding"));
+                return 0;
+            }
+            return TomeService.use(player, InteractionHand.MAIN_HAND, held).getResult().consumesAction() ? 1 : 0;
+        }));
+        tome.then(Commands.literal("give")
+                .requires(src -> src.hasPermission(2))
+                .then(Commands.argument("rune", ResourceLocationArgument.id())
+                        .suggests(SUGGEST_ALL_RUNES)
+                        .executes(ctx -> giveTome(ctx, ResourceLocationArgument.getId(ctx, "rune"), 1,
+                                ctx.getSource().getPlayerOrException()))
+                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 64))
+                                .executes(ctx -> giveTome(ctx, ResourceLocationArgument.getId(ctx, "rune"),
+                                        IntegerArgumentType.getInteger(ctx, "count"),
+                                        ctx.getSource().getPlayerOrException()))
+                                .then(Commands.argument("player", EntityArgument.player())
+                                        .executes(ctx -> giveTome(ctx, ResourceLocationArgument.getId(ctx, "rune"),
+                                                IntegerArgumentType.getInteger(ctx, "count"),
+                                                EntityArgument.getPlayer(ctx, "player")))))));
+        root.then(tome);
 
         dispatcher.register(root);
     }
@@ -475,12 +505,16 @@ public final class SkyllaCommand {
         }
         ChestOutcome outcome = result.outcome();
         if (outcome != null && outcome.runeUnlocked() && outcome.runeId() != null) {
-            RuneDefinition def = RuneRegistry.get(outcome.runeId()).orElse(null);
-            ChestTier tier = ChestService.getTier(tierId).orElse(null);
-            if (def != null && tier != null) {
-                ctx.getSource().sendSuccess(() -> Component.translatable("message.skylla.chest.won_rune",
-                        Component.translatable(tier.translationKey()),
-                        Component.translatable(def.translationKey()).withStyle(def.rarity().chatFormatting())), false);
+            // ChestService already sends message.skylla.chest.won_rune to the player when announceUnlocks
+            // is enabled; only echo here when announcements are muted so chat never prints it twice.
+            if (!SkyllaConfig.announceUnlocks()) {
+                RuneDefinition def = RuneRegistry.get(outcome.runeId()).orElse(null);
+                ChestTier tier = ChestService.getTier(tierId).orElse(null);
+                if (def != null && tier != null) {
+                    ctx.getSource().sendSuccess(() -> Component.translatable("message.skylla.chest.won_rune",
+                            Component.translatable(tier.translationKey()),
+                            Component.translatable(def.translationKey()).withStyle(def.rarity().chatFormatting())), false);
+                }
             }
             return 1;
         }
@@ -489,6 +523,38 @@ public final class SkyllaCommand {
                     outcome.cashbackCoins(), outcome.cashbackPercent()).withStyle(ChatFormatting.GOLD), false);
         }
         return 1;
+    }
+
+    private static int giveTome(
+            final CommandContext<CommandSourceStack> ctx,
+            final ResourceLocation runeId,
+            final int count,
+            final ServerPlayer target) {
+        if (!RuneRegistry.contains(runeId)) {
+            ctx.getSource().sendFailure(Component.translatable("message.skylla.unknown_rune", String.valueOf(runeId)));
+            return 0;
+        }
+        int remaining = count;
+        while (remaining > 0) {
+            int batch = Math.min(16, remaining);
+            ItemStack stack = SealedRuneItem.forRune(runeId, batch);
+            remaining -= batch;
+            boolean fullyAdded = target.getInventory().add(stack);
+            if (!fullyAdded || !stack.isEmpty()) {
+                target.drop(stack, false);
+            }
+        }
+        target.getInventory().setChanged();
+        if (target.connection != null) {
+            target.containerMenu.broadcastChanges();
+        }
+        RuneDefinition def = RuneRegistry.get(runeId).orElse(null);
+        Component runeName = def != null
+                ? Component.translatable(def.translationKey()).withStyle(def.rarity().chatFormatting())
+                : Component.literal(runeId.toString());
+        ctx.getSource().sendSuccess(() -> Component.translatable("message.skylla.tome.given",
+                count, runeName, target.getDisplayName()), true);
+        return count;
     }
 
     private static Component yesNo(final boolean value) {

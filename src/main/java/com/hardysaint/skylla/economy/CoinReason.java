@@ -9,5 +9,6 @@ public enum CoinReason {
     RUNE_PURCHASE,
     ITEM_SALE,
     CHEST_PURCHASE,
-    CHEST_CASHBACK
+    CHEST_CASHBACK,
+    TOME_SALVAGE
 }

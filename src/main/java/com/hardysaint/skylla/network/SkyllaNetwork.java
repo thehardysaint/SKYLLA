@@ -8,6 +8,7 @@ import com.hardysaint.skylla.network.packet.C2SSetRuneActivePacket;
 import com.hardysaint.skylla.network.packet.S2CChestOpenedPacket;
 import com.hardysaint.skylla.network.packet.S2CSyncEconomyPacket;
 import com.hardysaint.skylla.network.packet.S2CSyncProfilePacket;
+import com.hardysaint.skylla.network.packet.S2CSyncRuneStatusPacket;
 import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
@@ -19,8 +20,8 @@ import java.util.Optional;
  * mutation is re-validated on the server thread.
  */
 public final class SkyllaNetwork {
-    /** v4 (Milestone 7): expanded 6-rune roster; requires matching registries for exact chest odds display. */
-    public static final String PROTOCOL_VERSION = "4";
+    /** v5 (v0.1.1): adds Sealed Rune item registry and event-driven ability status sync (packet id 7). */
+    public static final String PROTOCOL_VERSION = "5";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.ChannelBuilder
             .named(Skylla.id("network"))
@@ -92,6 +93,13 @@ public final class SkyllaNetwork {
                 S2CChestOpenedPacket.class,
                 S2CChestOpenedPacket::encode,
                 S2CChestOpenedPacket::decode,
+                (packet, ctx) -> packet.handle(ctx));
+
+        CHANNEL.registerMessage(
+                id++,
+                S2CSyncRuneStatusPacket.class,
+                S2CSyncRuneStatusPacket::encode,
+                S2CSyncRuneStatusPacket::decode,
                 (packet, ctx) -> packet.handle(ctx));
     }
 }

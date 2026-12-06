@@ -125,8 +125,31 @@ jobs:
                   "com/hardysaint/skylla/chest/ChestReloadListener.class",
                   "com/hardysaint/skylla/network/packet/C2SOpenChestPacket.class",
                   "com/hardysaint/skylla/network/packet/S2CChestOpenedPacket.class",
+                  "com/hardysaint/skylla/network/packet/S2CSyncRuneStatusPacket.class",
+                  "com/hardysaint/skylla/item/SealedRuneItem.class",
+                  "com/hardysaint/skylla/item/SkyllaItems.class",
+                  "com/hardysaint/skylla/discovery/TomeService.class",
+                  "com/hardysaint/skylla/loot/SealedRuneLootModifier.class",
+                  "com/hardysaint/skylla/loot/RuneLootService.class",
+                  "com/hardysaint/skylla/client/SkyllaHudOverlay.class",
+                  "com/hardysaint/skylla/rune/RuneListFilter.class",
+                  "com/hardysaint/skylla/rune/ability/AbilityTuning.class",
+                  "assets/skylla/models/item/sealed_rune.json",
+                  "assets/skylla/textures/item/sealed_rune.png",
+                  "data/forge/loot_modifiers/global_loot_modifiers.json",
+                  "data/skylla/loot_modifiers/sealed_rune.json",
               ):
                   assert required in names, f"Missing jar entry: {required}"
+              lang = json.loads(z.read("assets/skylla/lang/en_us.json").decode("utf-8"))
+              assert "item.skylla.sealed_rune" in lang, "Missing sealed_rune item lang key"
+              loot_rules = [n for n in names if n.startswith("data/skylla/skylla/loot/") and n.endswith(".json")]
+              assert len(loot_rules) == 5, f"Expected 5 built-in world-loot rules, got {len(loot_rules)}"
+              for rule in loot_rules:
+                  rule_json = json.loads(z.read(rule).decode("utf-8"))
+                  assert rule_json["loot_tables"], f"Loot rule {rule} has no loot_tables"
+                  assert 0 < rule_json["chance_percent"] <= 100, f"Loot rule {rule} invalid chance"
+                  for rune_ref in rule_json["runes"]:
+                      assert rune_ref in {f"skylla:{r}" for r in rune_ids}, f"Unknown rune {rune_ref} in {rule}"
               for rune in rune_ids + ("rune_unknown",):
                   assert f"assets/skylla/textures/gui/runes/{rune}.png" in names, f"Missing rune icon: {rune}"
               for cls in ("LifestealAbility", "ShuraAbility", "ExecutionAbility",

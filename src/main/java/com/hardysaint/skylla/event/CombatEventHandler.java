@@ -14,6 +14,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
@@ -43,7 +45,10 @@ public final class CombatEventHandler {
         }
         boolean requireActivation = SkyllaConfig.requireActivation();
         ServerPlayer attacker = resolvePlayerAttacker(event.getSource(), target);
-        if (attacker != null && !attacker.isDeadOrDying() && !attacker.isSpectator()) {
+        if (attacker != null
+                && !attacker.isDeadOrDying()
+                && !attacker.isSpectator()
+                && isValidOffensiveTarget(attacker, target)) {
             boolean directHit = event.getSource().getDirectEntity() == attacker;
             PlayerRuneProfile profile = PlayerProfileCapability.get(attacker).orElse(null);
             if (profile != null) {
@@ -69,7 +74,10 @@ public final class CombatEventHandler {
                 && !victim.isDeadOrDying()
                 && !victim.isSpectator()
                 && event.getSource().getEntity() instanceof LivingEntity livingSource
-                && livingSource != victim) {
+                && livingSource != victim
+                && !(livingSource instanceof ArmorStand)
+                && !(livingSource instanceof FakePlayer)
+                && !isAlliedOrOwnedBy(livingSource, victim)) {
             PlayerRuneProfile victimProfile = PlayerProfileCapability.get(victim).orElse(null);
             if (victimProfile != null) {
                 for (RuneAbility ability : RuneRegistry.abilities()) {
@@ -94,7 +102,8 @@ public final class CombatEventHandler {
             return;
         }
         ServerPlayer killer = resolvePlayerAttacker(event.getSource(), target);
-        if (killer == null || killer.isDeadOrDying() || killer.isSpectator()) {
+        if (killer == null || killer.isDeadOrDying() || killer.isSpectator()
+                || !isValidOffensiveTarget(killer, target)) {
             return;
         }
         PlayerRuneProfile profile = PlayerProfileCapability.get(killer).orElse(null);
@@ -116,6 +125,24 @@ public final class CombatEventHandler {
 
         // Discovery depends on a valid player kill, not on owning/activating ability runes.
         DiscoveryService.onEntityKilledByPlayer(killer, target);
+    }
+
+    /**
+     * Offensive runes and kill discovery never trigger on inanimate ArmorStands, FakePlayers, scoreboard
+     * teammates, or the attacker's own tamed/owned entities (prevents wolf/team kill-farming exploits).
+     */
+    public static boolean isValidOffensiveTarget(final ServerPlayer attacker, final LivingEntity target) {
+        if (target instanceof ArmorStand || target instanceof FakePlayer) {
+            return false;
+        }
+        return !isAlliedOrOwnedBy(target, attacker);
+    }
+
+    private static boolean isAlliedOrOwnedBy(final LivingEntity entity, final LivingEntity owner) {
+        if (owner.isAlliedTo(entity)) {
+            return true;
+        }
+        return entity instanceof OwnableEntity ownable && owner.getUUID().equals(ownable.getOwnerUUID());
     }
 
     private static ServerPlayer resolvePlayerAttacker(final DamageSource source, final LivingEntity target) {
