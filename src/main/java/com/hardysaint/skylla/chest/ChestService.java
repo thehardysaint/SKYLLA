@@ -128,7 +128,7 @@ public final class ChestService {
     }
 
     /** Uniform long in [0, bound) without int truncation. */
-    static long nextLongBounded(final RandomSource random, final long bound) {
+    public static long nextLongBounded(final RandomSource random, final long bound) {
         if (bound <= 0L) {
             throw new IllegalArgumentException("bound must be > 0");
         }
