@@ -270,9 +270,16 @@ public final class SkyllaGameTests {
         // Self-inflicted damage (e.g. own harming splash potion) must damage without healing back.
         helper.getLevel().getServer().setPvpAllowed(true);
         player.invulnerableTime = 0;
+        player.getAbilities().invulnerable = false;
         DamageSource selfHarm = player.damageSources().indirectMagic(player, player);
         boolean selfDamaged = player.hurt(selfHarm, 2.0F);
-        helper.assertTrue(selfDamaged, "Vanilla rejected self-harm damage source");
+        helper.assertTrue(selfDamaged, "Vanilla rejected self-harm: mode=" + player.gameMode.getGameModeForPlayer()
+                + " invuln=" + player.getAbilities().invulnerable
+                + " spectator=" + player.isSpectator()
+                + " invTime=" + player.invulnerableTime
+                + " lastHurt=" + player.lastHurt
+                + " hp=" + player.getHealth()
+                + " pvp=" + helper.getLevel().getServer().isPvpAllowed());
         helper.assertTrue(Math.abs(player.getHealth() - 8.5F) < EPS,
                 "Self-damage should not trigger Lifesteal; expected 8.5 HP, got " + player.getHealth());
         helper.succeed();
