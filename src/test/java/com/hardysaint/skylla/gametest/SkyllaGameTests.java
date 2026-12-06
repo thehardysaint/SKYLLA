@@ -1034,8 +1034,13 @@ public final class SkyllaGameTests {
                 "Expected Strength I (amp 0) for 100 ticks, got " + strength);
 
         // External Strength II (300 ticks) must survive; expiring Speed II (40 ticks) must refresh to 100.
+        // Remove first so addEffect doesn't merge with max(100, 40) and leave the 100-tick instance intact.
+        surgeTarget.removeEffect(MobEffects.DAMAGE_BOOST);
         surgeTarget.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 300, 1, false, false, false));
+        surgeTarget.removeEffect(MobEffects.MOVEMENT_SPEED);
         surgeTarget.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 1, false, false, false));
+        helper.assertTrue(surgeTarget.getEffect(MobEffects.MOVEMENT_SPEED).getDuration() == 40,
+                "Seeded Speed II should have 40 ticks remaining");
         helper.assertTrue(!BloodrushAbility.applyOrRefresh(surgeTarget, MobEffects.DAMAGE_BOOST, 0, 100),
                 "External Strength II must not be downgraded");
         helper.assertTrue(BloodrushAbility.applyOrRefresh(surgeTarget, MobEffects.MOVEMENT_SPEED, 1, 100),
@@ -1052,8 +1057,6 @@ public final class SkyllaGameTests {
 
     @GameTest(template = TEMPLATE)
     public static void stoneguard_and_aegis_mitigate_heavy_hits_with_cooldown(final GameTestHelper helper) {
-        // GameTestServer may default to PEACEFUL, where Player.hurt rejects mob-attacker damage outright.
-        helper.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
         // Pure math edge cases.
         helper.assertTrue(RuneMath.isHeavyHit(5.0F, 20.0F, 25.0D), "5.0 vs 20 max HP is 25% heavy hit");
         helper.assertTrue(!RuneMath.isHeavyHit(4.99F, 20.0F, 25.0D), "4.99 vs 20 max HP is below 25%");
