@@ -1259,7 +1259,7 @@ public final class SkyllaGameTests {
                 "Tome stack count must clamp to max stack size 16");
         helper.assertTrue(SealedRuneItem.forRune(SkyllaRunes.AEGIS_ID, 0).getCount() == 1,
                 "Tome stack count must clamp minimum to 1");
-        helper.assertTrue(tome.isFoil(), "Bound Sealed Rune must have enchant glint");
+        helper.assertTrue(tome.hasFoil(), "Bound Sealed Rune must have enchant glint");
         helper.assertTrue(SealedRuneItem.boundRune(new ItemStack(SkyllaItems.SEALED_RUNE.get())).isEmpty(),
                 "Unbound tome must have no bound rune");
 
@@ -1490,9 +1490,9 @@ public final class SkyllaGameTests {
         long revBeforeSave = original.revision();
         helper.assertTrue(revBeforeSave > 0L, "Mutations must bump revision");
 
-        CompoundTag nbt = original.save();
+        CompoundTag nbt = original.saveNBT();
         PlayerRuneProfile loaded = new PlayerRuneProfile();
-        loaded.load(nbt);
+        loaded.loadNBT(nbt);
         helper.assertTrue(loaded.revision() == revBeforeSave,
                 "Revision must survive NBT save/load: expected " + revBeforeSave + ", got " + loaded.revision());
 
