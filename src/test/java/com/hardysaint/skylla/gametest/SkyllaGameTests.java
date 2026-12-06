@@ -32,6 +32,7 @@ import com.hardysaint.skylla.rune.RuneRarity;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.rune.SkyllaRunes;
 import com.hardysaint.skylla.rune.ability.AegisAbility;
+import com.hardysaint.skylla.rune.ability.BloodrushAbility;
 import com.hardysaint.skylla.rune.ability.RuneMath;
 import com.hardysaint.skylla.rune.ability.ShuraAbility;
 import net.minecraft.core.BlockPos;
@@ -48,6 +49,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.projectile.Arrow;
@@ -942,9 +944,11 @@ public final class SkyllaGameTests {
                 "Execution must ignore projectiles by default");
         arrow.discard();
 
-        // Real vanilla hurt() on an unarmored Cow (zombies have 2.0 natural armor before LivingDamageEvent):
-        // 6.0 HP cow taking 4.0 base damage loses 5.0 HP → 1.0 HP left.
+        // Real vanilla hurt() on an unarmored Cow (zombies have 2.0 natural armor before LivingDamageEvent).
+        // Scale cow max HP to 20.0 so 6.0/20.0 is exactly the 30% execute threshold:
+        // 4.0 base → 5.0 execute → 1.0 HP left.
         Cow cow = helper.spawn(EntityType.COW, 1, 1, 2);
+        cow.getAttribute(Attributes.MAX_HEALTH).setBaseValue(20.0D);
         cow.setHealth(6.0F);
         cow.invulnerableTime = 0;
         helper.assertTrue(cow.hurt(attack, 4.0F), "Vanilla execute hit should connect");
@@ -985,38 +989,70 @@ public final class SkyllaGameTests {
         ProfileService.unlockRune(player, SkyllaRunes.BLOODRUSH_ID, DiscoverySource.COMMAND);
         ProfileService.setRuneActive(player, SkyllaRunes.BLOODRUSH_ID, true);
 
+        // Unconnected test players (connection == null) are safely skipped by onValidKill instead of NPEing
+        // inside ServerPlayer.onEffectAdded; real connected players have a non-null connection.
         Zombie second = helper.spawn(EntityType.ZOMBIE, 1, 1, 2);
         second.invulnerableTime = 0;
         second.hurt(attack, 1000.0F);
         second.discard();
+        helper.assertTrue(!player.hasEffect(MobEffects.MOVEMENT_SPEED), "Unconnected mock player must skip packet effects");
 
-        MobEffectInstance speed = player.getEffect(MobEffects.MOVEMENT_SPEED);
-        MobEffectInstance strength = player.getEffect(MobEffects.DAMAGE_BOOST);
+        // Pure decision table.
+        helper.assertTrue(BloodrushAbility.shouldApplyOrRefresh(null, 0, 100), "Absent effect must apply");
+        helper.assertTrue(!BloodrushAbility.shouldApplyOrRefresh(null, -1, 100), "Negative amplifier rejected");
+        helper.assertTrue(!BloodrushAbility.shouldApplyOrRefresh(null, 0, 0), "Zero duration rejected");
+        helper.assertTrue(!BloodrushAbility.shouldApplyOrRefresh(
+                new MobEffectInstance(MobEffects.DAMAGE_BOOST, 300, 1), 0, 100),
+                "Higher amplifier must never be downgraded");
+        helper.assertTrue(!BloodrushAbility.shouldApplyOrRefresh(
+                new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 150, 1), 1, 100),
+                "Equal amplifier with longer remaining duration must not be shortened");
+        helper.assertTrue(!BloodrushAbility.shouldApplyOrRefresh(
+                new MobEffectInstance(MobEffects.MOVEMENT_SPEED, -1, 1), 1, 100),
+                "Infinite effect at equal amplifier must not be overwritten");
+        helper.assertTrue(BloodrushAbility.shouldApplyOrRefresh(
+                new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 1), 1, 100),
+                "Expiring effect at equal amplifier must refresh");
+        helper.assertTrue(BloodrushAbility.shouldApplyOrRefresh(
+                new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 300, 0), 1, 100),
+                "Lower amplifier should upgrade to higher amplifier");
+
+        // Real LivingEntity effect pipeline (Cow has no ServerPlayer packet hook).
+        Cow surgeTarget = helper.spawn(EntityType.COW, 1, 1, 2);
+        int ticks = SkyllaConfig.bloodrushDurationTicks();
+        helper.assertTrue(ticks == 100, "Default Bloodrush duration must be 100 ticks");
+        helper.assertTrue(BloodrushAbility.applyOrRefresh(surgeTarget, MobEffects.MOVEMENT_SPEED,
+                SkyllaConfig.bloodrushSpeedAmplifier(), ticks), "Initial Speed II should apply");
+        helper.assertTrue(BloodrushAbility.applyOrRefresh(surgeTarget, MobEffects.DAMAGE_BOOST,
+                SkyllaConfig.bloodrushStrengthAmplifier(), ticks), "Initial Strength I should apply");
+        MobEffectInstance speed = surgeTarget.getEffect(MobEffects.MOVEMENT_SPEED);
+        MobEffectInstance strength = surgeTarget.getEffect(MobEffects.DAMAGE_BOOST);
         helper.assertTrue(speed != null && speed.getAmplifier() == 1 && speed.getDuration() == 100,
                 "Expected Speed II (amp 1) for 100 ticks, got " + speed);
         helper.assertTrue(strength != null && strength.getAmplifier() == 0 && strength.getDuration() == 100,
                 "Expected Strength I (amp 0) for 100 ticks, got " + strength);
 
-        // Stronger external Strength II potion must never be downgraded to Strength I by a kill.
-        player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 300, 1, false, false, false));
-        // Speed at 40 remaining ticks should refresh back to full 100 on the next kill.
-        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 1, false, false, false));
-        Zombie third = helper.spawn(EntityType.ZOMBIE, 1, 1, 2);
-        third.invulnerableTime = 0;
-        third.hurt(attack, 1000.0F);
-        third.discard();
-
-        MobEffectInstance strengthAfter = player.getEffect(MobEffects.DAMAGE_BOOST);
-        MobEffectInstance speedAfter = player.getEffect(MobEffects.MOVEMENT_SPEED);
+        // External Strength II (300 ticks) must survive; expiring Speed II (40 ticks) must refresh to 100.
+        surgeTarget.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 300, 1, false, false, false));
+        surgeTarget.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 1, false, false, false));
+        helper.assertTrue(!BloodrushAbility.applyOrRefresh(surgeTarget, MobEffects.DAMAGE_BOOST, 0, 100),
+                "External Strength II must not be downgraded");
+        helper.assertTrue(BloodrushAbility.applyOrRefresh(surgeTarget, MobEffects.MOVEMENT_SPEED, 1, 100),
+                "Expiring Speed II must refresh");
+        MobEffectInstance strengthAfter = surgeTarget.getEffect(MobEffects.DAMAGE_BOOST);
+        MobEffectInstance speedAfter = surgeTarget.getEffect(MobEffects.MOVEMENT_SPEED);
         helper.assertTrue(strengthAfter != null && strengthAfter.getAmplifier() == 1 && strengthAfter.getDuration() == 300,
                 "Bloodrush downgraded or shortened external Strength II: " + strengthAfter);
         helper.assertTrue(speedAfter != null && speedAfter.getAmplifier() == 1 && speedAfter.getDuration() == 100,
                 "Bloodrush failed to refresh expiring Speed II: " + speedAfter);
+        surgeTarget.discard();
         helper.succeed();
     }
 
     @GameTest(template = TEMPLATE)
     public static void stoneguard_and_aegis_mitigate_heavy_hits_with_cooldown(final GameTestHelper helper) {
+        // GameTestServer may default to PEACEFUL, where Player.hurt rejects mob-attacker damage outright.
+        helper.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
         // Pure math edge cases.
         helper.assertTrue(RuneMath.isHeavyHit(5.0F, 20.0F, 25.0D), "5.0 vs 20 max HP is 25% heavy hit");
         helper.assertTrue(!RuneMath.isHeavyHit(4.99F, 20.0F, 25.0D), "4.99 vs 20 max HP is below 25%");

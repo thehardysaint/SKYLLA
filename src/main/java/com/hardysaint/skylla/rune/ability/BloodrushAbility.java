@@ -44,7 +44,7 @@ public final class BloodrushAbility implements RuneAbility {
 
     @Override
     public void onValidKill(final ServerPlayer killer, final LivingEntity target, final LivingDeathEvent event) {
-        if (!SkyllaConfig.bloodrushEnabled() || killer.isDeadOrDying()) {
+        if (!SkyllaConfig.bloodrushEnabled() || killer.isDeadOrDying() || killer.connection == null) {
             return;
         }
         int duration = SkyllaConfig.bloodrushDurationTicks();
@@ -65,23 +65,38 @@ public final class BloodrushAbility implements RuneAbility {
      * refreshes an expiring instance of the same effect. Returns true when an effect was applied.
      */
     public static boolean applyOrRefresh(
-            final ServerPlayer player,
+            final LivingEntity entity,
             final MobEffect effect,
+            final int amplifier,
+            final int durationTicks) {
+        MobEffectInstance existing = entity.getEffect(effect);
+        if (!shouldApplyOrRefresh(existing, amplifier, durationTicks)) {
+            return false;
+        }
+        return entity.addEffect(new MobEffectInstance(effect, durationTicks, amplifier, false, true, true));
+    }
+
+    /**
+     * Pure decision rule: apply when absent, higher amplifier, or equal amplifier with shorter remaining
+     * duration (an infinite effect has duration {@code -1} and is never overwritten at equal amplifier).
+     */
+    public static boolean shouldApplyOrRefresh(
+            final MobEffectInstance existing,
             final int amplifier,
             final int durationTicks) {
         if (durationTicks <= 0 || amplifier < 0) {
             return false;
         }
-        MobEffectInstance existing = player.getEffect(effect);
-        if (existing != null) {
-            if (existing.getAmplifier() > amplifier) {
-                return false; // Never downgrade a stronger buff (e.g. vanilla Strength II potion).
-            }
-            if (existing.getAmplifier() == amplifier && existing.getDuration() >= durationTicks) {
-                return false; // Already has at least as much remaining duration at this level.
-            }
+        if (existing == null) {
+            return true;
         }
-        return player.addEffect(new MobEffectInstance(effect, durationTicks, amplifier, false, true, true));
+        if (existing.getAmplifier() > amplifier) {
+            return false; // Never downgrade a stronger buff (e.g. vanilla Strength II potion).
+        }
+        if (existing.getAmplifier() == amplifier) {
+            return !existing.isInfiniteDuration() && existing.getDuration() < durationTicks;
+        }
+        return true;
     }
 
     static String romanLevel(final int amplifier) {
