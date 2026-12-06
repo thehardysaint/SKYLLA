@@ -9,10 +9,8 @@ import com.hardysaint.skylla.Skylla;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
-import net.minecraft.tags.TagKey;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
-import net.minecraft.world.item.Item;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.Comparator;
@@ -52,9 +50,9 @@ public final class SellValueReloadListener extends SimpleJsonResourceReloadListe
             final ResourceManager resourceManager,
             final ProfilerFiller profiler) {
         Map<ResourceLocation, Long> items = new LinkedHashMap<>();
-        Map<TagKey<Item>, Long> tags = new LinkedHashMap<>();
+        Map<ResourceLocation, Long> tags = new LinkedHashMap<>();
         Set<ResourceLocation> blacklistItems = new LinkedHashSet<>();
-        Set<TagKey<Item>> blacklistTags = new LinkedHashSet<>();
+        Set<ResourceLocation> blacklistTags = new LinkedHashSet<>();
 
         resources.entrySet().stream()
                 .sorted(Map.Entry.comparingByKey(Comparator.comparing(ResourceLocation::toString)))
@@ -78,7 +76,7 @@ public final class SellValueReloadListener extends SimpleJsonResourceReloadListe
                                     continue;
                                 }
                                 if (selector.tag()) {
-                                    tags.put(selector.asTagKey(), value);
+                                    tags.put(selector.id(), value);
                                 } else if (ForgeRegistries.ITEMS.containsKey(selector.id())) {
                                     items.put(selector.id(), value);
                                 } else {
@@ -94,7 +92,7 @@ public final class SellValueReloadListener extends SimpleJsonResourceReloadListe
                                 if (selector == null) {
                                     Skylla.LOGGER.warn("Skipping invalid blacklist entry in {}", fileId);
                                 } else if (selector.tag()) {
-                                    blacklistTags.add(selector.asTagKey());
+                                    blacklistTags.add(selector.id());
                                 } else {
                                     blacklistItems.add(selector.id());
                                 }

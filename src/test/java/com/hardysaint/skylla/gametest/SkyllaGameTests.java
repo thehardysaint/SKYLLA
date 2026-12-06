@@ -43,7 +43,6 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
-import net.minecraft.world.level.GameType;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -567,7 +566,9 @@ public final class SkyllaGameTests {
         helper.assertTrue(EconomyService.sellAllValuables(player).result() == SaleResult.NOTHING_TO_SELL,
                 "Second sell-all with only protected items should report NOTHING_TO_SELL");
 
-        player.setGameMode(GameType.CREATIVE);
+        // Player.isCreative() reads abilities.instabuild; setGameMode sends packets over null test connection.
+        player.getAbilities().instabuild = true;
+        helper.assertTrue(player.isCreative(), "Player should be flagged creative for guard test");
         player.getInventory().setItem(4, new ItemStack(Items.DIAMOND, 64));
         EconomyService.clearPlayer(player.getUUID());
         helper.assertTrue(EconomyService.sellSlot(player, 4, true).result() == SaleResult.CREATIVE_NOT_ALLOWED,
@@ -603,7 +604,7 @@ public final class SkyllaGameTests {
                     true, decoded.storeEnabled(), decoded.sellingEnabled(), decoded.allowEnchanted(),
                     decoded.allowDamaged(), decoded.scaleByDurability(), decoded.allowCreative(),
                     decoded.payoutMultiplier(), listings, decoded.itemValues(),
-                    decoded.blacklistedItems(), decoded.blacklistTagKeys());
+                    decoded.blacklistedItems(), decoded.blacklistedTags());
             helper.assertTrue(clientView.quote(new ItemStack(Items.DIAMOND, 4), 4).stackPayout() == 100L,
                     "Client snapshot diamond quote mismatch");
             helper.assertTrue(clientView.quote(new ItemStack(Items.NETHER_STAR), 1).result() == SaleResult.BLACKLISTED,

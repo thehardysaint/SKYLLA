@@ -8,6 +8,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -49,10 +50,6 @@ public final class ItemValueService {
             return id == null ? null : new ItemSelector(isTag, id);
         }
 
-        public TagKey<Item> asTagKey() {
-            return TagKey.create(Registries.ITEM, id);
-        }
-
         @Override
         public String toString() {
             return (tag ? "#" : "") + id;
@@ -61,9 +58,9 @@ public final class ItemValueService {
 
     public record ValueTables(
             Map<ResourceLocation, Long> datapackItems,
-            Map<TagKey<Item>, Long> datapackTags,
+            Map<ResourceLocation, Long> datapackTags,
             Set<ResourceLocation> datapackBlacklistItems,
-            Set<TagKey<Item>> datapackBlacklistTags
+            Set<ResourceLocation> datapackBlacklistTags
     ) {
         public static ValueTables empty() {
             return new ValueTables(Map.of(), Map.of(), Set.of(), Set.of());
@@ -73,10 +70,10 @@ public final class ItemValueService {
     private record ParsedConfig(
             List<String> rawOverrides,
             Map<ResourceLocation, Long> items,
-            List<Map.Entry<TagKey<Item>, Long>> tags,
+            List<Map.Entry<ResourceLocation, Long>> tags,
             List<String> rawBlacklist,
             Set<ResourceLocation> blacklistItems,
-            Set<TagKey<Item>> blacklistTags
+            Set<ResourceLocation> blacklistTags
     ) {
     }
 
@@ -202,7 +199,7 @@ public final class ItemValueService {
         }
 
         Map<ResourceLocation, Long> items = new LinkedHashMap<>();
-        List<Map.Entry<TagKey<Item>, Long>> tags = new ArrayList<>();
+        List<Map.Entry<ResourceLocation, Long>> tags = new ArrayList<>();
         for (String entry : overrides) {
             int eq = entry.indexOf('=');
             if (eq <= 0 || eq == entry.length() - 1) {
@@ -216,21 +213,21 @@ public final class ItemValueService {
                 continue;
             }
             if (selector.tag()) {
-                tags.add(Map.entry(selector.asTagKey(), value));
+                tags.add(Map.entry(selector.id(), value));
             } else {
                 items.put(selector.id(), value);
             }
         }
 
         Set<ResourceLocation> blacklistItems = new LinkedHashSet<>();
-        Set<TagKey<Item>> blacklistTags = new LinkedHashSet<>();
+        Set<ResourceLocation> blacklistTags = new LinkedHashSet<>();
         blacklistItems.add(ResourceLocation.fromNamespaceAndPath("minecraft", "air"));
         for (String entry : blacklist) {
             ItemSelector selector = ItemSelector.parse(entry);
             if (selector == null) {
                 Skylla.LOGGER.warn("Ignoring invalid economy.selling.blacklist entry '{}'", entry);
             } else if (selector.tag()) {
-                blacklistTags.add(selector.asTagKey());
+                blacklistTags.add(selector.id());
             } else {
                 blacklistItems.add(selector.id());
             }
@@ -263,8 +260,8 @@ public final class ItemValueService {
         if (id == null || view.blacklistItems().contains(id)) {
             return true;
         }
-        for (TagKey<Item> tag : view.blacklistTags()) {
-            if (stack.is(tag)) {
+        for (ResourceLocation tag : view.blacklistTags()) {
+            if (matchesTag(stack, tag)) {
                 return true;
             }
         }
@@ -272,14 +269,14 @@ public final class ItemValueService {
     }
 
     /** Read-only view of combined config + datapack blacklist entries (usable from client snapshots too). */
-    public record ParsedConfigView(Set<ResourceLocation> blacklistItems, Set<TagKey<Item>> blacklistTags) {
+    public record ParsedConfigView(Set<ResourceLocation> blacklistItems, Set<ResourceLocation> blacklistTags) {
     }
 
     private static ParsedConfigView serverBlacklistView() {
         ParsedConfig cfg = config();
         Set<ResourceLocation> items = new LinkedHashSet<>(cfg.blacklistItems());
         items.addAll(tables.datapackBlacklistItems());
-        Set<TagKey<Item>> tags = new LinkedHashSet<>(cfg.blacklistTags());
+        Set<ResourceLocation> tags = new LinkedHashSet<>(cfg.blacklistTags());
         tags.addAll(tables.datapackBlacklistTags());
         return new ParsedConfigView(items, tags);
     }
@@ -299,8 +296,8 @@ public final class ItemValueService {
             return configItem;
         }
         long bestConfigTag = -1L;
-        for (Map.Entry<TagKey<Item>, Long> entry : cfg.tags()) {
-            if (stack.is(entry.getKey())) {
+        for (Map.Entry<ResourceLocation, Long> entry : cfg.tags()) {
+            if (matchesTag(stack, entry.getKey())) {
                 bestConfigTag = Math.max(bestConfigTag, entry.getValue());
             }
         }
@@ -314,8 +311,8 @@ public final class ItemValueService {
             return dpItem;
         }
         long bestDpTag = -1L;
-        for (Map.Entry<TagKey<Item>, Long> entry : dp.datapackTags().entrySet()) {
-            if (stack.is(entry.getKey())) {
+        for (Map.Entry<ResourceLocation, Long> entry : dp.datapackTags().entrySet()) {
+            if (matchesTag(stack, entry.getKey())) {
                 bestDpTag = Math.max(bestDpTag, entry.getValue());
             }
         }
@@ -323,6 +320,20 @@ public final class ItemValueService {
             return bestDpTag;
         }
         return defaults().getOrDefault(id, 0L);
+    }
+
+    /**
+     * Matches a tag selector against item tags and, for {@link BlockItem}s, block tags of the same ID.
+     * Vanilla 1.20.1 defines several tags (such as {@code minecraft:shulker_boxes}) only as block tags.
+     */
+    public static boolean matchesTag(final ItemStack stack, final ResourceLocation tagId) {
+        if (stack.is(TagKey.create(Registries.ITEM, tagId))) {
+            return true;
+        }
+        if (stack.getItem() instanceof BlockItem blockItem) {
+            return blockItem.getBlock().defaultBlockState().is(TagKey.create(Registries.BLOCK, tagId));
+        }
+        return false;
     }
 
     /** True if the stack carries bundle items or block-entity/container data that could destroy stored items. */

@@ -45,7 +45,7 @@ public final class ClientPacketHandlers {
                 Map.copyOf(listings),
                 packet.itemValues(),
                 packet.blacklistedItems(),
-                packet.blacklistTagKeys()
+                packet.blacklistedTags()
         ));
     }
 }

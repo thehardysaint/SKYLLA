@@ -4,8 +4,6 @@ import com.hardysaint.skylla.economy.ItemValueService;
 import com.hardysaint.skylla.economy.SaleQuote;
 import com.hardysaint.skylla.economy.SaleResult;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.TagKey;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
 
@@ -32,7 +30,7 @@ public record ClientEconomySnapshot(
         Map<ResourceLocation, Listing> listings,
         Map<ResourceLocation, Long> itemValues,
         Set<ResourceLocation> blacklistedItems,
-        Set<TagKey<Item>> blacklistedTags
+        Set<ResourceLocation> blacklistedTags
 ) {
     public record Listing(long price, boolean purchasable, boolean enabled, String discoveryHintKey) {
     }
@@ -90,8 +88,8 @@ public record ClientEconomySnapshot(
         if (id != null && blacklistedItems.contains(id)) {
             return true;
         }
-        for (TagKey<Item> tag : blacklistedTags) {
-            if (stack.is(tag)) {
+        for (ResourceLocation tag : blacklistedTags) {
+            if (ItemValueService.matchesTag(stack, tag)) {
                 return true;
             }
         }

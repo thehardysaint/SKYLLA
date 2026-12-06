@@ -2,11 +2,8 @@ package com.hardysaint.skylla.network.packet;
 
 import com.hardysaint.skylla.client.ClientPacketHandlers;
 import com.hardysaint.skylla.economy.ItemValueService;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.tags.TagKey;
-import net.minecraft.world.item.Item;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkEvent;
@@ -138,14 +135,6 @@ public record S2CSyncEconomyPacket(
         return ids;
     }
 
-    public Set<TagKey<Item>> blacklistTagKeys() {
-        Set<TagKey<Item>> keys = new LinkedHashSet<>();
-        for (ResourceLocation id : blacklistedTags) {
-            keys.add(TagKey.create(Registries.ITEM, id));
-        }
-        return Set.copyOf(keys);
-    }
-
     /** Server-side factory combining config, datapack sell tables, and rune metadata. */
     public static S2CSyncEconomyPacket fromServer(
             final List<StoreListing> listings,
@@ -158,14 +147,10 @@ public record S2CSyncEconomyPacket(
             final boolean scaleByDurability,
             final boolean allowCreative,
             final double payoutMultiplier) {
-        Set<ResourceLocation> tagIds = new LinkedHashSet<>();
-        for (TagKey<Item> tag : blacklist.blacklistTags()) {
-            tagIds.add(tag.location());
-        }
         return new S2CSyncEconomyPacket(
                 storeEnabled, sellingEnabled, allowEnchanted, allowDamaged, scaleByDurability, allowCreative,
                 payoutMultiplier, List.copyOf(listings), Map.copyOf(values),
-                Set.copyOf(blacklist.blacklistItems()), Set.copyOf(tagIds));
+                Set.copyOf(blacklist.blacklistItems()), Set.copyOf(blacklist.blacklistTags()));
     }
 
     public void handle(final Supplier<NetworkEvent.Context> contextSupplier) {
