@@ -106,3 +106,36 @@ without losing context. Nothing is marked "verified" here until an actual build/
   `ResourceLocation.fromNamespaceAndPath` / `parse` and constructor-injected `FMLJavaModLoadingContext`;
   packet context import corrected to `NetworkEvent.Context` used by `network.simple.SimpleChannel`
   (the legacy `network.SimpleChannel` uses a different context type).
+- Run `47624000518` (commit `f4f0061`): **PASS** —
+  - `./gradlew build`: `BUILD SUCCESSFUL` (0 errors, 0 mod-code warnings), reobfuscated
+    `build/libs/skylla-0.1.0.jar` (93,481 bytes) uploaded as CI artifact.
+  - `./gradlew runGameTestServer`: real headless Forge 1.20.1-47.4.27 dedicated server booted with
+    `SKYLLA 0.1.0 | DONE`, loaded 2 built-in advancement discovery rules, no client-only classloading
+    errors, and reported **`All 11 required tests passed :)`**:
+    1. `config_defaults_loaded`
+    2. `profile_invariants_and_activation_rules`
+    3. `profile_nbt_round_trip_and_corruption_repair`
+    4. `player_clone_preserves_profile`
+    5. `coin_math_rejects_invalid_and_never_overflows`
+    6. `rune_math_probability_and_heal_bounds`
+    7. `lifesteal_requires_ownership_and_activation` (real `LivingEntity.hurt()` calls)
+    8. `lifesteal_rejects_unsuccessful_and_self_hits_and_clamps_max`
+    9. `shura_rejects_unowned_inactive_and_environmental_kills`
+    10. `shura_restores_full_health_when_procced`
+    11. `entity_kill_discovery_tracks_progress`
+
+### Known Limitations / Not Yet Implemented
+- **Milestone 3 (Rune Menu):** `L` keybind, custom charcoal/purple GUI, collection/category screens,
+  activation buttons, and tooltips are next. (The rune icons, client profile cache, and
+  `C2SSetRuneActivePacket` are already ready for it.)
+- **Milestone 4 (Economy):** Runic Coin balances, starting grant, coin commands, stats, and pricing
+  resolution are implemented and tested; the item-selling UI/server validation and Rune Store purchase
+  flow are not built yet.
+- **Milestone 5 (Chests):** five-tier Rune Chests, cashback tables, and opening UI are not built yet.
+- **Manual client playtest:** client rendering/interactive gameplay was not run inside the headless
+  sandbox; server-side gameplay, persistence serialization, clone handling, and dedicated-server startup
+  are covered by the automated Forge GameTest suite above.
+
+### Recommended Next Milestone
+**Milestone 3 — Rune Menu (`L` keybind + vanilla+ charcoal/purple collection & activation GUI)**,
+followed by **Milestone 4 — Economy (Rune Store + server-validated item selling)**.
