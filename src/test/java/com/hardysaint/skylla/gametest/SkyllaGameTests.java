@@ -1617,7 +1617,8 @@ public final class SkyllaGameTests {
                 d -> d.id().equals(SkyllaRunes.STONEGUARD_ID), true);
         helper.assertTrue(collectionStatus.get(0).id().equals(SkyllaRunes.STONEGUARD_ID)
                 && collectionStatus.get(1).id().equals(SkyllaRunes.SHURA_ID),
-                "Collection STATUS sort must put active owned Stoneguard then owned Shura first");
+                "Collection STATUS sort must put active owned Stoneguard then owned Shura first, got "
+                        + collectionStatus.stream().map(d -> d.id().getPath()).toList());
 
         // Store STATUS sort: unowned first so remaining purchases surface at the top.
         var storeStatus = RuneListFilter.apply(all, "", d -> true, nameFn, catFn,

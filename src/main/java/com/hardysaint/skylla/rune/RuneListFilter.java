@@ -91,14 +91,14 @@ public final class RuneListFilter {
                     .thenComparing(def -> def.id().toString());
             case PRICE -> Comparator.comparingLong(priceFn).thenComparing(tieBreak);
             case STATUS -> Comparator
-                    .comparing((RuneDefinition def) -> ownedFn.test(def), Comparator.reverseOrder())
-                    .thenComparing((RuneDefinition def) -> activeFn.test(def), Comparator.reverseOrder())
+                    .comparingInt((RuneDefinition def) -> ownedFn.test(def) ? 0 : 1)
+                    .thenComparingInt(def -> activeFn.test(def) ? 0 : 1)
                     .thenComparing(tieBreak);
         };
         if (mode == SortMode.STATUS && !ownedFirst) {
             // Store: unowned runes surface first, then rarity/category ordering.
             comparator = Comparator
-                    .comparing((RuneDefinition def) -> ownedFn.test(def))
+                    .comparingInt((RuneDefinition def) -> ownedFn.test(def) ? 1 : 0)
                     .thenComparing(tieBreak);
         }
         return filtered.stream().sorted(comparator).toList();
