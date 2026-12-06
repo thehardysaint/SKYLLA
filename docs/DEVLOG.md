@@ -500,4 +500,25 @@ without losing context. Nothing is marked "verified" here until an actual build/
 - `release.yml`: asserts all new v0.1.1 classes, item model/texture, GLM JSONs, and 5 world-loot JSONs.
 
 ### v0.1.1 Build / Test History
-- _Pending first CI run._
+- `a1af542` (Build `47652848021`): static checks (`86 Java classes`), `:compileJava`, `:jar`, `:reobfJar`
+  all passed on first attempt; `:compileTestJava` failed on 3 test-harness method names
+  (`ItemStack.hasFoil()`, `PlayerRuneProfile.saveNBT()` / `loadNBT(CompoundTag)`).
+- `9421c91` (Build `47653028532`): build + server boot passed (`Loaded 5 SKYLLA world-loot rule(s)`);
+  GameTests **31/33**. Two issues surfaced:
+  1. `PlayerRuneProfile.loadNBT` had a trailing `touch()` so `saveNBT` → `loadNBT` bumped `revision` 2 → 3.
+     Fixed: clean loads preserve the exact saved revision; invariant-repairing loads bump by 1.
+     Also made `touch()` saturate at `Long.MAX_VALUE` instead of wrapping negative.
+  2. `RuneListFilter` STATUS test failed; switched boxed `Boolean` comparators to primitive `comparingInt`
+     ranks and added ordered-list diagnostics to the assertion.
+- `87e5c08` (Build `47653515504`): GameTests **31/33**; diagnostics proved both remaining failures were
+  test-harness mistakes, not production logic:
+  1. Test passed `Set<ResourceLocation>::contains` as `Predicate<RuneDefinition>` (always `false` for
+     `RuneDefinition` arguments) → changed to `def -> owned.contains(def.id())`.
+  2. `copyFrom` intentionally calls `touch()` after `Math.max(this.revision, other.revision)` so cloned
+     players invalidate stale client revisions (`newerRev + 1`, not `newerRev`) → updated assertion and
+     strengthened Store STATUS test to verify all 4 unowned precede both owned runes.
+- `4975863` (Build **`47653932043`**): **PASS** — static checks (`86 Java classes`), `./gradlew build`
+  (`skylla-0.1.1-forge-1.20.1.jar`, 306,307 bytes), clean GLM + datapack load (`10` discovery rules,
+  `5` chest tiers, `5` world-loot rules, `skylla:sealed_rune` in default sell blacklist), and
+  **33/33 GameTests passed** on headless Forge dedicated server. Manual OpenGL GUI/HUD visual QA and a
+  human 2-player playtest remain recommended outside CI.
