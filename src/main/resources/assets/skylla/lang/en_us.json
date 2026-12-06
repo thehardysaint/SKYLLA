@@ -1,6 +1,34 @@
 {
   "mod.skylla.name": "SKYLLA",
 
+  "key.categories.skylla": "SKYLLA",
+  "key.skylla.open_menu": "Open Rune Menu",
+
+  "screen.skylla.rune_menu": "SKYLLA Rune Menu",
+
+  "gui.skylla.filter.all": "All (%s)",
+  "gui.skylla.filter.category": "%s (%s)",
+  "gui.skylla.collection_progress": "%s/%s owned · %s active",
+  "gui.skylla.coins_short": "%s",
+  "gui.skylla.empty_category": "No runes here yet.",
+  "gui.skylla.no_selection": "Select a rune to inspect it.",
+  "gui.skylla.unknown_name": "???",
+  "gui.skylla.discovery_hint": "Hint: %s",
+  "gui.skylla.syncing": "Syncing…",
+  "gui.skylla.status.undiscovered": "Undiscovered",
+  "gui.skylla.status.not_owned": "Not Owned",
+  "gui.skylla.status.always_active": "Always Active",
+  "gui.skylla.status.disabled": "Disabled",
+  "gui.skylla.action.activate": "Activate Rune",
+  "gui.skylla.action.deactivate": "Deactivate Rune",
+  "gui.skylla.stat.lifesteal": "Healing: %s HP per hit",
+  "gui.skylla.stat.shura": "Kill trigger: %s%% chance",
+  "gui.skylla.projectiles.yes": "Triggers on melee & projectiles.",
+  "gui.skylla.projectiles.no": "Triggers on direct melee hits only.",
+  "gui.skylla.tooltip.coins": "%s Runic Coins",
+  "gui.skylla.tooltip.coins_earned": "Total earned: %s",
+  "gui.skylla.tooltip.coins_spent": "Total spent: %s",
+
   "rune_category.skylla.vitality": "Vitality",
   "rune_category.skylla.vitality.desc": "Runes of blood, renewal, and lingering life.",
   "rune_category.skylla.soul": "Soul",
@@ -11,6 +39,7 @@
   "rarity.skylla.rare": "Rare",
   "rarity.skylla.epic": "Epic",
   "rarity.skylla.legendary": "Legendary",
+  "rarity.skylla.mythical": "Mythical",
 
   "rune.skylla.lifesteal": "Lifesteal",
   "rune.skylla.lifesteal.desc": "Drinks a sliver of life from every wound you inflict upon living foes.",
@@ -42,7 +71,7 @@
   "state.skylla.no": "No",
 
   "message.skylla.starting_coins": "The runes stir. You receive %s Runic Coins.",
-  "message.skylla.rune_unlocked": "Rune unlocked: %s (%s). Activate it with /skylla rune activate.",
+  "message.skylla.rune_unlocked": "Rune unlocked: %s (%s). Open the Rune Menu [L] or use /skylla rune activate.",
   "message.skylla.rune_discovered": "Rune inscription deciphered: %s",
   "message.skylla.shura_triggered": "Shura answers — your wounds are mended.",
   "message.skylla.no_profile": "SKYLLA profile is unavailable for that player.",

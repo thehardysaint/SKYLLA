@@ -10,27 +10,36 @@ combat, advancements, exploration, and quests — or earn **Runic Coins** to spe
 Rune Chests. All progression is per-player, persistent, and server-authoritative for multiplayer and
 dedicated servers.
 
-## Current Release Scope
+## Current Release — v0.0.1
 
-The initial release focuses on quality over quantity: **two fully implemented runes** on an architecture
-designed to scale to 10 categories and 100+ runes.
+Artifact: **`skylla-0.0.1-forge-1.20.1.jar`** (install on both client and server for multiplayer).
 
-| Rune | Category | Rarity | Effect (defaults) | Store Price |
-|------|----------|--------|-------------------|-------------|
-| **Lifesteal** | Vitality | Uncommon | Restores **0.5 HP** (¼ heart) per successful hit on another living entity | 500 Runic Coins |
-| **Shura** | Soul | Rare | **2%** chance on a valid player kill to instantly restore health to full | 1,500 Runic Coins |
+The first release focuses on quality over quantity: **two Mythical runes**, the **`L` Rune Menu**, and an
+architecture designed to scale to 10 categories and 100+ runes.
 
-### How to obtain & use runes (Milestones 1–2)
+| Rune | Category | Rarity | Effect (defaults) | Store Price *(M4)* |
+|------|----------|--------|-------------------|--------------------|
+| **Lifesteal** | Vitality | **Mythical** | Restores **0.5 HP** (¼ heart) per successful hit on another living entity | 500 Runic Coins |
+| **Shura** | Soul | **Mythical** | **2%** chance on a valid player kill to instantly restore health to full | 1,500 Runic Coins |
+
+### How to obtain & use runes (v0.0.1 — Milestones 1–3)
+- **Rune Menu (`L`):** press **L** in-game (rebindable under *Options → Controls → Key Binds → SKYLLA*) to
+  open the Rune Menu:
+  - View Runic Coin balance, collection progress, and active rune count.
+  - Filter by implemented categories (**Vitality**, **Soul**), scroll/arrow-key through runes, and hover
+    for rarity, lore, and status tooltips.
+  - Undiscovered runes appear as `???` silhouettes with discovery hints until deciphered.
+  - **Activate Rune / Deactivate Rune** sends an intent packet to the server, which re-validates
+    ownership, enabled state, `requireActivation`, and `maxActiveRunes`.
 - **Combat discovery:** killing undead monsters tracks progress and can drop Lifesteal (0.5%); killing
   bosses (Ender Dragon, Wither, Warden, Elder Guardian) can drop Shura (2%).
 - **Advancements:** *Monsters Hunted* (`adventure/kill_all_mobs`) unlocks Lifesteal; *Free the End*
   (`end/kill_dragon`) unlocks Shura.
 - **Testing / admin:** `/skylla rune unlock skylla:lifesteal [player]` (permission level 2).
-- **Activation:** ownership and activation are separate by default:
-  - `/skylla rune list` — view your collection
-  - `/skylla rune info skylla:lifesteal` — view stats, rarity, category, and status
+- **Commands (optional alongside the menu):**
+  - `/skylla profile` — view Runic Coin balance and collection summary
+  - `/skylla rune list` / `/skylla rune info skylla:lifesteal`
   - `/skylla rune activate skylla:lifesteal` / `deactivate` / `toggle`
-  - `/skylla` — view Runic Coin balance and collection summary
 
 ## Configuration
 
@@ -79,18 +88,23 @@ protection) so invalid edits cannot corrupt balances or crash gameplay.
 }
 ```
 
-## Building & Testing
+## Building, Testing & Releasing
 
 Requires JDK 17 and internet access to Gradle, Forge Maven, and Mojang servers:
 
 ```bash
-./gradlew build               # compiles & reobfuscates build/libs/skylla-<version>.jar
-./gradlew runGameTestServer   # boots a headless Forge dedicated server and runs SkyllaGameTests
-./gradlew runClient           # launches a dev client
-./gradlew runServer           # launches a dev dedicated server (accept EULA in run/server)
+python3 tools/check_static.py  # JSON syntax, package/import integrity, client-class leaks, lang keys
+./gradlew build                # compiles & reobfuscates build/libs/skylla-0.0.1-forge-1.20.1.jar
+./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 12 SkyllaGameTests
+./gradlew runClient            # launches a dev client
+./gradlew runServer            # launches a dev dedicated server (accept EULA in run/server)
 ```
 
-CI (`.github/workflows/build.yml`) runs both `build` and `runGameTestServer` on every push.
+- **CI** (`.github/workflows/build.yml`) runs static checks, `build`, and `runGameTestServer` on every push
+  and pull request, uploading the built jar as an artifact.
+- **Releases** (`.github/workflows/release.yml`) trigger on `v*` tags (or manual dispatch), re-run static
+  checks + build + GameTests, verify `mod_version` matches the tag and `releases/v<version>/release-notes.md`
+  exists, and attach `skylla-<version>-forge-1.20.1.jar` plus its SHA-256 checksum to the GitHub Release.
 
 See [`docs/DEVLOG.md`](docs/DEVLOG.md) for the development log and architectural decisions.
 

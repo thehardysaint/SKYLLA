@@ -23,13 +23,13 @@ public final class SkyllaRunes {
         }
         bootstrapped = true;
 
-        RuneRegistry.register(RuneDefinition.builder(LIFESTEAL_ID, RuneCategories.VITALITY, RuneRarity.UNCOMMON)
+        RuneRegistry.register(RuneDefinition.builder(LIFESTEAL_ID, RuneCategories.VITALITY, RuneRarity.MYTHICAL)
                 .accentColor(0xE05360)
                 .store(true, 500L)
                 .ability(new LifestealAbility())
                 .build());
 
-        RuneRegistry.register(RuneDefinition.builder(SHURA_ID, RuneCategories.SOUL, RuneRarity.RARE)
+        RuneRegistry.register(RuneDefinition.builder(SHURA_ID, RuneCategories.SOUL, RuneRarity.MYTHICAL)
                 .accentColor(0xB36BFF)
                 .store(true, 1500L)
                 .ability(new ShuraAbility())

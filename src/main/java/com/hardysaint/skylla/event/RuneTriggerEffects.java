@@ -61,4 +61,8 @@ public final class RuneTriggerEffects {
     public static void clearPlayer(final UUID playerId) {
         LAST_LIFESTEAL_FX_TICK.remove(playerId);
     }
+
+    public static void clearAll() {
+        LAST_LIFESTEAL_FX_TICK.clear();
+    }
 }

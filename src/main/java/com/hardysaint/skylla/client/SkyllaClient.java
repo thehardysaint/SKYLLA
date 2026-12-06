@@ -1,6 +1,6 @@
 package com.hardysaint.skylla.client;
 
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import com.hardysaint.skylla.client.keybind.SkyllaKeyBindings;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
 
@@ -13,10 +13,7 @@ public final class SkyllaClient {
     }
 
     public static void init(final IEventBus modBus) {
-        MinecraftForge.EVENT_BUS.addListener(SkyllaClient::onClientLoggingOut);
-    }
-
-    private static void onClientLoggingOut(final ClientPlayerNetworkEvent.LoggingOut event) {
-        ClientProfileCache.clear();
+        modBus.addListener(SkyllaKeyBindings::register);
+        MinecraftForge.EVENT_BUS.register(SkyllaClientEvents.class);
     }
 }

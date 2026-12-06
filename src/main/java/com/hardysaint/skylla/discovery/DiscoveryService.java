@@ -50,7 +50,7 @@ public final class DiscoveryService {
             return;
         }
 
-        long revisionBefore = profile.revision();
+        long syncedRevision = profile.revision();
         EntityType<?> type = target.getType();
         boolean matchedDatapackRule = false;
         for (DiscoveryRule rule : rules.values()) {
@@ -60,28 +60,32 @@ public final class DiscoveryService {
             matchedDatapackRule = true;
             profile.addDiscoveryProgress(rule.id(), 1L);
             if (RuneMath.rollChance(killer.getRandom(), rule.chanceFraction())) {
-                ProfileService.unlockRune(killer, rule.runeId(), DiscoverySource.ENTITY_KILL);
+                if (ProfileService.unlockRune(killer, rule.runeId(), DiscoverySource.ENTITY_KILL).changed()) {
+                    syncedRevision = profile.revision();
+                }
             }
         }
 
         if (!matchedDatapackRule) {
-            evaluateFallbackKill(killer, target, profile);
+            syncedRevision = evaluateFallbackKill(killer, target, profile, syncedRevision);
         }
-        if (profile.revision() != revisionBefore) {
+        if (profile.revision() != syncedRevision) {
             ProfileService.sync(killer, profile);
         }
     }
 
-    private static void evaluateFallbackKill(
+    private static long evaluateFallbackKill(
             final ServerPlayer killer,
             final LivingEntity target,
-            final PlayerRuneProfile profile) {
+            final PlayerRuneProfile profile,
+            long syncedRevision) {
         if (!profile.isOwned(SkyllaRunes.LIFESTEAL_ID)
                 && target instanceof Monster
                 && target.getMobType() == MobType.UNDEAD) {
             profile.addDiscoveryProgress(Skylla.id("fallback/undead_kills"), 1L);
-            if (RuneMath.rollChance(killer.getRandom(), SkyllaConfig.lifestealKillDiscoveryChanceFraction())) {
-                ProfileService.unlockRune(killer, SkyllaRunes.LIFESTEAL_ID, DiscoverySource.ENTITY_KILL);
+            if (RuneMath.rollChance(killer.getRandom(), SkyllaConfig.lifestealKillDiscoveryChanceFraction())
+                    && ProfileService.unlockRune(killer, SkyllaRunes.LIFESTEAL_ID, DiscoverySource.ENTITY_KILL).changed()) {
+                syncedRevision = profile.revision();
             }
         }
 
@@ -92,10 +96,12 @@ public final class DiscoveryService {
                 || type == EntityType.ELDER_GUARDIAN;
         if (!profile.isOwned(SkyllaRunes.SHURA_ID) && boss) {
             profile.addDiscoveryProgress(Skylla.id("fallback/boss_kills"), 1L);
-            if (RuneMath.rollChance(killer.getRandom(), SkyllaConfig.shuraKillDiscoveryChanceFraction())) {
-                ProfileService.unlockRune(killer, SkyllaRunes.SHURA_ID, DiscoverySource.ENTITY_KILL);
+            if (RuneMath.rollChance(killer.getRandom(), SkyllaConfig.shuraKillDiscoveryChanceFraction())
+                    && ProfileService.unlockRune(killer, SkyllaRunes.SHURA_ID, DiscoverySource.ENTITY_KILL).changed()) {
+                syncedRevision = profile.revision();
             }
         }
+        return syncedRevision;
     }
 
     public static void onAdvancementEarned(final ServerPlayer player, final ResourceLocation advancementId) {

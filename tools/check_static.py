@@ -13,7 +13,8 @@ import sys
 
 PACKAGE_RE = re.compile(r"^package\s+([\w.]+);", re.M)
 IMPORT_RE = re.compile(r"^import\s+([\w.]+);", re.M)
-CLIENT_PREFIXES = ("net.minecraft.client.", "net.minecraftforge.client.")
+CLIENT_PREFIXES = ("net.minecraft.client.", "net.minecraftforge.client.", "org.lwjgl.")
+TRANSLATABLE_RE = re.compile(r'Component\.translatable\(\s*"([\w.]+)"')
 
 
 def main() -> int:
@@ -57,6 +58,14 @@ def main() -> int:
             for imp in IMPORT_RE.findall(path.read_text(encoding="utf-8")):
                 if imp.startswith("com.hardysaint.skylla.") and imp not in internal:
                     errors.append(f"{path}: unresolved internal import {imp}")
+
+    lang_path = pathlib.Path("src/main/resources/assets/skylla/lang/en_us.json")
+    if lang_path.exists():
+        lang = json.loads(lang_path.read_text(encoding="utf-8"))
+        for path in pathlib.Path("src/main/java").rglob("*.java"):
+            for key in TRANSLATABLE_RE.findall(path.read_text(encoding="utf-8")):
+                if key not in lang:
+                    errors.append(f"{path}: missing en_us.json translation key '{key}'")
 
     if errors:
         print("\n".join(errors))

@@ -1,0 +1,119 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version without leading v (e.g. 0.0.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  checks: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build, Test & Publish Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve release version
+        id: meta
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ -n "$INPUT_VERSION" ]; then
+            VERSION="$INPUT_VERSION"
+          else
+            VERSION="${REF_NAME#v}"
+          fi
+          if [ ! -f "releases/v${VERSION}/release-notes.md" ]; then
+            echo "::error::Missing releases/v${VERSION}/release-notes.md"
+            exit 1
+          fi
+          EXPECTED_GRADLE_VERSION=$(grep -E '^mod_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          if [ "$VERSION" != "$EXPECTED_GRADLE_VERSION" ]; then
+            echo "::error::Tag version ($VERSION) does not match gradle.properties mod_version ($EXPECTED_GRADLE_VERSION)"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Restore ForgeGradle cache
+        uses: actions/cache/restore@v6
+        id: fg-cache
+        with:
+          path: ~/.gradle/caches/forge_gradle
+          key: fg-${{ runner.os }}-1.20.1-47.4.27-${{ hashFiles('build.gradle', 'gradle.properties') }}
+
+      - name: Run static consistency checks
+        run: python3 tools/check_static.py
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build release jar
+        run: |
+          set -o pipefail
+          ./gradlew build --no-daemon --console=plain 2>&1 | tee build-output.log
+
+      - name: Run Forge GameTests on dedicated server
+        run: |
+          set -o pipefail
+          ./gradlew runGameTestServer --no-daemon --console=plain 2>&1 | tee gametest-output.log
+
+      - name: Save ForgeGradle cache
+        if: always() && steps.fg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.gradle/caches/forge_gradle
+          key: ${{ steps.fg-cache.outputs.cache-primary-key }}
+
+      - name: Publish build & test report
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 .github/scripts/publish_check_log.py
+
+      - name: Stage release artifacts
+        run: |
+          mkdir -p out
+          MC_VERSION=$(grep -E '^minecraft_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
+          JAR="skylla-${{ steps.meta.outputs.version }}-forge-${MC_VERSION}.jar"
+          if [ ! -f "build/libs/$JAR" ]; then
+            echo "::error::Expected release jar build/libs/$JAR was not produced"
+            ls -la build/libs/
+            exit 1
+          fi
+          cp "build/libs/$JAR" "out/$JAR"
+          sha256sum "out/$JAR" > "out/$JAR.sha256"
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: SKYLLA v${{ steps.meta.outputs.version }}
+          body_path: releases/v${{ steps.meta.outputs.version }}/release-notes.md
+          files: out/*
+          fail_on_unmatched_files: true
+          generate_release_notes: false

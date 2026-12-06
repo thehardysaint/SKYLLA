@@ -1,12 +1,18 @@
 package com.hardysaint.skylla.gametest;
 
 import com.hardysaint.skylla.Skylla;
+import com.hardysaint.skylla.client.ClientRuneSnapshot;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.ActivationResult;
 import com.hardysaint.skylla.data.PlayerProfileCapability;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.data.ProfileService;
 import com.hardysaint.skylla.discovery.DiscoverySource;
+import com.hardysaint.skylla.rune.RuneCategories;
+import com.hardysaint.skylla.rune.RuneDefinition;
+import com.hardysaint.skylla.rune.RuneMetadataService;
+import com.hardysaint.skylla.rune.RuneRarity;
+import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.rune.SkyllaRunes;
 import com.hardysaint.skylla.rune.ability.RuneMath;
 import com.hardysaint.skylla.rune.ability.ShuraAbility;
@@ -69,6 +75,44 @@ public final class SkyllaGameTests {
         helper.assertTrue(SkyllaConfig.requireActivation(), "requireActivation should default to true");
         helper.assertTrue(!SkyllaConfig.autoActivateOnUnlock(), "autoActivateOnUnlock should default to false");
         helper.assertTrue(SkyllaConfig.maxActiveRunes() == -1, "maxActiveRunes should default to unlimited (-1)");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void mythical_rarity_and_rune_registry(final GameTestHelper helper) {
+        helper.assertTrue(RuneRegistry.size() == 2, "v0.0.1 must ship exactly Lifesteal and Shura");
+        RuneDefinition lifesteal = RuneRegistry.get(SkyllaRunes.LIFESTEAL_ID).orElseThrow();
+        RuneDefinition shura = RuneRegistry.get(SkyllaRunes.SHURA_ID).orElseThrow();
+
+        helper.assertTrue(lifesteal.rarity() == RuneRarity.MYTHICAL, "Lifesteal must be Mythical");
+        helper.assertTrue(shura.rarity() == RuneRarity.MYTHICAL, "Shura must be Mythical");
+        helper.assertTrue(RuneRarity.MYTHICAL.sortOrder() > RuneRarity.LEGENDARY.sortOrder(),
+                "Mythical must sort above Legendary");
+        helper.assertTrue(lifesteal.category().id().equals(RuneCategories.VITALITY.id()),
+                "Lifesteal must belong to Vitality");
+        helper.assertTrue(shura.category().id().equals(RuneCategories.SOUL.id()),
+                "Shura must belong to Soul");
+        helper.assertTrue(RuneRegistry.byCategory(RuneCategories.VITALITY.id()).size() == 1, "Vitality count mismatch");
+        helper.assertTrue(RuneRegistry.byCategory(RuneCategories.SOUL.id()).size() == 1, "Soul count mismatch");
+        helper.assertTrue(RuneMetadataService.isEnabled(lifesteal) && RuneMetadataService.isEnabled(shura),
+                "Both Mythical runes should be enabled by default");
+        helper.assertTrue(RuneMetadataService.storePrice(lifesteal) == 500L, "Lifesteal default store price must be 500");
+        helper.assertTrue(RuneMetadataService.storePrice(shura) == 1500L, "Shura default store price must be 1500");
+
+        // Client snapshot mirrors server activation semantics without loading client-only classes.
+        ClientRuneSnapshot snapshot = new ClientRuneSnapshot(
+                1L, 100L, 100L, 0L,
+                java.util.Set.of(SkyllaRunes.LIFESTEAL_ID),
+                java.util.Set.of(SkyllaRunes.LIFESTEAL_ID),
+                java.util.Set.of(),
+                java.util.Map.of());
+        helper.assertTrue(snapshot.isDiscovered(SkyllaRunes.LIFESTEAL_ID), "Snapshot should report discovered");
+        helper.assertTrue(!snapshot.isEffectivelyActive(SkyllaRunes.LIFESTEAL_ID, true),
+                "Owned but inactive rune must not be effectively active when activation is required");
+        helper.assertTrue(snapshot.isEffectivelyActive(SkyllaRunes.LIFESTEAL_ID, false),
+                "Owned rune must be effectively active when activation is not required");
+        helper.assertTrue(!snapshot.isEffectivelyActive(SkyllaRunes.SHURA_ID, false),
+                "Undiscovered rune must never be effectively active");
         helper.succeed();
     }
 

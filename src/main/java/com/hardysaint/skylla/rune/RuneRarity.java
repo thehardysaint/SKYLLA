@@ -12,7 +12,8 @@ public enum RuneRarity {
     UNCOMMON(1, 0x6EE787, ChatFormatting.GREEN),
     RARE(2, 0x58A6FF, ChatFormatting.AQUA),
     EPIC(3, 0xBC8CFF, ChatFormatting.LIGHT_PURPLE),
-    LEGENDARY(4, 0xF0B35A, ChatFormatting.GOLD);
+    LEGENDARY(4, 0xF0B35A, ChatFormatting.GOLD),
+    MYTHICAL(5, 0xF45B9A, ChatFormatting.LIGHT_PURPLE);
 
     private final int sortOrder;
     private final int accentColor;

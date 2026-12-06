@@ -124,18 +124,57 @@ without losing context. Nothing is marked "verified" here until an actual build/
     10. `shura_restores_full_health_when_procced`
     11. `entity_kill_discovery_tracks_progress`
 
+- Run `47624244486` (commit `f6a5370`): **PASS** — clean rebuild with `actions/cache@v6` split
+  restore/save; `./gradlew build` (53s, 0 warnings/errors) and all 11 GameTests passed (1m17s).
+
+---
+
+## v0.0.1 Release & Milestone 3 — Rune Menu (2026-12-06)
+
+### Changes
+- **Mythical rarity:** added `RuneRarity.MYTHICAL` (sort order 5, above Legendary; rose-violet `0xF45B9A`,
+  `LIGHT_PURPLE` chat format) and reassigned **both Lifesteal and Shura** to Mythical.
+- **Version & artifact naming:** `mod_version=0.0.1`; `jar.archiveClassifier = "forge-${minecraft_version}"`
+  → `skylla-0.0.1-forge-1.20.1.jar`. Added `skylla_logo.png` (128×128, wired in `mods.toml`) and `pack.png`
+  (64×64), plus Mythical crown stars on the Lifesteal/Shura icons via `tools/generate_rune_icons.py`.
+- **Milestone 3 — Rune Menu (`L`):**
+  - `SkyllaKeyBindings` registers `key.skylla.open_menu` (`GLFW_KEY_L`, `IN_GAME`, category `SKYLLA`) via
+    `RegisterKeyMappingsEvent` on the mod bus; `SkyllaClientEvents` consumes clicks on `ClientTickEvent`.
+  - `RuneMenuScreen`, `RuneMenuButton`, `RuneTheme`: charcoal/violet vanilla+ GUI with Runic Coin header
+    (hover for lifetime earned/spent), collection/active counters, category tabs generated **only** for
+    categories containing registered runes, scissored + draggable-scrollable rune list, ↑/↓ keyboard
+    navigation, `???` silhouette state for undiscovered runes (stats hidden, discovery hint shown),
+    lore tooltips, live synced config stats, and server-validated Activate/Deactivate via
+    `C2SSetRuneActivePacket`. No stub Store or Chest buttons.
+  - Server datapack overrides are only consulted on the client when hosting an integrated server; on
+    dedicated servers the authoritative server validates activation and reports rejections in chat.
+- **Bug fixes / hardening:**
+  - Wired `ClientProfileCache.clear()` to `ClientPlayerNetworkEvent.LoggingOut` (previously uncalled —
+    switching servers could leave a stale higher `revision` and drop fresh syncs).
+  - `DiscoveryService.onEntityKilledByPlayer` now tracks `syncedRevision` so a kill that increments
+    progress *and* unlocks a rune sends a single `S2CSyncProfilePacket` instead of two.
+  - `/skylla rune activate|deactivate|toggle` now prints explicit chat success/failure feedback with the
+    rune's formatted name (previously silent apart from the transient actionbar cue).
+  - `RuneTriggerEffects.clearAll()` invoked on `ServerStoppedEvent` so FX throttle timestamps never leak
+    between integrated-server worlds.
+  - `tools/check_static.py` now also rejects `org.lwjgl.*` imports outside `client` packages and verifies
+    every literal `Component.translatable("...")` key exists in `en_us.json`.
+- **CI / Release automation:**
+  - `build.yml` runs `check_static.py` before Gradle and sets `if-no-files-found: error` on jar upload.
+  - `release.yml` triggers on `v*` tags (or `workflow_dispatch`), validates `releases/v<version>/release-notes.md`
+    and `gradle.properties` `mod_version` against the tag, runs static checks + `build` + `runGameTestServer`,
+    verifies `skylla-<version>-forge-<mc>.jar` exists, generates `.sha256`, and publishes via
+    `softprops/action-gh-release@v2`.
+
 ### Known Limitations / Not Yet Implemented
-- **Milestone 3 (Rune Menu):** `L` keybind, custom charcoal/purple GUI, collection/category screens,
-  activation buttons, and tooltips are next. (The rune icons, client profile cache, and
-  `C2SSetRuneActivePacket` are already ready for it.)
+- **Manual client GUI / multiplayer playtest:** headless CI cannot open an OpenGL window or drive mouse
+  input; `RuneMenuScreen` is compiled and its underlying snapshot/packet/config semantics are tested on
+  the dedicated server, but visual/interactive client QA remains for Milestone 6.
 - **Milestone 4 (Economy):** Runic Coin balances, starting grant, coin commands, stats, and pricing
   resolution are implemented and tested; the item-selling UI/server validation and Rune Store purchase
-  flow are not built yet.
+  flow are intentionally omitted from v0.0.1 (no fake buttons).
 - **Milestone 5 (Chests):** five-tier Rune Chests, cashback tables, and opening UI are not built yet.
-- **Manual client playtest:** client rendering/interactive gameplay was not run inside the headless
-  sandbox; server-side gameplay, persistence serialization, clone handling, and dedicated-server startup
-  are covered by the automated Forge GameTest suite above.
 
 ### Recommended Next Milestone
-**Milestone 3 — Rune Menu (`L` keybind + vanilla+ charcoal/purple collection & activation GUI)**,
-followed by **Milestone 4 — Economy (Rune Store + server-validated item selling)**.
+**Milestone 4 — Economy (Rune Store + server-validated item selling UI)**, followed by
+**Milestone 5 — Rune Chests** and **Milestone 6 — In-client & multiplayer manual QA**.

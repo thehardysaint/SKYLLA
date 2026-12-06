@@ -37,6 +37,9 @@ jobs:
           path: ~/.gradle/caches/forge_gradle
           key: fg-${{ runner.os }}-1.20.1-47.4.27-${{ hashFiles('build.gradle', 'gradle.properties') }}
 
+      - name: Run static consistency checks
+        run: python3 tools/check_static.py
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
@@ -70,4 +73,5 @@ jobs:
         with:
           name: skylla-${{ github.sha }}
           path: build/libs/*.jar
+          if-no-files-found: error
           retention-days: 14

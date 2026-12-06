@@ -259,7 +259,18 @@ public final class SkyllaCommand {
             throws com.mojang.brigadier.exceptions.CommandSyntaxException {
         ServerPlayer player = ctx.getSource().getPlayerOrException();
         ActivationResult result = ProfileService.setRuneActive(player, runeId, active);
-        return result.changed() ? 1 : 0;
+        RuneDefinition def = RuneRegistry.get(runeId).orElse(null);
+        Component runeName = def != null
+                ? Component.translatable(def.translationKey()).withStyle(def.rarity().chatFormatting())
+                : Component.literal(String.valueOf(runeId));
+        // ProfileService shows an actionbar cue; mirror it to chat so command users keep a log entry.
+        if (result.changed()) {
+            ctx.getSource().sendSuccess(() -> Component.translatable(result.translationKey(), runeName)
+                    .withStyle(ChatFormatting.LIGHT_PURPLE), false);
+            return 1;
+        }
+        ctx.getSource().sendFailure(Component.translatable(result.translationKey(), runeName));
+        return 0;
     }
 
     private static int toggleActive(final CommandContext<CommandSourceStack> ctx, final ResourceLocation runeId)

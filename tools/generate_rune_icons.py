@@ -12,7 +12,7 @@ import pathlib
 from PIL import Image
 
 OUT_DIR = pathlib.Path("src/main/resources/assets/skylla/textures/gui/runes")
-PREVIEW_DIR = pathlib.Path("/home/user/tools/icon_previews")
+PREVIEW_DIR = pathlib.Path.home() / ".cache" / "skylla-tools" / "icon_previews"
 SIZE = 32
 
 
@@ -95,6 +95,71 @@ def stamp_glyph(img: Image.Image, glyph_rows: list[str], palette: dict[str, str]
             px[ox + gx, oy + gy] = hex_rgba(palette[ch])
 
 
+def add_mythical_star(img: Image.Image, cx: int = 15, cy: int = 2) -> None:
+    """Stamps a tiny 4-point Mythical astral star at the crown notch of a medallion."""
+    px = img.load()
+    core = hex_rgba("#FFE3EE")
+    ray = hex_rgba("#F45B9A")
+    shade = hex_rgba("#8E2456")
+    for dx, dy, c in (
+        (0, -1, ray), (0, 0, core), (0, 1, ray),
+        (-1, 0, ray), (1, 0, ray),
+        (0, -2, shade), (0, 2, shade), (-2, 0, shade), (2, 0, shade),
+    ):
+        x, y = cx + dx, cy + dy
+        if 0 <= x < SIZE and 0 <= y < SIZE:
+            px[x, y] = c
+
+
+def make_skylla_emblem() -> Image.Image:
+    img = draw_medallion(
+        stone_dark="#221C30",
+        stone_mid="#382E4E",
+        stone_light="#5E4F7E",
+        stone_shadow="#191424",
+        inner="#17131F",
+        inner_glow="#261B38",
+        tick_color="#7C46B8",
+    )
+    # Angular Nordic S-rune: crimson upper stroke flowing into violet lower stroke.
+    # O=outline, R=crimson, H=rose highlight, V=violet, P=violet highlight
+    glyph = [
+        "......................",
+        "....OOOOOOOOOOOOO.....",
+        "...ORRRRRRRRRRRRHO....",
+        "..ORHHHHHHHHHRRROO....",
+        "..ORHOOOOOOOOOOO......",
+        "..ORHRO.............",
+        "..ORHRO.............",
+        "...ORHROOOOOOOOOO.....",
+        "....ORRRRRRRRRRVO.....",
+        ".....OOOOOOOOOVPVO....",
+        "............OVPVO.....",
+        "............OVPVO.....",
+        "..OOOOOOOOOOOVPVO.....",
+        "..OVVVVVVVVVVVPPVO....",
+        "...OVPPPPPPPPVVVO.....",
+        "....OOOOOOOOOOOO......",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+        "......................",
+    ]
+    # Normalize all rows to 22 chars
+    fixed = [row[:22].ljust(22, ".") for row in glyph]
+    stamp_glyph(img, fixed, {
+        "O": "#120C1A",
+        "R": "#C23248",
+        "H": "#FF8E9B",
+        "V": "#7C3ED0",
+        "P": "#C69CFF",
+    })
+    add_mythical_star(img)
+    return img
+
+
 def make_lifesteal() -> Image.Image:
     img = draw_medallion(
         stone_dark="#24212E",
@@ -160,6 +225,7 @@ def make_lifesteal() -> Image.Image:
         "G": "#8CF7A1",
         "g": "#3BA364",
     })
+    add_mythical_star(img)
     return img
 
 
@@ -214,6 +280,7 @@ def make_shura() -> Image.Image:
         "V": "#6C32A8",
         "P": "#B36BFF",
     })
+    add_mythical_star(img)
     return img
 
 
@@ -268,6 +335,14 @@ def main() -> None:
         preview.alpha_composite(big, (16, 16))
         preview.save(PREVIEW_DIR / f"{name}_preview.png")
         print(f"Wrote {out}")
+
+    emblem = make_skylla_emblem()
+    logo = emblem.resize((128, 128), Image.Resampling.NEAREST)
+    pack = emblem.resize((64, 64), Image.Resampling.NEAREST)
+    logo.save("src/main/resources/skylla_logo.png")
+    pack.save("src/main/resources/pack.png")
+    emblem.resize((256, 256), Image.Resampling.NEAREST).save(PREVIEW_DIR / "emblem_preview.png")
+    print("Wrote src/main/resources/skylla_logo.png and src/main/resources/pack.png")
 
 
 if __name__ == "__main__":

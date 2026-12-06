@@ -33,4 +33,8 @@ public record ClientRuneSnapshot(
     public boolean isExplicitlyActive(final ResourceLocation id) {
         return activeRunes.contains(id);
     }
+
+    public boolean isEffectivelyActive(final ResourceLocation id, final boolean requireActivation) {
+        return isOwned(id) && (!requireActivation || isExplicitlyActive(id));
+    }
 }
