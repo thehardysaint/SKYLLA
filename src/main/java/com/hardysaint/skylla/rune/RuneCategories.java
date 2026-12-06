@@ -20,6 +20,8 @@ public final class RuneCategories {
 
     public static final RuneCategory VITALITY = register(new RuneCategory(Skylla.id("vitality"), 0xD95763, 10));
     public static final RuneCategory SOUL = register(new RuneCategory(Skylla.id("soul"), 0xA97BFF, 20));
+    public static final RuneCategory FURY = register(new RuneCategory(Skylla.id("fury"), 0xF0783C, 30));
+    public static final RuneCategory BULWARK = register(new RuneCategory(Skylla.id("bulwark"), 0x6FB7D6, 40));
 
     private RuneCategories() {
     }

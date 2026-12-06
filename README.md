@@ -10,24 +10,30 @@ combat, advancements, exploration, and quests — or earn **Runic Coins** by sel
 them in the Rune Store or on five tiers of **Rune Chests**. All progression is per-player, persistent, and
 server-authoritative for multiplayer and dedicated servers.
 
-## Current Release — v0.0.3
+## Current Release — v0.1.0
 
-Artifact: **`skylla-0.0.3-forge-1.20.1.jar`** (install on both client and server for multiplayer).
+Artifact: **`skylla-0.1.0-forge-1.20.1.jar`** (install on both client and server for multiplayer).
 
-SKYLLA currently ships **two Mythical runes**, the **`L` Rune Menu** (Collection, Rune Store, Rune
-Chests, and Item Selling), and an architecture designed to scale to 10 categories and 100+ runes.
+SKYLLA currently ships **six collectible runes across four categories** (Vitality, Soul, Fury, Bulwark),
+the **`L` Rune Menu** (Collection, Rune Store, Rune Chests, and Item Selling), and an open/closed
+architecture designed to scale to 10 categories and 100+ runes.
 
 | Rune | Category | Rarity | Effect (defaults) | Store Price |
 |------|----------|--------|-------------------|-------------|
 | **Lifesteal** | Vitality | **Mythical** | Restores **0.5 HP** (¼ heart) per successful hit on another living entity | 500 Runic Coins |
 | **Shura** | Soul | **Mythical** | **2%** chance on a valid player kill to instantly restore health to full | 1,500 Runic Coins |
+| **Execution** | Fury | **Rare** | **+25% damage** to living targets at or below **30% HP** (melee by default) | 800 Runic Coins |
+| **Bloodrush** | Fury | **Epic** | Valid kills grant **Speed II + Strength I** for **5s** (refreshable, never downgrades stronger buffs) | 1,200 Runic Coins |
+| **Stoneguard** | Bulwark | **Uncommon** | Passive **-10% damage** taken from living attackers (hard cap 80%) | 600 Runic Coins |
+| **Aegis** | Bulwark | **Legendary** | Absorbs **50%** of a single hit **≥25% of max HP**, then **20s cooldown** (resets on death) | 2,200 Runic Coins |
 
 ### Rune Menu (`L`) — Milestones 3, 4 & 5
 Press **L** in-game (rebindable under *Options → Controls → Key Binds → SKYLLA*) to open the Rune Menu:
 - **Collection:**
   - View Runic Coin balance (hover for lifetime earned/spent), collection progress, and active rune count.
-  - Filter by implemented categories (**Vitality**, **Soul**), scroll/arrow-key through runes, and hover
-    for rarity, lore, and status tooltips.
+  - Filter by implemented categories (**Vitality**, **Soul**, **Fury**, **Bulwark**) — tabs wrap across
+    rows automatically and show category descriptions on hover. Scroll/arrow-key through runes and hover
+    for rarity, lore, and status tooltips; every rune displays live config-reflecting stat lines.
   - Undiscovered runes appear as `???` silhouettes with discovery hints until deciphered.
   - **Activate / Deactivate Rune** sends an intent packet to the server for validation.
 - **Rune Store:**
@@ -39,9 +45,11 @@ Press **L** in-game (rebindable under *Options → Controls → Key Binds → SK
     (1,800 Runic Coins) — with tier-colored crowned chest medallions.
   - One server-side roll grants a **rune** OR a **0% / 20% / 50% cashback** band. Exact odds per rune,
     cashback band, price, and projected balance are shown directly from the synced server table.
+  - **Rune chance by tier:** Worn **28%** · Runic **45%** · Arcane **60%** · Exalted **80%** ·
+    Mythical **100%** (every tier's weights sum to exactly 100, weighted by rarity).
   - **Duplicate protection:** rolling an already-owned rune refunds **50%** of the chest price. The
-    **Mythical Chest** has 100% rune weight (40% Lifesteal / 60% Shura), so it always grants a new rune
-    until both are owned, then always refunds 900 coins.
+    **Mythical Chest** always grants a rune from its pool (Execution 15%, Bloodrush 20%, Lifesteal 20%,
+    Aegis 15%, Shura 30%), or always refunds 900 coins once you own all five.
   - Authoritative reveal banner shows the unlocked rune, cashback amount, duplicate refund, or empty result.
 - **Sell:**
   - 9×4 main-inventory + hotbar grid with full vanilla tooltips plus SKYLLA unit/stack valuations.
@@ -53,10 +61,13 @@ Press **L** in-game (rebindable under *Options → Controls → Key Binds → SK
     remaining durability (minimum 1 coin per valued item).
 
 ### Other ways to obtain runes
-- **Combat discovery:** killing undead monsters tracks progress and can drop Lifesteal (0.5%); killing
-  bosses (Ender Dragon, Wither, Warden, Elder Guardian) can drop Shura (2%).
-- **Advancements:** *Monsters Hunted* (`adventure/kill_all_mobs`) unlocks Lifesteal; *Free the End*
-  (`end/kill_dragon`) unlocks Shura.
+- **Combat discovery:**
+  - Undead monsters → Lifesteal (0.5% fallback); Ender Dragon / Wither / Warden / Elder Guardian → Shura (2% fallback)
+  - Iron Golem → Stoneguard (5%) · `#minecraft:raiders` → Execution (1.5%)
+  - Blaze → Bloodrush (2.5%) · Elder Guardian → Aegis (12%)
+- **Advancements:** *Monsters Hunted* → Lifesteal · *Free the End* → Shura ·
+  *Hidden in the Depths* → Stoneguard · *Hero of the Village* → Execution ·
+  *How Did We Get Here?* → Bloodrush · *Beaconator* → Aegis.
 - **Testing / admin:** `/skylla rune unlock skylla:lifesteal [player]` (permission level 2).
 
 ### Commands
@@ -79,8 +90,16 @@ server and synced to clients automatically.
 - `runes.lifesteal`: `enabled`, `healingPerHit` (`0.5`), `allowProjectiles`
 - `runes.shura`: `enabled`, `activationChancePercent` (`2.0`), `healMode`
   (`FULL` | `PERCENT_OF_MAX` | `FLAT`), `healPercentOfMax`, `flatHealAmount`, `allowProjectiles`
+- `runes.execution`: `enabled`, `healthThresholdPercent` (`30.0`), `bonusDamagePercent` (`25.0`),
+  `allowProjectiles` (`false`)
+- `runes.bloodrush`: `enabled`, `durationSeconds` (`5.0`), `speedAmplifier` (`1`),
+  `strengthAmplifier` (`0`), `allowProjectiles` (`true`)
+- `runes.aegis`: `enabled`, `triggerMaxHealthPercent` (`25.0`), `absorbPercent` (`50.0`, cap 90),
+  `cooldownSeconds` (`20.0`)
+- `runes.stoneguard`: `enabled`, `damageReductionPercent` (`10.0`, cap 80)
 - `economy`: `startingRunicCoins` (`100`), `storeEnabled` (`true`), `chestsEnabled` (`true`),
-  `lifestealStorePrice` (`500`), `shuraStorePrice` (`1500`)
+  `lifestealStorePrice` (`500`), `shuraStorePrice` (`1500`), `executionStorePrice` (`800`),
+  `bloodrushStorePrice` (`1200`), `stoneguardStorePrice` (`600`), `aegisStorePrice` (`2200`)
 - `economy.selling`:
   - `enabled` (`true`), `payoutMultiplier` (`1.0`, `0.0`–`100.0`)
   - `allowEnchantedItems` (`false`), `allowDamagedItems` (`true`), `scaleByDurability` (`true`)
@@ -124,13 +143,17 @@ protection) so invalid edits cannot corrupt balances or crash gameplay.
   "price": 550,
   "color": "#A97BFF",
   "runes": {
-    "skylla:lifesteal": 36,
-    "skylla:shura": 14
+    "skylla:stoneguard": 12,
+    "skylla:execution": 15,
+    "skylla:lifesteal": 10,
+    "skylla:bloodrush": 12,
+    "skylla:shura": 8,
+    "skylla:aegis": 3
   },
   "cashback_weights": {
-    "0": 15,
-    "20": 20,
-    "50": 15
+    "0": 12,
+    "20": 16,
+    "50": 12
   },
   "duplicate_cashback_percent": 50
 }
@@ -164,9 +187,9 @@ medallion if a custom tier has no texture). Name/description keys are `chest.<na
 Requires JDK 17 and internet access to Gradle, Forge Maven, and Mojang servers:
 
 ```bash
-python3 tools/check_static.py  # JSON syntax, package/import integrity, client-class leaks, lang keys + arg counts
-./gradlew build                # compiles & reobfuscates build/libs/skylla-0.0.3-forge-1.20.1.jar
-./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 18 SkyllaGameTests
+python3 tools/check_static.py  # JSON/package/import/client-leak checks, lang literals + arg counts, dynamic rune/category/chest keys & icons
+./gradlew build                # compiles & reobfuscates build/libs/skylla-0.1.0-forge-1.20.1.jar
+./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 22 SkyllaGameTests
 ./gradlew runClient            # launches a dev client
 ./gradlew runServer            # launches a dev dedicated server (accept EULA in run/server)
 ```

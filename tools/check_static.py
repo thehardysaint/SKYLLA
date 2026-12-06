@@ -125,6 +125,46 @@ def main() -> int:
                         f"{path}: {key} passes {arg_count} arg(s) but en_us.json expects {expected}"
                     )
 
+    # Data-driven completeness: every built-in rune, category, and chest tier must have all of its
+    # dynamically constructed translation keys and texture assets present.
+    if lang_path.exists():
+        lang = json.loads(lang_path.read_text(encoding="utf-8"))
+        runes_src = pathlib.Path("src/main/java/com/hardysaint/skylla/rune/SkyllaRunes.java")
+        if runes_src.exists():
+            for rune_id in sorted(set(re.findall(r'Skylla\.id\("([\w/]+)"\)', runes_src.read_text(encoding="utf-8")))):
+                for suffix in ("", ".desc", ".lore", ".hint"):
+                    key = f"rune.skylla.{rune_id}{suffix}"
+                    if key not in lang:
+                        errors.append(f"SkyllaRunes: missing dynamic lang key '{key}'")
+                icon = pathlib.Path(f"src/main/resources/assets/skylla/textures/gui/runes/{rune_id}.png")
+                if not icon.is_file():
+                    errors.append(f"SkyllaRunes: missing icon {icon}")
+
+        cats_src = pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneCategories.java")
+        if cats_src.exists():
+            for cat_id in sorted(set(re.findall(r'Skylla\.id\("([\w/]+)"\)', cats_src.read_text(encoding="utf-8")))):
+                for suffix in ("", ".desc"):
+                    key = f"rune_category.skylla.{cat_id}{suffix}"
+                    if key not in lang:
+                        errors.append(f"RuneCategories: missing dynamic lang key '{key}'")
+
+        chest_dir = pathlib.Path("src/main/resources/data/skylla/skylla/chests")
+        if chest_dir.exists():
+            for chest_json in sorted(chest_dir.glob("*.json")):
+                tier_id = chest_json.stem
+                for suffix in ("", ".desc"):
+                    key = f"chest.skylla.{tier_id}{suffix}"
+                    if key not in lang:
+                        errors.append(f"{chest_json}: missing dynamic lang key '{key}'")
+                icon = pathlib.Path(f"src/main/resources/assets/skylla/textures/gui/chests/{tier_id}.png")
+                if not icon.is_file():
+                    errors.append(f"{chest_json}: missing chest icon {icon}")
+                data = json.loads(chest_json.read_text(encoding="utf-8"))
+                runes_defined = set(re.findall(r'Skylla\.id\("([\w/]+)"\)', runes_src.read_text(encoding="utf-8")))
+                for ref in data.get("runes", {}):
+                    if ref.startswith("skylla:") and ref.split(":", 1)[1] not in runes_defined:
+                        errors.append(f"{chest_json}: references unregistered built-in rune {ref}")
+
     if errors:
         print("\n".join(errors))
         return 1

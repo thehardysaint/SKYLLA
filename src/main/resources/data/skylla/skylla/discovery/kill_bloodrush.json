@@ -1,0 +1,6 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:bloodrush",
+  "entities": ["minecraft:blaze"],
+  "chance_percent": 2.5
+}

@@ -3,10 +3,13 @@ package com.hardysaint.skylla.rune.ability;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.event.RuneTriggerEffects;
 import com.hardysaint.skylla.rune.SkyllaRunes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
+
+import java.util.List;
 
 /**
  * Lifesteal: restores a configurable amount of HP (default 0.5 HP) on each successful hit against
@@ -16,6 +19,22 @@ public final class LifestealAbility implements RuneAbility {
     @Override
     public ResourceLocation runeId() {
         return SkyllaRunes.LIFESTEAL_ID;
+    }
+
+    @Override
+    public boolean isOffensive() {
+        return true;
+    }
+
+    @Override
+    public boolean allowsProjectiles() {
+        return SkyllaConfig.lifestealAllowProjectiles();
+    }
+
+    @Override
+    public List<Component> statLines() {
+        return List.of(Component.translatable("gui.skylla.stat.lifesteal",
+                RuneMath.formatDecimal(SkyllaConfig.lifestealHealingPerHit())));
     }
 
     @Override

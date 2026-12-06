@@ -3,10 +3,13 @@ package com.hardysaint.skylla.rune.ability;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.event.RuneTriggerEffects;
 import com.hardysaint.skylla.rune.SkyllaRunes;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+
+import java.util.List;
 
 /**
  * Shura: on a valid player kill of another living entity, rolls once (default 2% chance) and
@@ -16,6 +19,22 @@ public final class ShuraAbility implements RuneAbility {
     @Override
     public ResourceLocation runeId() {
         return SkyllaRunes.SHURA_ID;
+    }
+
+    @Override
+    public boolean isOffensive() {
+        return true;
+    }
+
+    @Override
+    public boolean allowsProjectiles() {
+        return SkyllaConfig.shuraAllowProjectiles();
+    }
+
+    @Override
+    public List<Component> statLines() {
+        return List.of(Component.translatable("gui.skylla.stat.shura",
+                RuneMath.formatDecimal(SkyllaConfig.shuraActivationChancePercent())));
     }
 
     @Override

@@ -12,6 +12,7 @@ import com.hardysaint.skylla.data.ActivationResult;
 import com.hardysaint.skylla.data.PlayerProfileCapability;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.data.ProfileService;
+import com.hardysaint.skylla.discovery.DiscoveryService;
 import com.hardysaint.skylla.discovery.DiscoverySource;
 import com.hardysaint.skylla.economy.EconomyService;
 import com.hardysaint.skylla.economy.ItemValueService;
@@ -19,6 +20,7 @@ import com.hardysaint.skylla.economy.PurchaseResult;
 import com.hardysaint.skylla.economy.SaleQuote;
 import com.hardysaint.skylla.economy.SaleResult;
 import com.hardysaint.skylla.economy.SaleSummary;
+import com.hardysaint.skylla.event.CombatEventHandler;
 import com.hardysaint.skylla.network.packet.C2SOpenChestPacket;
 import com.hardysaint.skylla.network.packet.C2SPurchaseRunePacket;
 import com.hardysaint.skylla.network.packet.C2SSellItemsPacket;
@@ -30,6 +32,8 @@ import com.hardysaint.skylla.rune.RuneMetadataService;
 import com.hardysaint.skylla.rune.RuneRarity;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.rune.SkyllaRunes;
+import com.hardysaint.skylla.rune.ability.AegisAbility;
+import com.hardysaint.skylla.rune.ability.BloodrushAbility;
 import com.hardysaint.skylla.rune.ability.RuneMath;
 import com.hardysaint.skylla.rune.ability.ShuraAbility;
 import net.minecraft.core.BlockPos;
@@ -43,13 +47,18 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.gametest.GameTestHolder;
@@ -103,12 +112,20 @@ public final class SkyllaGameTests {
 
     @GameTest(template = TEMPLATE)
     public static void mythical_rarity_and_rune_registry(final GameTestHelper helper) {
-        helper.assertTrue(RuneRegistry.size() == 2, "SKYLLA currently ships exactly Lifesteal and Shura");
+        helper.assertTrue(RuneRegistry.size() == 6, "v0.1.0 must ship 6 runes across 4 categories");
         RuneDefinition lifesteal = RuneRegistry.get(SkyllaRunes.LIFESTEAL_ID).orElseThrow();
         RuneDefinition shura = RuneRegistry.get(SkyllaRunes.SHURA_ID).orElseThrow();
+        RuneDefinition execution = RuneRegistry.get(SkyllaRunes.EXECUTION_ID).orElseThrow();
+        RuneDefinition bloodrush = RuneRegistry.get(SkyllaRunes.BLOODRUSH_ID).orElseThrow();
+        RuneDefinition aegis = RuneRegistry.get(SkyllaRunes.AEGIS_ID).orElseThrow();
+        RuneDefinition stoneguard = RuneRegistry.get(SkyllaRunes.STONEGUARD_ID).orElseThrow();
 
         helper.assertTrue(lifesteal.rarity() == RuneRarity.MYTHICAL, "Lifesteal must be Mythical");
         helper.assertTrue(shura.rarity() == RuneRarity.MYTHICAL, "Shura must be Mythical");
+        helper.assertTrue(execution.rarity() == RuneRarity.RARE, "Execution must be Rare");
+        helper.assertTrue(bloodrush.rarity() == RuneRarity.EPIC, "Bloodrush must be Epic");
+        helper.assertTrue(aegis.rarity() == RuneRarity.LEGENDARY, "Aegis must be Legendary");
+        helper.assertTrue(stoneguard.rarity() == RuneRarity.UNCOMMON, "Stoneguard must be Uncommon");
         helper.assertTrue(RuneRarity.MYTHICAL.sortOrder() > RuneRarity.LEGENDARY.sortOrder(),
                 "Mythical must sort above Legendary");
         helper.assertTrue(lifesteal.category().id().equals(RuneCategories.VITALITY.id()),
@@ -117,10 +134,23 @@ public final class SkyllaGameTests {
                 "Shura must belong to Soul");
         helper.assertTrue(RuneRegistry.byCategory(RuneCategories.VITALITY.id()).size() == 1, "Vitality count mismatch");
         helper.assertTrue(RuneRegistry.byCategory(RuneCategories.SOUL.id()).size() == 1, "Soul count mismatch");
-        helper.assertTrue(RuneMetadataService.isEnabled(lifesteal) && RuneMetadataService.isEnabled(shura),
-                "Both Mythical runes should be enabled by default");
+        helper.assertTrue(RuneRegistry.byCategory(RuneCategories.FURY.id()).size() == 2, "Fury must hold 2 runes");
+        helper.assertTrue(RuneRegistry.byCategory(RuneCategories.BULWARK.id()).size() == 2, "Bulwark must hold 2 runes");
         helper.assertTrue(RuneMetadataService.storePrice(lifesteal) == 500L, "Lifesteal default store price must be 500");
         helper.assertTrue(RuneMetadataService.storePrice(shura) == 1500L, "Shura default store price must be 1500");
+        helper.assertTrue(RuneMetadataService.storePrice(execution) == 800L, "Execution price must be 800");
+        helper.assertTrue(RuneMetadataService.storePrice(bloodrush) == 1200L, "Bloodrush price must be 1200");
+        helper.assertTrue(RuneMetadataService.storePrice(stoneguard) == 600L, "Stoneguard price must be 600");
+        helper.assertTrue(RuneMetadataService.storePrice(aegis) == 2200L, "Aegis price must be 2200");
+        for (RuneDefinition def : RuneRegistry.all()) {
+            helper.assertTrue(RuneMetadataService.isEnabled(def), def.id() + " must be enabled by default");
+            helper.assertTrue(def.ability() != null && !def.ability().statLines().isEmpty(),
+                    def.id() + " must expose live stat lines");
+        }
+        helper.assertTrue(!execution.ability().allowsProjectiles(), "Execution must be melee-only by default");
+        helper.assertTrue(bloodrush.ability().allowsProjectiles(), "Bloodrush must allow projectiles by default");
+        helper.assertTrue(!stoneguard.ability().isOffensive() && !aegis.ability().isOffensive(),
+                "Defensive runes must not display projectile notes");
 
         // Client snapshot mirrors server activation semantics without loading client-only classes.
         ClientRuneSnapshot snapshot = new ClientRuneSnapshot(
@@ -602,7 +632,7 @@ public final class SkyllaGameTests {
             helper.assertTrue(decoded.itemValues().getOrDefault(
                     ResourceLocation.fromNamespaceAndPath("minecraft", "diamond"), 0L) == 25L,
                     "Diamond value lost on wire");
-            helper.assertTrue(decoded.storeListings().size() == 2, "Expected 2 store listings");
+            helper.assertTrue(decoded.storeListings().size() == 6, "Expected 6 store listings");
 
             C2SPurchaseRunePacket buy = new C2SPurchaseRunePacket(SkyllaRunes.LIFESTEAL_ID);
             buy.encode(buf);
@@ -683,10 +713,9 @@ public final class SkyllaGameTests {
     @GameTest(template = TEMPLATE)
     public static void rune_chest_weighted_rolls_and_duplicate_protection(final GameTestHelper helper) {
         ChestTier worn = ChestService.getTier(Skylla.id("worn")).orElseThrow();
-        // worn: lifesteal=12, shura=3, cb0=45, cb20=25, cb50=15 -> total 100.
+        // worn: stoneguard=12, execution=8, lifesteal=4, bloodrush=3, shura=1, cb0=40, cb20=20, cb50=12 -> 100.
         RandomSource rng = RandomSource.create(0x5B17_1A5EL ^ 0x1234L);
-        int lifestealWins = 0;
-        int shuraWins = 0;
+        java.util.Map<ResourceLocation, Integer> wins = new java.util.HashMap<>();
         int cb0 = 0;
         int cb20 = 0;
         int cb50 = 0;
@@ -695,13 +724,9 @@ public final class SkyllaGameTests {
             ChestOutcome outcome = ChestService.rollOutcome(worn, id -> false, rng).orElseThrow();
             if (outcome.runeUnlocked()) {
                 helper.assertTrue(outcome.cashbackCoins() == 0L, "Rune win must not also pay cashback");
-                if (SkyllaRunes.LIFESTEAL_ID.equals(outcome.runeId())) {
-                    lifestealWins++;
-                } else if (SkyllaRunes.SHURA_ID.equals(outcome.runeId())) {
-                    shuraWins++;
-                } else {
-                    helper.assertTrue(false, "Unexpected rune from Worn chest: " + outcome.runeId());
-                }
+                helper.assertTrue(worn.runeWeights().containsKey(outcome.runeId()),
+                        "Unexpected rune from Worn chest: " + outcome.runeId());
+                wins.merge(outcome.runeId(), 1, Integer::sum);
             } else {
                 helper.assertTrue(!outcome.duplicateRefund(), "Fresh player cannot get duplicate refund");
                 if (outcome.cashbackPercent() == 0 && outcome.cashbackCoins() == 0L) {
@@ -715,12 +740,20 @@ public final class SkyllaGameTests {
                 }
             }
         }
-        // 1% absolute tolerance around expected counts (12%, 3%, 45%, 25%, 15% of 20,000).
-        helper.assertTrue(Math.abs(lifestealWins - 2400) <= 200, "Lifesteal rate off: " + lifestealWins);
-        helper.assertTrue(Math.abs(shuraWins - 600) <= 200, "Shura rate off: " + shuraWins);
-        helper.assertTrue(Math.abs(cb0 - 9000) <= 200, "0% cashback rate off: " + cb0);
-        helper.assertTrue(Math.abs(cb20 - 5000) <= 200, "20% cashback rate off: " + cb20);
-        helper.assertTrue(Math.abs(cb50 - 3000) <= 200, "50% cashback rate off: " + cb50);
+        // Expected counts for 20,000 rolls; wide tolerances are >8 sigma even if Map.copyOf salt reorders buckets.
+        helper.assertTrue(Math.abs(wins.getOrDefault(SkyllaRunes.STONEGUARD_ID, 0) - 2400) <= 250,
+                "Stoneguard rate off: " + wins);
+        helper.assertTrue(Math.abs(wins.getOrDefault(SkyllaRunes.EXECUTION_ID, 0) - 1600) <= 250,
+                "Execution rate off: " + wins);
+        helper.assertTrue(Math.abs(wins.getOrDefault(SkyllaRunes.LIFESTEAL_ID, 0) - 800) <= 200,
+                "Lifesteal rate off: " + wins);
+        helper.assertTrue(Math.abs(wins.getOrDefault(SkyllaRunes.BLOODRUSH_ID, 0) - 600) <= 200,
+                "Bloodrush rate off: " + wins);
+        helper.assertTrue(Math.abs(wins.getOrDefault(SkyllaRunes.SHURA_ID, 0) - 200) <= 150,
+                "Shura rate off: " + wins);
+        helper.assertTrue(Math.abs(cb0 - 8000) <= 250, "0% cashback rate off: " + cb0);
+        helper.assertTrue(Math.abs(cb20 - 4000) <= 250, "20% cashback rate off: " + cb20);
+        helper.assertTrue(Math.abs(cb50 - 2400) <= 250, "50% cashback rate off: " + cb50);
 
         // Duplicate protection: owning both runes turns Mythical rolls into exact 50% refunds (900 coins).
         ChestTier mythical = ChestService.getTier(Skylla.id("mythical")).orElseThrow();
@@ -771,8 +804,8 @@ public final class SkyllaGameTests {
             ChestService.clearPlayer(player.getUUID());
             long balanceBefore = profile.runicCoins();
             long spentStepBefore = profile.totalCoinsSpent();
-            boolean bothOwnedBefore = profile.isOwned(SkyllaRunes.LIFESTEAL_ID)
-                    && profile.isOwned(SkyllaRunes.SHURA_ID);
+            boolean bothOwnedBefore = ChestService.getTier(mythicalId).orElseThrow()
+                    .runeWeights().keySet().stream().allMatch(profile::isOwned);
             ChestOpenResult opened = ChestService.openChest(player, mythicalId);
             helper.assertTrue(opened.changed() && opened.outcome() != null, "Funded Mythical open must succeed");
             ChestOutcome outcome = opened.outcome();
@@ -788,7 +821,7 @@ public final class SkyllaGameTests {
             }
             if (bothOwnedBefore) {
                 helper.assertTrue(outcome.duplicateRefund() && outcome.cashbackCoins() == 900L,
-                        "Mythical open with both runes owned must refund exactly 900 coins");
+                        "Mythical open with its entire rune pool owned must refund exactly 900 coins");
             }
             if (outcome.runeUnlocked()) {
                 runeUnlocks++;
@@ -809,7 +842,8 @@ public final class SkyllaGameTests {
             helper.assertTrue(profile.runicCoins() == afterOpenBalance, "Rate-limited open changed balance");
         }
         helper.assertTrue(profile.totalCoinsSpent() - spentBefore == 8L * 1800L, "Lifetime spent must equal 14400");
-        helper.assertTrue(runeUnlocks >= 1 && runeUnlocks <= 2, "Mythical unlocks must be 1 or 2, got " + runeUnlocks);
+        helper.assertTrue(runeUnlocks >= 1 && runeUnlocks <= RuneRegistry.size(),
+                "Mythical unlocks must be between 1 and " + RuneRegistry.size() + ", got " + runeUnlocks);
         helper.assertTrue(duplicateRefunds == 8 - runeUnlocks, "Every non-unlock Mythical open must be a duplicate");
         ChestService.clearPlayer(player.getUUID());
 
@@ -854,13 +888,344 @@ public final class SkyllaGameTests {
             helper.assertTrue(syncDecoded.chestTiers().size() == 5, "Expected 5 synced chest tiers");
             S2CSyncEconomyPacket.ChestTierInfo syncedArcane = syncDecoded.chestTiers().stream()
                     .filter(t -> t.id().equals(arcaneId)).findFirst().orElseThrow();
-            helper.assertTrue(syncedArcane.price() == 550L && Math.abs(syncedArcane.runeChancePercent() - 50.0D) < 1.0E-6D,
+            helper.assertTrue(syncedArcane.price() == 550L && Math.abs(syncedArcane.runeChancePercent() - 60.0D) < 1.0E-6D,
                     "Synced Arcane price/odds mismatch");
             helper.assertTrue(syncedArcane.icon().equals(Skylla.id("textures/gui/chests/arcane.png")),
                     "Synced chest icon path mismatch");
         } finally {
             buf.release();
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void execution_amplifies_only_weakened_targets(final GameTestHelper helper) {
+        // Pure math edge cases.
+        helper.assertTrue(RuneMath.isAtOrBelowHealthPercent(6.0F, 20.0F, 30.0D), "6/20 HP is exactly 30%");
+        helper.assertTrue(!RuneMath.isAtOrBelowHealthPercent(6.1F, 20.0F, 30.0D), "6.1/20 HP is above 30%");
+        helper.assertTrue(!RuneMath.isAtOrBelowHealthPercent(0.0F, 20.0F, 30.0D), "Dead target is not executable");
+        helper.assertTrue(!RuneMath.isAtOrBelowHealthPercent(Float.NaN, 20.0F, 30.0D), "NaN HP rejected");
+        helper.assertTrue(Math.abs(RuneMath.amplifyDamage(4.0F, 25.0D) - 5.0F) < EPS, "4.0 +25% = 5.0");
+        helper.assertTrue(RuneMath.amplifyDamage(4.0F, Double.NaN) == 4.0F, "NaN bonus leaves damage unchanged");
+        helper.assertTrue(RuneMath.amplifyDamage(4.0F, 0.0D) == 4.0F, "0% bonus leaves damage unchanged");
+
+        ServerPlayer player = mockPlayerAt(helper);
+        profileOf(helper, player);
+        ProfileService.unlockRune(player, SkyllaRunes.EXECUTION_ID, DiscoverySource.COMMAND);
+        DamageSource attack = player.damageSources().playerAttack(player);
+        Zombie zombie = helper.spawn(EntityType.ZOMBIE, 1, 1, 2);
+
+        // Inactive: even at 10% HP no bonus damage.
+        zombie.setHealth(2.0F);
+        LivingDamageEvent inactiveEvt = new LivingDamageEvent(zombie, attack, 4.0F);
+        MinecraftForge.EVENT_BUS.post(inactiveEvt);
+        helper.assertTrue(Math.abs(inactiveEvt.getAmount() - 4.0F) < EPS, "Inactive Execution modified damage");
+
+        ProfileService.setRuneActive(player, SkyllaRunes.EXECUTION_ID, true);
+
+        // Healthy target (14/20 = 70%): unchanged.
+        zombie.setHealth(14.0F);
+        LivingDamageEvent healthyEvt = new LivingDamageEvent(zombie, attack, 4.0F);
+        MinecraftForge.EVENT_BUS.post(healthyEvt);
+        helper.assertTrue(Math.abs(healthyEvt.getAmount() - 4.0F) < EPS, "Healthy target took execute bonus");
+
+        // Weakened target (6/20 = 30%): +25% → 5.0.
+        zombie.setHealth(6.0F);
+        LivingDamageEvent weakEvt = new LivingDamageEvent(zombie, attack, 4.0F);
+        MinecraftForge.EVENT_BUS.post(weakEvt);
+        helper.assertTrue(Math.abs(weakEvt.getAmount() - 5.0F) < EPS,
+                "Expected 5.0 execute damage, got " + weakEvt.getAmount());
+
+        // Projectile hit: Execution is melee-only by default, so arrow damage stays 4.0.
+        Arrow arrow = new Arrow(EntityType.ARROW, helper.getLevel());
+        DamageSource arrowSrc = player.damageSources().arrow(arrow, player);
+        LivingDamageEvent arrowEvt = new LivingDamageEvent(zombie, arrowSrc, 4.0F);
+        MinecraftForge.EVENT_BUS.post(arrowEvt);
+        helper.assertTrue(Math.abs(arrowEvt.getAmount() - 4.0F) < EPS,
+                "Execution must ignore projectiles by default");
+        arrow.discard();
+
+        // Real vanilla hurt() on an unarmored Cow (zombies have 2.0 natural armor before LivingDamageEvent).
+        // Scale cow max HP to 20.0 so 6.0/20.0 is exactly the 30% execute threshold:
+        // 4.0 base → 5.0 execute → 1.0 HP left.
+        Cow cow = helper.spawn(EntityType.COW, 1, 1, 2);
+        cow.getAttribute(Attributes.MAX_HEALTH).setBaseValue(20.0D);
+        cow.setHealth(6.0F);
+        cow.invulnerableTime = 0;
+        helper.assertTrue(cow.hurt(attack, 4.0F), "Vanilla execute hit should connect");
+        helper.assertTrue(Math.abs(cow.getHealth() - 1.0F) < EPS,
+                "Expected cow at 1.0 HP after execute, got " + cow.getHealth());
+        cow.discard();
+        zombie.discard();
+
+        // Raider tag datapack discovery rule loaded and tracks pillager kills.
+        helper.assertTrue(DiscoveryService.rules().size() == 10,
+                "Expected 10 datapack discovery rules, got " + DiscoveryService.rules().size());
+        ServerPlayer raiderHunter = mockPlayerAt(helper);
+        PlayerRuneProfile hunterProfile = profileOf(helper, raiderHunter);
+        var pillager = helper.spawn(EntityType.PILLAGER, 1, 1, 2);
+        pillager.invulnerableTime = 0;
+        pillager.hurt(raiderHunter.damageSources().playerAttack(raiderHunter), 1000.0F);
+        pillager.discard();
+        helper.assertTrue(hunterProfile.discoveryProgress().getOrDefault(Skylla.id("kill_execution"), 0L) == 1L
+                        || hunterProfile.isOwned(SkyllaRunes.EXECUTION_ID),
+                "Pillager kill must match #minecraft:raiders Execution discovery rule");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void bloodrush_kill_surge_refreshes_without_downgrading(final GameTestHelper helper) {
+        ServerPlayer player = mockPlayerAt(helper);
+        profileOf(helper, player);
+        DamageSource attack = player.damageSources().playerAttack(player);
+
+        // Unowned kill grants nothing.
+        Zombie first = helper.spawn(EntityType.ZOMBIE, 1, 1, 2);
+        first.invulnerableTime = 0;
+        first.hurt(attack, 1000.0F);
+        first.discard();
+        helper.assertTrue(!player.hasEffect(MobEffects.MOVEMENT_SPEED) && !player.hasEffect(MobEffects.DAMAGE_BOOST),
+                "Unowned Bloodrush granted effects");
+
+        ProfileService.unlockRune(player, SkyllaRunes.BLOODRUSH_ID, DiscoverySource.COMMAND);
+        ProfileService.setRuneActive(player, SkyllaRunes.BLOODRUSH_ID, true);
+
+        // Unconnected test players (connection == null) are safely skipped by onValidKill instead of NPEing
+        // inside ServerPlayer.onEffectAdded; real connected players have a non-null connection.
+        Zombie second = helper.spawn(EntityType.ZOMBIE, 1, 1, 2);
+        second.invulnerableTime = 0;
+        second.hurt(attack, 1000.0F);
+        second.discard();
+        helper.assertTrue(!player.hasEffect(MobEffects.MOVEMENT_SPEED), "Unconnected mock player must skip packet effects");
+
+        // Pure decision table.
+        helper.assertTrue(BloodrushAbility.shouldApplyOrRefresh(null, 0, 100), "Absent effect must apply");
+        helper.assertTrue(!BloodrushAbility.shouldApplyOrRefresh(null, -1, 100), "Negative amplifier rejected");
+        helper.assertTrue(!BloodrushAbility.shouldApplyOrRefresh(null, 0, 0), "Zero duration rejected");
+        helper.assertTrue(!BloodrushAbility.shouldApplyOrRefresh(
+                new MobEffectInstance(MobEffects.DAMAGE_BOOST, 300, 1), 0, 100),
+                "Higher amplifier must never be downgraded");
+        helper.assertTrue(!BloodrushAbility.shouldApplyOrRefresh(
+                new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 150, 1), 1, 100),
+                "Equal amplifier with longer remaining duration must not be shortened");
+        helper.assertTrue(!BloodrushAbility.shouldApplyOrRefresh(
+                new MobEffectInstance(MobEffects.MOVEMENT_SPEED, -1, 1), 1, 100),
+                "Infinite effect at equal amplifier must not be overwritten");
+        helper.assertTrue(BloodrushAbility.shouldApplyOrRefresh(
+                new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 1), 1, 100),
+                "Expiring effect at equal amplifier must refresh");
+        helper.assertTrue(BloodrushAbility.shouldApplyOrRefresh(
+                new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 300, 0), 1, 100),
+                "Lower amplifier should upgrade to higher amplifier");
+
+        // Real LivingEntity effect pipeline (Cow has no ServerPlayer packet hook).
+        Cow surgeTarget = helper.spawn(EntityType.COW, 1, 1, 2);
+        int ticks = SkyllaConfig.bloodrushDurationTicks();
+        helper.assertTrue(ticks == 100, "Default Bloodrush duration must be 100 ticks");
+        helper.assertTrue(BloodrushAbility.applyOrRefresh(surgeTarget, MobEffects.MOVEMENT_SPEED,
+                SkyllaConfig.bloodrushSpeedAmplifier(), ticks), "Initial Speed II should apply");
+        helper.assertTrue(BloodrushAbility.applyOrRefresh(surgeTarget, MobEffects.DAMAGE_BOOST,
+                SkyllaConfig.bloodrushStrengthAmplifier(), ticks), "Initial Strength I should apply");
+        MobEffectInstance speed = surgeTarget.getEffect(MobEffects.MOVEMENT_SPEED);
+        MobEffectInstance strength = surgeTarget.getEffect(MobEffects.DAMAGE_BOOST);
+        helper.assertTrue(speed != null && speed.getAmplifier() == 1 && speed.getDuration() == 100,
+                "Expected Speed II (amp 1) for 100 ticks, got " + speed);
+        helper.assertTrue(strength != null && strength.getAmplifier() == 0 && strength.getDuration() == 100,
+                "Expected Strength I (amp 0) for 100 ticks, got " + strength);
+
+        // External Strength II (300 ticks) must survive; expiring Speed II (40 ticks) must refresh to 100.
+        // Remove first so addEffect doesn't merge with max(100, 40) and leave the 100-tick instance intact.
+        surgeTarget.removeEffect(MobEffects.DAMAGE_BOOST);
+        surgeTarget.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 300, 1, false, false, false));
+        surgeTarget.removeEffect(MobEffects.MOVEMENT_SPEED);
+        surgeTarget.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 40, 1, false, false, false));
+        helper.assertTrue(surgeTarget.getEffect(MobEffects.MOVEMENT_SPEED).getDuration() == 40,
+                "Seeded Speed II should have 40 ticks remaining");
+        helper.assertTrue(!BloodrushAbility.applyOrRefresh(surgeTarget, MobEffects.DAMAGE_BOOST, 0, 100),
+                "External Strength II must not be downgraded");
+        helper.assertTrue(BloodrushAbility.applyOrRefresh(surgeTarget, MobEffects.MOVEMENT_SPEED, 1, 100),
+                "Expiring Speed II must refresh");
+        MobEffectInstance strengthAfter = surgeTarget.getEffect(MobEffects.DAMAGE_BOOST);
+        MobEffectInstance speedAfter = surgeTarget.getEffect(MobEffects.MOVEMENT_SPEED);
+        helper.assertTrue(strengthAfter != null && strengthAfter.getAmplifier() == 1 && strengthAfter.getDuration() == 300,
+                "Bloodrush downgraded or shortened external Strength II: " + strengthAfter);
+        helper.assertTrue(speedAfter != null && speedAfter.getAmplifier() == 1 && speedAfter.getDuration() == 100,
+                "Bloodrush failed to refresh expiring Speed II: " + speedAfter);
+        surgeTarget.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void stoneguard_and_aegis_mitigate_heavy_hits_with_cooldown(final GameTestHelper helper) {
+        // Pure math edge cases.
+        helper.assertTrue(RuneMath.isHeavyHit(5.0F, 20.0F, 25.0D), "5.0 vs 20 max HP is 25% heavy hit");
+        helper.assertTrue(!RuneMath.isHeavyHit(4.99F, 20.0F, 25.0D), "4.99 vs 20 max HP is below 25%");
+        helper.assertTrue(Math.abs(RuneMath.reduceDamage(10.0F, 10.0D) - 9.0F) < EPS, "10 reduced by 10% = 9");
+        helper.assertTrue(RuneMath.reduceDamage(10.0F, Double.NaN) == 10.0F, "NaN reduction leaves damage unchanged");
+        helper.assertTrue(RuneMath.reduceDamage(10.0F, 500.0D) == 0.0F, "Reduction clamps to 100% in pure math");
+        helper.assertTrue(SkyllaConfig.stoneguardDamageReductionPercent() <= 80.0D, "Stoneguard hard cap 80%");
+        helper.assertTrue(SkyllaConfig.aegisAbsorbPercent() <= 90.0D, "Aegis hard cap 90%");
+
+        ServerPlayer player = mockPlayerAt(helper);
+        profileOf(helper, player);
+        AegisAbility.clearPlayer(player.getUUID());
+        Zombie zombie = helper.spawn(EntityType.ZOMBIE, 1, 1, 2);
+        DamageSource mobHit = zombie.damageSources().mobAttack(zombie);
+        player.setHealth(player.getMaxHealth()); // 20.0 max HP → heavy threshold 5.0
+
+        // No runes: full 10.0.
+        LivingDamageEvent plain = new LivingDamageEvent(player, mobHit, 10.0F);
+        MinecraftForge.EVENT_BUS.post(plain);
+        helper.assertTrue(Math.abs(plain.getAmount() - 10.0F) < EPS, "Unowned defense modified damage");
+
+        // Stoneguard alone: 10.0 → 9.0; light 4.0 → 3.6.
+        ProfileService.unlockRune(player, SkyllaRunes.STONEGUARD_ID, DiscoverySource.COMMAND);
+        ProfileService.setRuneActive(player, SkyllaRunes.STONEGUARD_ID, true);
+        LivingDamageEvent sgOnly = new LivingDamageEvent(player, mobHit, 10.0F);
+        MinecraftForge.EVENT_BUS.post(sgOnly);
+        helper.assertTrue(Math.abs(sgOnly.getAmount() - 9.0F) < EPS,
+                "Stoneguard alone should yield 9.0, got " + sgOnly.getAmount());
+
+        // Add Aegis: light hit (4.0 < 5.0) only gets Stoneguard (3.6) and does NOT consume Aegis cooldown.
+        ProfileService.unlockRune(player, SkyllaRunes.AEGIS_ID, DiscoverySource.COMMAND);
+        ProfileService.setRuneActive(player, SkyllaRunes.AEGIS_ID, true);
+        LivingDamageEvent light = new LivingDamageEvent(player, mobHit, 4.0F);
+        MinecraftForge.EVENT_BUS.post(light);
+        helper.assertTrue(Math.abs(light.getAmount() - 3.6F) < EPS,
+                "Light hit should only get Stoneguard (3.6), got " + light.getAmount());
+        helper.assertTrue(AegisAbility.remainingCooldownTicks(player) == 0L,
+                "Light hit must not trigger Aegis cooldown");
+
+        // Heavy hit (10.0 >= 5.0): Aegis 50% → 5.0, then Stoneguard 10% → 4.5 (55% total, never >100%).
+        LivingDamageEvent heavy = new LivingDamageEvent(player, mobHit, 10.0F);
+        MinecraftForge.EVENT_BUS.post(heavy);
+        helper.assertTrue(Math.abs(heavy.getAmount() - 4.5F) < EPS,
+                "Aegis + Stoneguard heavy hit should yield 4.5, got " + heavy.getAmount());
+        helper.assertTrue(AegisAbility.remainingCooldownTicks(player) == 400L,
+                "Aegis cooldown must be 400 ticks (20s), got " + AegisAbility.remainingCooldownTicks(player));
+
+        // Second heavy hit while on cooldown: Stoneguard only → 9.0.
+        LivingDamageEvent duringCd = new LivingDamageEvent(player, mobHit, 10.0F);
+        MinecraftForge.EVENT_BUS.post(duringCd);
+        helper.assertTrue(Math.abs(duringCd.getAmount() - 9.0F) < EPS,
+                "Aegis on cooldown must not absorb; expected 9.0, got " + duringCd.getAmount());
+
+        // Environmental & self-inflicted damage are never mitigated by living-attacker defensive runes.
+        LivingDamageEvent env = new LivingDamageEvent(player, player.damageSources().fellOutOfWorld(), 10.0F);
+        MinecraftForge.EVENT_BUS.post(env);
+        helper.assertTrue(Math.abs(env.getAmount() - 10.0F) < EPS, "Void damage must bypass defense");
+        LivingDamageEvent self = new LivingDamageEvent(player, player.damageSources().indirectMagic(player, player), 10.0F);
+        MinecraftForge.EVENT_BUS.post(self);
+        helper.assertTrue(Math.abs(self.getAmount() - 10.0F) < EPS, "Self magic damage must bypass defense");
+
+        // Direct registered handler invocation on ServerPlayer with Aegis still on cooldown: 4.0 → 3.6.
+        // (An unplaced mock ServerPlayer has no PlayerList session; vanilla hurt() full-pipeline armor math
+        // is already covered by Cow.hurt in execution_amplifies_only_weakened_targets.)
+        LivingDamageEvent directHandler = new LivingDamageEvent(player, mobHit, 4.0F);
+        CombatEventHandler.onLivingDamage(directHandler);
+        helper.assertTrue(Math.abs(directHandler.getAmount() - 3.6F) < EPS,
+                "Registered handler should mitigate cooldown hit to 3.6, got " + directHandler.getAmount());
+
+        // Clearing cooldown restores Aegis readiness.
+        AegisAbility.clearPlayer(player.getUUID());
+        LivingDamageEvent afterClear = new LivingDamageEvent(player, mobHit, 10.0F);
+        MinecraftForge.EVENT_BUS.post(afterClear);
+        helper.assertTrue(Math.abs(afterClear.getAmount() - 4.5F) < EPS, "Aegis should be ready after clear");
+        AegisAbility.clearPlayer(player.getUUID());
+        zombie.discard();
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void multiplayer_pvp_isolation_and_death_clone_after_chests(final GameTestHelper helper) {
+        ServerPlayer alice = mockPlayerAt(helper);
+        ServerPlayer bob = newServerPlayer(helper);
+        PlayerRuneProfile aliceProfile = profileOf(helper, alice);
+        PlayerRuneProfile bobProfile = profileOf(helper, bob);
+        AegisAbility.clearPlayer(alice.getUUID());
+        AegisAbility.clearPlayer(bob.getUUID());
+
+        // PvP: Alice has Lifesteal + Execution; Bob has none. Bob at 6/20 HP (execute threshold).
+        ProfileService.unlockRune(alice, SkyllaRunes.LIFESTEAL_ID, DiscoverySource.COMMAND);
+        ProfileService.unlockRune(alice, SkyllaRunes.EXECUTION_ID, DiscoverySource.COMMAND);
+        ProfileService.setRuneActive(alice, SkyllaRunes.LIFESTEAL_ID, true);
+        ProfileService.setRuneActive(alice, SkyllaRunes.EXECUTION_ID, true);
+        alice.setHealth(10.0F);
+        bob.setHealth(6.0F);
+
+        LivingDamageEvent aliceHitsBob = new LivingDamageEvent(
+                bob, alice.damageSources().playerAttack(alice), 4.0F);
+        MinecraftForge.EVENT_BUS.post(aliceHitsBob);
+        helper.assertTrue(Math.abs(aliceHitsBob.getAmount() - 5.0F) < EPS,
+                "Alice's execute hit on Bob must be 5.0, got " + aliceHitsBob.getAmount());
+        helper.assertTrue(Math.abs(alice.getHealth() - 10.5F) < EPS,
+                "Alice's Lifesteal must heal Alice on PvP hit, got " + alice.getHealth());
+
+        // Bob hits back: Bob has no runes, Alice has none active yet → full 4.0, Bob HP unchanged.
+        LivingDamageEvent bobHitsAlice = new LivingDamageEvent(
+                alice, bob.damageSources().playerAttack(bob), 4.0F);
+        MinecraftForge.EVENT_BUS.post(bobHitsAlice);
+        helper.assertTrue(Math.abs(bobHitsAlice.getAmount() - 4.0F) < EPS,
+                "Rune-less Bob must deal unmodified 4.0");
+        helper.assertTrue(Math.abs(bob.getHealth() - 6.0F) < EPS, "Bob must not steal Alice's Lifesteal");
+
+        // Alice equips Stoneguard; Bob's rune-less hits are mitigated on Alice, not on Bob.
+        ProfileService.unlockRune(alice, SkyllaRunes.STONEGUARD_ID, DiscoverySource.COMMAND);
+        ProfileService.setRuneActive(alice, SkyllaRunes.STONEGUARD_ID, true);
+        LivingDamageEvent bobHitsGuardedAlice = new LivingDamageEvent(
+                alice, bob.damageSources().playerAttack(bob), 4.0F);
+        MinecraftForge.EVENT_BUS.post(bobHitsGuardedAlice);
+        helper.assertTrue(Math.abs(bobHitsGuardedAlice.getAmount() - 3.6F) < EPS,
+                "Alice's Stoneguard must reduce Bob's hit to 3.6");
+
+        // Per-player chest rate limits & balances are fully isolated.
+        aliceProfile.setCoins(10_000L);
+        bobProfile.setCoins(500L);
+        ChestService.clearAll();
+        EconomyService.clearAll();
+        ChestOpenResult aliceOpen = ChestService.openChest(alice, Skylla.id("worn"));
+        helper.assertTrue(aliceOpen.changed(), "Alice's Worn chest open should succeed");
+        helper.assertTrue(ChestService.openChest(alice, Skylla.id("worn")).status()
+                == ChestOpenResult.Status.RATE_LIMITED, "Alice's second same-tick open must be rate-limited");
+        ChestOpenResult bobOpen = ChestService.openChest(bob, Skylla.id("worn"));
+        helper.assertTrue(bobOpen.changed(), "Bob must not share Alice's chest rate limit");
+        helper.assertTrue(bobProfile.runicCoins() <= 500L && bobProfile.runicCoins() >= 400L,
+                "Bob's balance must reflect only his own 100-coin chest: " + bobProfile.runicCoins());
+
+        // Economy isolation: Alice sells a diamond; Bob's inventory & balance unaffected.
+        long bobCoinsBeforeSale = bobProfile.runicCoins();
+        bob.getInventory().clearContent();
+        bob.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 5));
+        alice.getInventory().clearContent();
+        alice.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 1));
+        SaleSummary aliceSale = EconomyService.sellSlot(alice, 0, true);
+        helper.assertTrue(aliceSale.changed() && aliceSale.coinsCredited() == 25L, "Alice diamond sale failed");
+        helper.assertTrue(bob.getInventory().getItem(0).getCount() == 5, "Bob's diamonds were touched");
+        helper.assertTrue(bobProfile.runicCoins() == bobCoinsBeforeSale, "Bob's balance changed from Alice's sale");
+
+        // Death clone: Alice's runes, activations, coins, and lifetime stats persist; Aegis CD resets on death.
+        aliceProfile.setCoins(777L);
+        ProfileService.unlockRune(alice, SkyllaRunes.AEGIS_ID, DiscoverySource.CHEST);
+        ProfileService.setRuneActive(alice, SkyllaRunes.AEGIS_ID, true);
+        LivingDamageEvent heavyOnAlice = new LivingDamageEvent(
+                alice, bob.damageSources().playerAttack(bob), 10.0F);
+        MinecraftForge.EVENT_BUS.post(heavyOnAlice);
+        helper.assertTrue(AegisAbility.remainingCooldownTicks(alice) > 0L, "Aegis should be on cooldown before death");
+
+        ServerPlayer respawnedAlice = newServerPlayer(helper);
+        MinecraftForge.EVENT_BUS.post(new PlayerEvent.Clone(respawnedAlice, alice, true));
+        PlayerRuneProfile clonedAlice = profileOf(helper, respawnedAlice);
+        helper.assertTrue(clonedAlice.runicCoins() == 777L, "Alice's coins lost on death");
+        helper.assertTrue(clonedAlice.isOwned(SkyllaRunes.AEGIS_ID) && clonedAlice.isOwned(SkyllaRunes.EXECUTION_ID)
+                && clonedAlice.isExplicitlyActive(SkyllaRunes.LIFESTEAL_ID)
+                && clonedAlice.isExplicitlyActive(SkyllaRunes.AEGIS_ID), "Alice's runes/activations lost on death");
+        helper.assertTrue(AegisAbility.remainingCooldownTicks(respawnedAlice) == 0L,
+                "Aegis cooldown must reset on death");
+        helper.assertTrue(bobProfile.runicCoins() == bobCoinsBeforeSale && !bobProfile.isOwned(SkyllaRunes.AEGIS_ID),
+                "Bob's profile must remain completely isolated after Alice's death");
+        ChestService.clearAll();
+        EconomyService.clearAll();
+        AegisAbility.clearAll();
         helper.succeed();
     }
 }

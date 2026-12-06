@@ -3,13 +3,17 @@
   "price": 550,
   "color": "#A97BFF",
   "runes": {
-    "skylla:lifesteal": 36,
-    "skylla:shura": 14
+    "skylla:stoneguard": 12,
+    "skylla:execution": 15,
+    "skylla:lifesteal": 10,
+    "skylla:bloodrush": 12,
+    "skylla:shura": 8,
+    "skylla:aegis": 3
   },
   "cashback_weights": {
-    "0": 15,
-    "20": 20,
-    "50": 15
+    "0": 12,
+    "20": 16,
+    "50": 12
   },
   "duplicate_cashback_percent": 50
 }

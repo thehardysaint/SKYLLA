@@ -321,8 +321,107 @@ without losing context. Nothing is marked "verified" here until an actual build/
   (`BUILD SUCCESSFUL in 24s`, 0 compiler/code annotations; sole annotation is Gradle's own version notice),
   server log `Loaded 5 SKYLLA Rune Chest tier(s)`, and **`All 18 required tests passed :)`**
   (`BUILD SUCCESSFUL in 1m 4s`) on headless Forge 1.20.1-47.4.27 dedicated server.
+- PR #3 (`d5b66ff`) merged into `main` @ `6c4d4a78b5e90afdbbf17acd3a68c72e1489405a` after green PR check.
+- Release run `47637619674` (tag `v0.0.3` on `6c4d4a7`): **PASS** — all steps green (static checks, build,
+  18/18 GameTests, inline `zipfile` verification of manifest/`mods.toml`/lang/all 5 chest PNGs/all 5 chest
+  datapack JSONs/chest classes, SHA-256 checksum, GitHub Release upload). Published
+  `skylla-0.0.3-forge-1.20.1.jar` (223,626 bytes) + `.sha256`.
 
 ### Known Limitations / Not Yet Implemented (v0.0.3)
 - **Manual client GUI / 2-player dedicated-server playtest (M6):** headless CI cannot open an OpenGL
   window or verify real client rendering/mouse feel; server roll logic, atomic coin/rune mutations,
   effective odds math, and packet round-trips are covered by GameTests.
+
+---
+
+## Milestone 7 — Rune Roster Expansion & Open/Closed Ability Refactor (v0.1.0)
+
+### Scope & Architecture
+- **Open/closed `RuneAbility` contract:**
+  - Added `isOffensive()`, `allowsProjectiles()`, `statLines()` (common `Component`s reading clamped
+    server-synced config), and defensive `onDamaged(victim, livingSource, LivingDamageEvent)`.
+  - `CombatEventHandler`, `RuneMenuScreen.drawRuneDescriptionAndStats`, and `/skylla rune info` no longer
+    contain any `LIFESTEAL_ID` / `SHURA_ID` branches — any future rune automatically gets live stat
+    display, projectile policy, and combat dispatch.
+  - **Bug fix:** `CombatEventHandler.onLivingDamage` previously returned early when
+    `resolvePlayerAttacker` was null, which would have skipped defensive runes on mob attacks. Offensive
+    and defensive passes are now independent; defensive pass runs for `ServerPlayer` victims struck by any
+    other `LivingEntity` damage source (rejects void/self/spectator/dead/FakePlayer).
+- **Generic config lookups:** `SkyllaConfig` registers `RUNE_ENABLED_FLAGS` and `RUNE_STORE_PRICES` maps
+  (initialized in textual order before the spec static block) so `runeEnabled` / `defaultStorePrice` work
+  for any rune while preserving every existing `skylla-server.toml` key.
+- **New categories & runes (6 runes / 4 categories total):**
+  - `Fury` (`0xF0783C`, sort 30):
+    - **Execution** (Rare, 800 coins): `+25%` damage vs living targets with pre-hit HP ≤ `30%` of max;
+      melee-only by default (`allowProjectiles=false`); rate-limited crit/ember FX.
+    - **Bloodrush** (Epic, 1,200 coins): valid kills apply Speed II (`speedAmplifier=1`) + Strength I
+      (`strengthAmplifier=0`) for `5.0s` (100 ticks); `applyOrRefresh` never downgrades a higher amplifier
+      or shortens an equal/stronger longer-lasting external potion effect.
+  - `Bulwark` (`0x6FB7D6`, sort 40):
+    - **Aegis** (Legendary, 2,200 coins): absorbs `50%` (hard cap 90%) of a hit ≥ `25%` of victim max HP,
+      then `20.0s` (400 ticks) per-player server cooldown; registered before Stoneguard so heavy-hit
+      detection sees pre-Stoneguard damage; cooldown resets on death (`PlayerEvent.Clone.isWasDeath()`),
+      logout, and server stop; 0% absorb never consumes cooldown.
+    - **Stoneguard** (Uncommon, 600 coins): passive `10%` (hard cap 80%) living-attacker damage reduction;
+      silent (no per-hit FX spam).
+  - Pure math added to `RuneMath`: `isAtOrBelowHealthPercent`, `isHeavyHit`, `amplifyDamage`,
+    `reduceDamage`, `clampPercent`, shared `formatDecimal` (all NaN-safe and bounded).
+- **Economy / chest / discovery integration:**
+  - All 5 chest tables rebalanced so `sum(runes) + sum(cashback_weights) == 100` exactly:
+    Worn 28% rune · Runic 45% · Arcane 60% · Exalted 80% · Mythical 100% (Execution 15 / Bloodrush 20 /
+    Lifesteal 20 / Aegis 15 / Shura 30). Duplicate refund stays 50%.
+  - 8 new datapack discovery rules (10 total): Iron Golem 5% + *Hidden in the Depths* → Stoneguard;
+    `#minecraft:raiders` 1.5% + *Hero of the Village* → Execution; Blaze 2.5% + *How Did We Get Here?* →
+    Bloodrush; Elder Guardian 12% + *Beaconator* → Aegis.
+- **Network protocol `4`:** bumped from `3` because v0.0.3 clients lack the new rune IDs and would
+  silently omit unknown runes from effective chest-odds display against a v0.1.0 server.
+- **UI:** category filter tabs now wrap across multiple rows (`≥56px` per tab, 20px row stride), use
+  compact labels when narrow, and render category description tooltips on hover — ready for 10 categories.
+- **Assets:** 4 new symmetric 32×32 medallions (`execution` ember double-axe, `bloodrush` surging flame
+  burst, `aegis` golden kite shield with centered radiant star, `stoneguard` crenellated steel tower
+  shield) generated via `_mirror_halves` (strict 22×11 validation caught a 23-row & 10-char mistake locally).
+- **Static checks & release hardening:**
+  - `check_static.py` now validates dynamically constructed lang keys + icons for every built-in rune
+    (`rune.skylla.<id>{,.desc,.lore,.hint}`), category (`rune_category.skylla.<id>{,.desc}`), and chest
+    tier (`chest.skylla.<id>{,.desc}` + PNG + registered rune references).
+  - `release.yml` verifies all 7 rune PNGs, all 6 ability classes, all 10 discovery JSONs, and asserts every
+    built-in chest's weights sum to 100 with valid rune references.
+- **GameTests (+4 → 22 total):**
+  - Updated registry (6 runes, rarities, prices, non-empty `statLines`), store listing count (6), Worn
+    20k-roll distribution (all 5 runes + 3 cashback bands; tolerances >8σ against `Map.copyOf` salt),
+    Mythical atomic opens (full pool owned check), Arcane synced odds (60%).
+  - `execution_amplifies_only_weakened_targets`: pure math, inactive/healthy/30%-threshold/projectile
+    behavior, real `Cow.hurt` (zombies have 2.0 natural armor pre-`LivingDamageEvent`), raider-tag tracking.
+  - `bloodrush_kill_surge_refreshes_without_downgrading`: unowned no-op, Speed II + Strength I 100 ticks,
+    external Strength II (300 ticks) preserved while expiring Speed II (40 ticks) refreshes to 100.
+  - `stoneguard_and_aegis_mitigate_heavy_hits_with_cooldown`: 10→9 Stoneguard, 4→3.6 light hit (no CD),
+    10→4.5 heavy combo (400-tick CD), cooldown hit 10→9, void/self bypass, real `player.hurt` 20→16.4 HP.
+  - `multiplayer_pvp_isolation_and_death_clone_after_chests`: 2-player PvP Lifesteal/Execution/Stoneguard
+    ownership isolation, independent chest cooldowns & balances, inventory-sale isolation, death `Clone`
+    preserving coins/runes/activations and resetting Aegis cooldown.
+
+### v0.1.0 Build / Test History
+- `d8f939c` (Build `47640944137`): `build` + static checks passed (`68 Java classes`); GameTests 19/22.
+  Three test-harness issues surfaced (not production logic):
+  1. Cows have 10 max HP by default, so `6.0/10.0 = 60%` was above Execution's 30% threshold → set
+     `Attributes.MAX_HEALTH` base value to `20.0` on the Cow before `setHealth(6.0F)`.
+  2. `ServerPlayer.onEffectAdded` dereferences `this.connection` without a null check → unconnected mock
+     players NPE when applying potion effects. Guarded `BloodrushAbility.onValidKill` with
+     `killer.connection == null`, extracted pure `shouldApplyOrRefresh(...)`, and widened `applyOrRefresh`
+     to `LivingEntity` so real effect add/refresh/no-downgrade runs on a live Cow.
+  3. Unplaced mock `ServerPlayer.hurt()` returns `false` (never registered via `PlayerList.placeNewPlayer`)
+     → `MinecraftForge.EVENT_BUS.post(LivingDamageEvent(player, ...))` already exercises the real ASM-
+     registered `CombatEventHandler` on a `ServerPlayer`; added direct static handler assertion too.
+- `35103cf` (`47641811385`) → `4095b46` (`47642289793`) → `ba28abd` (`47642786732`): Execution &
+  Stoneguard/Aegis green (21/22); Bloodrush test-setup bug remained because `addEffect(Speed II, 40)`
+  on top of Speed II @ 100 merges via `MobEffectInstance.update` (`max(100, 40)`), leaving 100 ticks.
+  Seeded the expiring effect via `removeEffect` first; `applyOrRefresh` replaces via `removeEffect` +
+  `addEffect` rather than depending on 1.20.1 `hiddenEffect` merge return semantics.
+- `28cd956` (Build **`47643038339`**): **PASS** — static checks, `./gradlew build`
+  (`skylla-0.1.0-forge-1.20.1.jar`, 243,508 bytes), and **22/22 GameTests** on headless Forge dedicated
+  server. Milestone 7 verified in CI; only manual OpenGL GUI / human 2-player playtest remain outside CI.
+
+### Known Limitations / Not Yet Implemented (v0.1.0)
+- **In-client OpenGL visual QA & human 2-player playtest (M6):** server-side PvP, defense, buffs, chest
+  rolls, economy isolation, and death cloning are now covered by automated dedicated-server GameTests;
+  visual layout/mouse feel in a real game window still requires a local Minecraft client.
