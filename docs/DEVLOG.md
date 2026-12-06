@@ -321,6 +321,11 @@ without losing context. Nothing is marked "verified" here until an actual build/
   (`BUILD SUCCESSFUL in 24s`, 0 compiler/code annotations; sole annotation is Gradle's own version notice),
   server log `Loaded 5 SKYLLA Rune Chest tier(s)`, and **`All 18 required tests passed :)`**
   (`BUILD SUCCESSFUL in 1m 4s`) on headless Forge 1.20.1-47.4.27 dedicated server.
+- PR #3 (`d5b66ff`) merged into `main` @ `6c4d4a78b5e90afdbbf17acd3a68c72e1489405a` after green PR check.
+- Release run `47637619674` (tag `v0.0.3` on `6c4d4a7`): **PASS** — all steps green (static checks, build,
+  18/18 GameTests, inline `zipfile` verification of manifest/`mods.toml`/lang/all 5 chest PNGs/all 5 chest
+  datapack JSONs/chest classes, SHA-256 checksum, GitHub Release upload). Published
+  `skylla-0.0.3-forge-1.20.1.jar` (223,626 bytes) + `.sha256`.
 
 ### Known Limitations / Not Yet Implemented (v0.0.3)
 - **Manual client GUI / 2-player dedicated-server playtest (M6):** headless CI cannot open an OpenGL
