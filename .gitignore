@@ -1,0 +1,29 @@
+# Gradle
+.gradle/
+build/
+repo/
+
+# Minecraft / ForgeGradle run directories
+run/
+runs/
+src/generated/
+
+# IDEs
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.classpath
+.project
+.settings/
+bin/
+.metadata/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs & crash reports
+*.log
+crash-reports/

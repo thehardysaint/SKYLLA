@@ -1,0 +1,144 @@
+buildscript {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net/' }
+        mavenCentral()
+    }
+    dependencies {
+        classpath "net.minecraftforge.gradle:ForgeGradle:${project.findProperty('forge_gradle_version') ?: '6.0.24'}"
+    }
+}
+
+apply plugin: 'net.minecraftforge.gradle'
+apply plugin: 'eclipse'
+apply plugin: 'idea'
+apply plugin: 'maven-publish'
+
+version = project.mod_version
+group = project.mod_group_id
+
+base {
+    archivesName = project.mod_id
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+// Allow src/test/java to compile against main + Forge and host @GameTest suites.
+sourceSets {
+    test {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.output
+    }
+}
+
+minecraft {
+    mappings channel: project.mappings_channel, version: project.mappings_version
+
+    copyIdeResources = true
+
+    runs {
+        configureEach {
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'info'
+
+            mods {
+                skylla {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        client {
+            workingDirectory project.file('run/client')
+            property 'forge.enabledGameTestNamespaces', project.mod_id
+        }
+
+        server {
+            workingDirectory project.file('run/server')
+            property 'forge.enabledGameTestNamespaces', project.mod_id
+            args '--nogui'
+        }
+
+        gameTestServer {
+            workingDirectory project.file('run/gametest')
+            property 'forge.enabledGameTestNamespaces', project.mod_id
+            mods {
+                skylla {
+                    source sourceSets.test
+                }
+            }
+        }
+
+        data {
+            workingDirectory project.file('run/data')
+            args '--mod', project.mod_id,
+                 '--all',
+                 '--output', file('src/generated/resources/').absolutePath,
+                 '--existing', file('src/main/resources/').absolutePath
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}"
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    def replaceProperties = [
+            minecraft_version      : project.minecraft_version,
+            minecraft_version_range: project.minecraft_version_range,
+            forge_version          : project.forge_version,
+            forge_version_range    : project.forge_version_range,
+            loader_version_range   : '[47,)',
+            mod_id                 : project.mod_id,
+            mod_name               : project.mod_name,
+            mod_license            : project.mod_license,
+            mod_version            : project.mod_version,
+            mod_authors            : project.mod_authors,
+            mod_description        : project.mod_description
+    ]
+    inputs.properties replaceProperties
+
+    // Only expand text metadata files. Expanding binary resources (PNG/NBT) corrupts them.
+    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties
+    }
+}
+
+tasks.named('jar', Jar).configure {
+    // Produces skylla-<mod_version>-forge-<minecraft_version>.jar (e.g. skylla-0.0.1-forge-1.20.1.jar).
+    archiveClassifier = "forge-${project.minecraft_version}"
+    manifest {
+        attributes([
+                'Specification-Title'  : project.mod_id,
+                'Specification-Vendor' : project.mod_authors,
+                'Specification-Version': '1',
+                'Implementation-Title' : project.mod_name,
+                'Implementation-Version': project.version,
+                'Implementation-Vendor': project.mod_authors
+        ])
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 17
+}
+
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            artifact jar
+        }
+    }
+    repositories {
+        maven {
+            url "file://${project.projectDir}/repo"
+        }
+    }
+}
