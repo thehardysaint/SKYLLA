@@ -619,3 +619,6 @@ works without weakening any server-authoritative gameplay/economy rule.
   before view hit-testing), Settings popover hover coordinates, missing modded-rune texture fallbacks via
   `RuneVisual.displayIcon()`, and single-quote-per-tick Sell scanning. Manual OpenGL visual QA and a
   2-player SMP playtest remain recommended before public modpack distribution.
+- `929c299` (Build **`47670133592`**) & PR #6 checks: **PASS** (43/43 GameTests). PR #6 merged into `main` @
+  **`6016b88`** (Build **`47670462212`** PASS); tag **`v0.2.0`** pushed; Release **`47670483551`** **SUCCESS**
+  (`skylla-0.2.0-forge-1.20.1.jar`, 470,886 bytes + `.sha256` uploaded and verified `uploaded`).
