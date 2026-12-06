@@ -10,7 +10,7 @@ Hunt bosses, earn advancements, open Rune Chests, and build a permanent arsenal 
 
 **SKYLLA** is a vanilla-friendly rune collection, ability, and progression mod built for singleplayer worlds, SMPs, and modpacks. Every rune you decipher is saved to your player profile forever. Mix offensive finishers, kill-streak momentum, life-sustaining blows, and heavy-hit defenses — all controlled from one clean interface: press **`L`**.
 
-<!-- SCREENSHOT SLOT: Replace this comment with an uploaded screenshot of the Rune Menu (L), e.g.:
+<!-- SCREENSHOT SLOT: Replace this comment with an uploaded screenshot of the v0.2.0 Astral Constellation Skill Tree (L), e.g.:
 ![The SKYLLA Rune Menu](https://media.forgecdn.net/attachments/...)
 -->
 
@@ -20,8 +20,8 @@ Hunt bosses, earn advancements, open Rune Chests, and build a permanent arsenal 
 
 - **6 Handcrafted Runes across 4 Categories** — Vitality, Soul, Fury, and Bulwark, spanning Uncommon to Mythical rarity.
 - **Sealed Rune Tomes in World Loot** — find glowing inscribed tablets in 20 vanilla dungeon, bastion, stronghold, End City, and Ancient City chest tables; right-click to unlock or salvage duplicates for coins.
-- **One Keybind (`L`) with Search & Sort** — browse your Collection, buy from the Rune Store, roll Rune Chests, and sell valuables in a single vanilla-styled GUI, now with spoiler-safe text search and 5 sort modes.
-- **Optional Ability Status HUD** — compact Aegis cooldown/readiness and Bloodrush surge chips above the hotbar, synced event-driven with zero per-tick network traffic.
+- **🌌 Astral Constellation Skill Tree (`L`)** — a full-window, infinite-feeling star-chart of your runes: smooth drag & inertia panning, cursor-anchored zoom (`0.30x`–`2.40x`), glowing energy-flow prerequisite paths, search spotlighting, an interactive minimap, and a one-click accessible List view.
+- **Customizable Ability Status HUD** — Aegis cooldown/readiness and Bloodrush surge chips in any screen corner, scalable (`0.75x`–`1.50x`) or compact icon-only with cooldown arcs, synced event-driven with zero per-tick network traffic.
 - **Multiple Ways to Progress** — earn Runic Coins by selling items, buy runes directly, test your luck on 5 chest tiers, or discover runes naturally through mob hunts, structure loot, and vanilla advancements.
 - **Undiscovered Rune Hints** — locked runes appear as mysterious `???` silhouettes with hints so you always have a lead on your next unlock.
 - **Multiplayer & SMP Safe** — per-player persistent profiles survive death and relogging; every purchase, chest roll, tome decipher, activation, and sale is validated on the server. Pets, teammates, and Armor Stands cannot be farmed for runes.
@@ -50,18 +50,24 @@ All values below are the **defaults** and can be changed in `skylla-server.toml`
 
 ---
 
-## 🖥️ The Rune Menu (`L`)
+## 🖥️ The Astral Rune Menu (`L`)
 
-Press **`L`** in-game *(rebindable under Options → Controls → Key Binds → SKYLLA)*.
+Press **`L`** in-game *(rebindable under Options → Controls → Key Binds → SKYLLA)*. The menu scales cleanly from tiny windows to 4K GUI scales, and every number shown is synced from the server.
 
-- **Spoiler-safe Search:** filter by visible name, ID, category, rarity, or `undiscovered`. Locked runes never match their hidden names or rarities.
-- **Sort Modes:** cycle **Default → Status → Rarity → Name → Price**. Collection *Status* surfaces active/owned runes; Store *Status* surfaces what you still need to buy.
-- **Server-synced stat lines:** numbers shown in the menu always match the server's config, even if your local files differ.
+### 🌌 Constellation Skill Tree (Collection)
+- **Explore your build like a skill tree:** the central **Runic Nexus** branches into four category sigils (Vitality, Soul, Fury, Bulwark) and outward rune constellations linked by curved prerequisite paths and an outer Ascension ring.
+- **Fluid navigation:** drag with any mouse button to pan (with inertia), scroll to zoom around your cursor, double-click a node to zoom in, click the **minimap** to jump across the tree, or press **Fit** (`F`) / **Center Active** to reorient.
+- **Live states at a glance:** active runes pulse green with flowing energy along their prerequisite chain; owned runes glow in their accent color; unowned runes show store prices; undiscovered runes stay spoiler-safe `???` silhouettes.
+- **Search spotlight (`/`):** matching runes light up while unrelated branches dim; press **Enter** to cycle through matches. Category chips frame a single branch instantly.
+- **Keyboard & List accessibility:** Arrow keys hop between nodes, WASD pans, Space activates/deactivates, Tab switches views, and the **Tree / List** toggle swaps to a sortable list. A **Reduced Motion** toggle disables inertia and particles.
 
-### 📖 Collection
-- Track your Runic Coin balance, collection completion, and active runes.
-- Filter by category, scroll through runes, and hover for rarity, lore, live stat lines, and discovery hints.
-- **Activate / Deactivate** owned runes freely *(admins can disable activation requirements or cap active rune slots)*.
+### 🔎 Scrollable Inspector
+- Click any rune, category sigil, or the Runic Nexus to open the **docked inspector** (overlay sheet on small windows).
+- Read full server-synced ability stats, projectile rules, live **Aegis cooldown** / **Bloodrush surge** bars, discovery hints, prices, and lore — all scrollable so nothing ever clips.
+- **Activate / Deactivate** owned runes, **Center** a node, inspect undiscovered store runes safely in the Store, or buy directly.
+
+### ⚙️ In-Menu Preferences
+Click **⚙** to move and scale your HUD (**4 corners**, `0.75x`–`1.50x`), toggle **compact icon-only chips**, hide Aegis when ready, enable **Reduced Motion**, or toggle **Remember Tree Camera** and **Node Labels**. Changes save immediately to `skylla-client.toml`.
 
 ### 🏪 Rune Store
 - Buy store-purchasable runes directly with Runic Coins at **exact server-synced prices**, including any config or datapack overrides.
@@ -81,7 +87,7 @@ Feeling lucky? Spend coins on one of five chest tiers. Each server-side roll awa
 - **Duplicate protection:** rolling a rune you already own automatically refunds **50% of the chest price**.
 - The **Mythical Chest** always grants a rune from its pool until you own them all, then always refunds 900 coins.
 - Exact per-rune odds are displayed right inside the GUI, synced directly from the server's loot table (disabled runes are automatically excluded from the odds).
-- Large drop tables scroll smoothly with the mouse wheel, and the reveal banner is always matched to the chest tier you opened.
+- Large drop tables scroll smoothly with the mouse wheel, and unlocking a rune triggers an animated constellation reveal with a one-click **Inspect Rune →** jump onto your skill tree.
 
 ### 💰 Item Selling
 Turn mob drops, mined ores, and farm surplus into Runic Coins without leaving the menu:

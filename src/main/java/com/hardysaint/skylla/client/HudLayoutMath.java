@@ -102,7 +102,18 @@ public final class HudLayoutMath {
         int safeW = Math.max(1, screenW);
         int safeH = Math.max(1, screenH);
         chipW = Math.min(chipW, Math.max(1, safeW - 4));
-        totalH = Math.min(totalH, Math.max(1, safeH - 4));
+        int maxStackH = Math.max(1, safeH - 4);
+        if (count > 1 && totalH > maxStackH) {
+            // Ultra-tiny windows: collapse gaps first, then shrink chip heights so the whole stack fits.
+            int availForChips = Math.max(count, maxStackH - (count - 1));
+            chipH = Math.max(1, Math.min(chipH, availForChips / count));
+            gap = Math.max(0, Math.min(gap, (maxStackH - chipH * count) / (count - 1)));
+            step = chipH + gap;
+            totalH = Math.min(maxStackH, chipH * count + gap * (count - 1));
+        } else if (count == 1) {
+            chipH = Math.min(chipH, maxStackH);
+            totalH = chipH;
+        }
 
         int baseX = anchor.isRight() ? safeW - chipW - 8 : 8;
         int baseY;

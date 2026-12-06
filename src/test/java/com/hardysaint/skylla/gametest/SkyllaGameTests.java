@@ -1857,8 +1857,10 @@ public final class SkyllaGameTests {
         cam.zoomAt(100.0D, 100.0D, 400.0D, 250.0D, 1.0E12D);
         helper.assertTrue(cam.targetZoom() == TreeCamera.MAX_ZOOM, "Zoom must clamp to MAX_ZOOM");
         cam.snapFit(new SkillTreeGraph.Bounds(-400.0D, -300.0D, 400.0D, 300.0D), 800.0D, 500.0D, 40.0D);
-        helper.assertTrue(800.0D * cam.zoom() >= 720.0D - 1.0E-6D && 600.0D * cam.zoom() >= 420.0D - 1.0E-6D,
-                "Fit must cover full world bounds inside padded viewport");
+        helper.assertTrue(800.0D * cam.zoom() <= 720.0D + 1.0E-6D && 600.0D * cam.zoom() <= 420.0D + 1.0E-6D,
+                "Fit must keep full world bounds inside padded viewport");
+        helper.assertTrue(Math.abs(Math.max(800.0D * cam.zoom() / 720.0D, 600.0D * cam.zoom() / 420.0D) - 1.0D) < 1.0E-6D,
+                "Fit must fill the limiting viewport axis exactly");
         helper.succeed();
     }
 
