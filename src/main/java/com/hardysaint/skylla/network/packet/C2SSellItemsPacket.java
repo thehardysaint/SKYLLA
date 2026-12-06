@@ -41,10 +41,12 @@ public record C2SSellItemsPacket(Mode mode, int slot) {
         NetworkEvent.Context ctx = contextSupplier.get();
         ServerPlayer sender = ctx.getSender();
         if (sender != null) {
-            ctx.enqueueWork(() -> switch (mode) {
-                case SELL_ONE -> EconomyService.sellSlot(sender, slot, false);
-                case SELL_STACK -> EconomyService.sellSlot(sender, slot, true);
-                case SELL_ALL_VALUABLES -> EconomyService.sellAllValuables(sender);
+            ctx.enqueueWork(() -> {
+                switch (mode) {
+                    case SELL_ONE -> EconomyService.sellSlot(sender, slot, false);
+                    case SELL_STACK -> EconomyService.sellSlot(sender, slot, true);
+                    case SELL_ALL_VALUABLES -> EconomyService.sellAllValuables(sender);
+                }
             });
         }
         ctx.setPacketHandled(true);
