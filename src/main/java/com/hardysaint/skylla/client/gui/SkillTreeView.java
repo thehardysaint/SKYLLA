@@ -503,10 +503,12 @@ public final class SkillTreeView implements MenuView {
         if (viewport.w() < 10 || viewport.h() < 10) {
             return;
         }
+        // Reserve bottom-right minimap space so fitted nodes never hide beneath the minimap.
+        double effectiveH = showMinimap() ? Math.max(40.0D, viewport.h() - minimap.h() * 0.65D) : viewport.h();
         if (snap) {
-            camera.snapFit(graph.bounds(), viewport.w(), viewport.h(), 38.0D);
+            camera.snapFit(graph.bounds(), viewport.w(), effectiveH, 36.0D);
         } else {
-            camera.fit(graph.bounds(), viewport.w(), viewport.h(), 38.0D);
+            camera.fit(graph.bounds(), viewport.w(), effectiveH, 36.0D);
         }
     }
 
@@ -1192,7 +1194,7 @@ public final class SkillTreeView implements MenuView {
             final double minX, final double minY, final double maxX, final double maxY) {
         Font font = host.uiFont();
         RuneUiStateCache states = host.uiState();
-        boolean showAll = SkyllaClientConfig.treeLabels() && zoom >= 0.56D;
+        boolean showAll = SkyllaClientConfig.treeLabels() && zoom >= 0.48D;
         for (SkillTreeNode node : graph.nodes()) {
             if (!node.intersectsViewport(minX, minY, maxX, maxY, 40.0D)) {
                 continue;
