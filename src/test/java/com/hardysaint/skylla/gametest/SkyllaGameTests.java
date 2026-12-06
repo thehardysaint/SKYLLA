@@ -39,11 +39,19 @@ public final class SkyllaGameTests {
     private SkyllaGameTests() {
     }
 
-    private static ServerPlayer mockPlayerAt(final GameTestHelper helper) {
-        ServerPlayer player = (ServerPlayer) helper.makeMockPlayer();
+    private static ServerPlayer newServerPlayer(final GameTestHelper helper) {
+        ServerPlayer player = new ServerPlayer(
+                helper.getLevel().getServer(),
+                helper.getLevel(),
+                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "skylla_test"));
         BlockPos abs = helper.absolutePos(new BlockPos(1, 1, 1));
         player.moveTo(abs.getX() + 0.5D, abs.getY(), abs.getZ() + 0.5D);
+        helper.addCleanup(passed -> player.discard());
         return player;
+    }
+
+    private static ServerPlayer mockPlayerAt(final GameTestHelper helper) {
+        return newServerPlayer(helper);
     }
 
     private static PlayerRuneProfile profileOf(final GameTestHelper helper, final ServerPlayer player) {
@@ -131,7 +139,7 @@ public final class SkyllaGameTests {
     @GameTest(template = TEMPLATE)
     public static void player_clone_preserves_profile(final GameTestHelper helper) {
         ServerPlayer oldPlayer = mockPlayerAt(helper);
-        ServerPlayer newPlayer = (ServerPlayer) helper.makeMockPlayer();
+        ServerPlayer newPlayer = newServerPlayer(helper);
         PlayerRuneProfile oldProfile = profileOf(helper, oldPlayer);
         oldProfile.grantStartingBalanceIfNeeded(100L);
         oldProfile.unlock(SkyllaRunes.LIFESTEAL_ID);
