@@ -165,6 +165,17 @@ without losing context. Nothing is marked "verified" here until an actual build/
     and `gradle.properties` `mod_version` against the tag, runs static checks + `build` + `runGameTestServer`,
     verifies `skylla-<version>-forge-<mc>.jar` exists, generates `.sha256`, and publishes via
     `softprops/action-gh-release@v2`.
+  - ForgeGradle cache key hashes `build.gradle`, `settings.gradle`, and `gradle-wrapper.properties` (not
+    `gradle.properties`) so version bumps reuse the decompiled MC/Forge & asset cache.
+
+### v0.0.1 Build / Test History
+- Run `47627129172` (commit `60d09df`): **PASS** —
+  - `python3 tools/check_static.py`: 44 Java classes checked, 0 errors/missing lang keys.
+  - `./gradlew build`: `BUILD SUCCESSFUL` on first CI compile of M3 client GUI, 0 check-run annotations;
+    produced reobfuscated `build/libs/skylla-0.0.1-forge-1.20.1.jar` (116,268 bytes).
+  - `./gradlew runGameTestServer` (1m16s): headless Forge 1.20.1-47.4.27 dedicated server booted cleanly
+    (0 client-classloading errors) and reported **`All 12 required tests passed :)`** — the original 11
+    tests plus `mythical_rarity_and_rune_registry`.
 
 ### Known Limitations / Not Yet Implemented
 - **Manual client GUI / multiplayer playtest:** headless CI cannot open an OpenGL window or drive mouse
