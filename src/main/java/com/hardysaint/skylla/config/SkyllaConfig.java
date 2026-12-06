@@ -40,11 +40,40 @@ public final class SkyllaConfig {
     private static final ForgeConfigSpec.DoubleValue SHURA_FLAT_HEAL_AMOUNT;
     private static final ForgeConfigSpec.BooleanValue SHURA_ALLOW_PROJECTILES;
 
+    private static final ForgeConfigSpec.BooleanValue EXECUTION_ENABLED;
+    private static final ForgeConfigSpec.DoubleValue EXECUTION_HEALTH_THRESHOLD_PERCENT;
+    private static final ForgeConfigSpec.DoubleValue EXECUTION_BONUS_DAMAGE_PERCENT;
+    private static final ForgeConfigSpec.BooleanValue EXECUTION_ALLOW_PROJECTILES;
+
+    private static final ForgeConfigSpec.BooleanValue BLOODRUSH_ENABLED;
+    private static final ForgeConfigSpec.DoubleValue BLOODRUSH_DURATION_SECONDS;
+    private static final ForgeConfigSpec.IntValue BLOODRUSH_SPEED_AMPLIFIER;
+    private static final ForgeConfigSpec.IntValue BLOODRUSH_STRENGTH_AMPLIFIER;
+    private static final ForgeConfigSpec.BooleanValue BLOODRUSH_ALLOW_PROJECTILES;
+
+    private static final ForgeConfigSpec.BooleanValue AEGIS_ENABLED;
+    private static final ForgeConfigSpec.DoubleValue AEGIS_TRIGGER_MAX_HEALTH_PERCENT;
+    private static final ForgeConfigSpec.DoubleValue AEGIS_ABSORB_PERCENT;
+    private static final ForgeConfigSpec.DoubleValue AEGIS_COOLDOWN_SECONDS;
+
+    private static final ForgeConfigSpec.BooleanValue STONEGUARD_ENABLED;
+    private static final ForgeConfigSpec.DoubleValue STONEGUARD_DAMAGE_REDUCTION_PERCENT;
+
+    /** Open/closed per-rune lookups so new runes need no branches in runeEnabled/defaultStorePrice. */
+    private static final java.util.Map<ResourceLocation, ForgeConfigSpec.BooleanValue> RUNE_ENABLED_FLAGS =
+            new java.util.HashMap<>();
+    private static final java.util.Map<ResourceLocation, ForgeConfigSpec.LongValue> RUNE_STORE_PRICES =
+            new java.util.HashMap<>();
+
     private static final ForgeConfigSpec.LongValue STARTING_RUNIC_COINS;
     private static final ForgeConfigSpec.BooleanValue STORE_ENABLED;
     private static final ForgeConfigSpec.BooleanValue CHESTS_ENABLED;
     private static final ForgeConfigSpec.LongValue LIFESTEAL_STORE_PRICE;
     private static final ForgeConfigSpec.LongValue SHURA_STORE_PRICE;
+    private static final ForgeConfigSpec.LongValue EXECUTION_STORE_PRICE;
+    private static final ForgeConfigSpec.LongValue BLOODRUSH_STORE_PRICE;
+    private static final ForgeConfigSpec.LongValue STONEGUARD_STORE_PRICE;
+    private static final ForgeConfigSpec.LongValue AEGIS_STORE_PRICE;
 
     private static final ForgeConfigSpec.BooleanValue SELLING_ENABLED;
     private static final ForgeConfigSpec.DoubleValue SELL_PAYOUT_MULTIPLIER;
@@ -117,6 +146,62 @@ public final class SkyllaConfig {
                 .comment("Whether player-owned projectile kills can trigger Shura.")
                 .define("allowProjectiles", true);
         builder.pop();
+
+        builder.comment("Execution — bonus damage against weakened foes.").push("execution");
+        EXECUTION_ENABLED = builder.define("enabled", true);
+        EXECUTION_HEALTH_THRESHOLD_PERCENT = builder
+                .comment("Targets at or below this percentage of their max health take bonus damage.")
+                .defineInRange("healthThresholdPercent", 30.0D, 0.0D, 100.0D);
+        EXECUTION_BONUS_DAMAGE_PERCENT = builder
+                .comment("Bonus damage dealt to qualifying targets, in percent (25.0 = +25%).")
+                .defineInRange("bonusDamagePercent", 25.0D, 0.0D, 500.0D);
+        EXECUTION_ALLOW_PROJECTILES = builder
+                .comment("Whether player-owned projectiles also benefit from Execution.")
+                .define("allowProjectiles", false);
+        builder.pop();
+
+        builder.comment("Bloodrush — refreshable Speed and Strength surge on valid kills.").push("bloodrush");
+        BLOODRUSH_ENABLED = builder.define("enabled", true);
+        BLOODRUSH_DURATION_SECONDS = builder
+                .comment("Duration of the kill surge in seconds (refreshed on each qualifying kill).")
+                .defineInRange("durationSeconds", 5.0D, 0.0D, 120.0D);
+        BLOODRUSH_SPEED_AMPLIFIER = builder
+                .comment("Speed amplifier (0 = Speed I, 1 = Speed II).")
+                .defineInRange("speedAmplifier", 1, 0, 4);
+        BLOODRUSH_STRENGTH_AMPLIFIER = builder
+                .comment("Strength amplifier (0 = Strength I, 1 = Strength II).")
+                .defineInRange("strengthAmplifier", 0, 0, 4);
+        BLOODRUSH_ALLOW_PROJECTILES = builder
+                .comment("Whether player-owned projectile kills can trigger Bloodrush.")
+                .define("allowProjectiles", true);
+        builder.pop();
+
+        builder.comment("Aegis — absorbs part of a single heavy blow, then enters cooldown.").push("aegis");
+        AEGIS_ENABLED = builder.define("enabled", true);
+        AEGIS_TRIGGER_MAX_HEALTH_PERCENT = builder
+                .comment("Minimum incoming hit size (percent of your max health) required to trigger Aegis.")
+                .defineInRange("triggerMaxHealthPercent", 25.0D, 1.0D, 100.0D);
+        AEGIS_ABSORB_PERCENT = builder
+                .comment("Percentage of a qualifying heavy hit absorbed by Aegis (capped at 90%).")
+                .defineInRange("absorbPercent", 50.0D, 0.0D, 90.0D);
+        AEGIS_COOLDOWN_SECONDS = builder
+                .comment("Cooldown in seconds after Aegis absorbs a heavy hit.")
+                .defineInRange("cooldownSeconds", 20.0D, 0.0D, 600.0D);
+        builder.pop();
+
+        builder.comment("Stoneguard — steady passive damage reduction.").push("stoneguard");
+        STONEGUARD_ENABLED = builder.define("enabled", true);
+        STONEGUARD_DAMAGE_REDUCTION_PERCENT = builder
+                .comment("Passive reduction of living-entity damage, in percent (capped at 80%).")
+                .defineInRange("damageReductionPercent", 10.0D, 0.0D, 80.0D);
+        builder.pop();
+
+        RUNE_ENABLED_FLAGS.put(SkyllaRunes.LIFESTEAL_ID, LIFESTEAL_ENABLED);
+        RUNE_ENABLED_FLAGS.put(SkyllaRunes.SHURA_ID, SHURA_ENABLED);
+        RUNE_ENABLED_FLAGS.put(SkyllaRunes.EXECUTION_ID, EXECUTION_ENABLED);
+        RUNE_ENABLED_FLAGS.put(SkyllaRunes.BLOODRUSH_ID, BLOODRUSH_ENABLED);
+        RUNE_ENABLED_FLAGS.put(SkyllaRunes.AEGIS_ID, AEGIS_ENABLED);
+        RUNE_ENABLED_FLAGS.put(SkyllaRunes.STONEGUARD_ID, STONEGUARD_ENABLED);
         builder.pop();
 
         builder.comment("Runic Coin currency and base Rune Store prices").push("economy");
@@ -136,6 +221,24 @@ public final class SkyllaConfig {
         SHURA_STORE_PRICE = builder
                 .comment("Base Rune Store price of Shura (datapack rune metadata may override).")
                 .defineInRange("shuraStorePrice", 1500L, 0L, Long.MAX_VALUE);
+        EXECUTION_STORE_PRICE = builder
+                .comment("Base Rune Store price of Execution (datapack rune metadata may override).")
+                .defineInRange("executionStorePrice", 800L, 0L, Long.MAX_VALUE);
+        BLOODRUSH_STORE_PRICE = builder
+                .comment("Base Rune Store price of Bloodrush (datapack rune metadata may override).")
+                .defineInRange("bloodrushStorePrice", 1200L, 0L, Long.MAX_VALUE);
+        STONEGUARD_STORE_PRICE = builder
+                .comment("Base Rune Store price of Stoneguard (datapack rune metadata may override).")
+                .defineInRange("stoneguardStorePrice", 600L, 0L, Long.MAX_VALUE);
+        AEGIS_STORE_PRICE = builder
+                .comment("Base Rune Store price of Aegis (datapack rune metadata may override).")
+                .defineInRange("aegisStorePrice", 2200L, 0L, Long.MAX_VALUE);
+        RUNE_STORE_PRICES.put(SkyllaRunes.LIFESTEAL_ID, LIFESTEAL_STORE_PRICE);
+        RUNE_STORE_PRICES.put(SkyllaRunes.SHURA_ID, SHURA_STORE_PRICE);
+        RUNE_STORE_PRICES.put(SkyllaRunes.EXECUTION_ID, EXECUTION_STORE_PRICE);
+        RUNE_STORE_PRICES.put(SkyllaRunes.BLOODRUSH_ID, BLOODRUSH_STORE_PRICE);
+        RUNE_STORE_PRICES.put(SkyllaRunes.STONEGUARD_ID, STONEGUARD_STORE_PRICE);
+        RUNE_STORE_PRICES.put(SkyllaRunes.AEGIS_ID, AEGIS_STORE_PRICE);
 
         builder.comment("Selling inventory items for Runic Coins in the Rune Menu -> Sell view").push("selling");
         SELLING_ENABLED = builder
@@ -237,13 +340,8 @@ public final class SkyllaConfig {
 
     /** Default enabled state from server config for any registered rune (datapacks may override). */
     public static boolean runeEnabled(final ResourceLocation runeId) {
-        if (SkyllaRunes.LIFESTEAL_ID.equals(runeId)) {
-            return LIFESTEAL_ENABLED.get();
-        }
-        if (SkyllaRunes.SHURA_ID.equals(runeId)) {
-            return SHURA_ENABLED.get();
-        }
-        return true;
+        ForgeConfigSpec.BooleanValue flag = RUNE_ENABLED_FLAGS.get(runeId);
+        return flag == null || Boolean.TRUE.equals(flag.get());
     }
 
     public static boolean lifestealEnabled() {
@@ -288,18 +386,86 @@ public final class SkyllaConfig {
         return SHURA_ALLOW_PROJECTILES.get();
     }
 
+    public static boolean executionEnabled() {
+        return EXECUTION_ENABLED.get();
+    }
+
+    public static double executionHealthThresholdPercent() {
+        return clampDouble(EXECUTION_HEALTH_THRESHOLD_PERCENT.get(), 0.0D, 100.0D);
+    }
+
+    public static double executionBonusDamagePercent() {
+        return clampDouble(EXECUTION_BONUS_DAMAGE_PERCENT.get(), 0.0D, 500.0D);
+    }
+
+    public static boolean executionAllowProjectiles() {
+        return EXECUTION_ALLOW_PROJECTILES.get();
+    }
+
+    public static boolean bloodrushEnabled() {
+        return BLOODRUSH_ENABLED.get();
+    }
+
+    public static double bloodrushDurationSeconds() {
+        return clampDouble(BLOODRUSH_DURATION_SECONDS.get(), 0.0D, 120.0D);
+    }
+
+    public static int bloodrushDurationTicks() {
+        return secondsToTicks(bloodrushDurationSeconds());
+    }
+
+    public static int bloodrushSpeedAmplifier() {
+        return Math.max(0, Math.min(4, BLOODRUSH_SPEED_AMPLIFIER.get()));
+    }
+
+    public static int bloodrushStrengthAmplifier() {
+        return Math.max(0, Math.min(4, BLOODRUSH_STRENGTH_AMPLIFIER.get()));
+    }
+
+    public static boolean bloodrushAllowProjectiles() {
+        return BLOODRUSH_ALLOW_PROJECTILES.get();
+    }
+
+    public static boolean aegisEnabled() {
+        return AEGIS_ENABLED.get();
+    }
+
+    public static double aegisTriggerMaxHealthPercent() {
+        return clampDouble(AEGIS_TRIGGER_MAX_HEALTH_PERCENT.get(), 1.0D, 100.0D);
+    }
+
+    public static double aegisAbsorbPercent() {
+        return clampDouble(AEGIS_ABSORB_PERCENT.get(), 0.0D, 90.0D);
+    }
+
+    public static double aegisCooldownSeconds() {
+        return clampDouble(AEGIS_COOLDOWN_SECONDS.get(), 0.0D, 600.0D);
+    }
+
+    public static long aegisCooldownTicks() {
+        return secondsToTicks(aegisCooldownSeconds());
+    }
+
+    public static boolean stoneguardEnabled() {
+        return STONEGUARD_ENABLED.get();
+    }
+
+    public static double stoneguardDamageReductionPercent() {
+        return clampDouble(STONEGUARD_DAMAGE_REDUCTION_PERCENT.get(), 0.0D, 80.0D);
+    }
+
+    private static int secondsToTicks(final double seconds) {
+        long ticks = Math.round(Math.max(0.0D, seconds) * 20.0D);
+        return (int) Math.min(Integer.MAX_VALUE, ticks);
+    }
+
     public static long startingRunicCoins() {
         return Math.max(0L, STARTING_RUNIC_COINS.get());
     }
 
     public static long defaultStorePrice(final ResourceLocation runeId, final long fallback) {
-        if (SkyllaRunes.LIFESTEAL_ID.equals(runeId)) {
-            return Math.max(0L, LIFESTEAL_STORE_PRICE.get());
-        }
-        if (SkyllaRunes.SHURA_ID.equals(runeId)) {
-            return Math.max(0L, SHURA_STORE_PRICE.get());
-        }
-        return Math.max(0L, fallback);
+        ForgeConfigSpec.LongValue configured = RUNE_STORE_PRICES.get(runeId);
+        return configured != null ? Math.max(0L, configured.get()) : Math.max(0L, fallback);
     }
 
     public static boolean storeEnabled() {

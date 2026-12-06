@@ -6,6 +6,7 @@ import com.hardysaint.skylla.data.PlayerProfileCapability;
 import com.hardysaint.skylla.data.PlayerProfileProvider;
 import com.hardysaint.skylla.data.ProfileService;
 import com.hardysaint.skylla.economy.EconomyService;
+import com.hardysaint.skylla.rune.ability.AegisAbility;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -40,6 +41,10 @@ public final class PlayerLifecycleEvents {
                 PlayerProfileCapability.get(event.getEntity()).ifPresent(newProfile ->
                         newProfile.copyFrom(oldProfile)));
         original.invalidateCaps();
+        if (event.isWasDeath()) {
+            // Death resets combat cooldowns along with vanilla potion effects.
+            AegisAbility.clearPlayer(original.getUUID());
+        }
     }
 
     @SubscribeEvent
@@ -68,6 +73,7 @@ public final class PlayerLifecycleEvents {
         RuneTriggerEffects.clearPlayer(event.getEntity().getUUID());
         EconomyService.clearPlayer(event.getEntity().getUUID());
         ChestService.clearPlayer(event.getEntity().getUUID());
+        AegisAbility.clearPlayer(event.getEntity().getUUID());
     }
 
     @SubscribeEvent
@@ -75,5 +81,6 @@ public final class PlayerLifecycleEvents {
         RuneTriggerEffects.clearAll();
         EconomyService.clearAll();
         ChestService.clearAll();
+        AegisAbility.clearAll();
     }
 }

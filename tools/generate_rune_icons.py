@@ -389,6 +389,156 @@ def make_chest(
     return img
 
 
+def _mirror_halves(left_halves: list[str]) -> list[str]:
+    if len(left_halves) != 22 or any(len(r) != 11 for r in left_halves):
+        raise ValueError("Expected 22 left-half rows of 11 chars")
+    return [row + row[::-1] for row in left_halves]
+
+
+def make_execution() -> Image.Image:
+    img = draw_medallion(
+        stone_dark="#2A1D18", stone_mid="#432C22", stone_light="#6E4936",
+        stone_shadow="#1C120E", inner="#1C1412", inner_glow="#332016", tick_color="#C85A28",
+    )
+    # Symmetric double-bladed executioner's axe with ember core and bright cutting edges.
+    rows = _mirror_halves([
+        "...........",
+        ".........OO",
+        "........OHH",
+        "........ORH",
+        "...OOOOOORH",
+        "..OHHHHHRHR",
+        ".OHHRRRRRRH",
+        ".OHRRDDDDRH",
+        ".OHRDDDDORH",
+        ".OHRDDD.OHH",
+        ".OHRDD..ORH",
+        ".OHRD...ORH",
+        "..OHR...ORH",
+        "..OH....ORH",
+        "...O....ORH",
+        "........ORH",
+        "........ORH",
+        "........ORH",
+        ".......OOHH",
+        "........OOO",
+        "...........",
+        "...........",
+    ])
+    stamp_glyph(img, rows, {
+        "O": "#1A0D08", "R": "#C8501E", "H": "#FFB066", "D": "#6E2410",
+    })
+    return img
+
+
+def make_bloodrush() -> Image.Image:
+    img = draw_medallion(
+        stone_dark="#2B1716", stone_mid="#472422", stone_light="#743B35",
+        stone_shadow="#1D0F0E", inner="#1E1212", inner_glow="#361A15", tick_color="#D94F2B",
+    )
+    # Twin surging flame wings around a bright central fire tongue splitting into two tails.
+    rows = _mirror_halves([
+        "..........O",
+        ".........OH",
+        "........OHH",
+        "........OFH",
+        "...O....ORF",
+        "..OHO...ORF",
+        "..OFHO..ORF",
+        ".OFHHO.ORRF",
+        ".OFHFHOORRF",
+        "OFHFRFHHRRF",
+        "OFRRRFFRRRR",
+        "ORRDDRRRRDR",
+        "ORRDRRRRDDR",
+        ".ORDRRRDDRR",
+        ".O.ORDDDRRR",
+        "....ODDDRDR",
+        ".....ODDDRD",
+        "......ODDRD",
+        ".......ODD.",
+        "........O..",
+        "...........",
+        "...........",
+    ])
+    stamp_glyph(img, rows, {
+        "O": "#1C0908", "H": "#FFE08A", "F": "#FF8A3D", "R": "#D9382B", "D": "#7A161C",
+    })
+    return img
+
+
+def make_stoneguard() -> Image.Image:
+    img = draw_medallion(
+        stone_dark="#1B252C", stone_mid="#2B3D47", stone_light="#476372",
+        stone_shadow="#121A1F", inner="#141C22", inner_glow="#1E303A", tick_color="#5E93AC",
+    )
+    # Crenellated steel-cyan tower shield with raised central boss.
+    rows = _mirror_halves([
+        "...........",
+        "..OOOOOOOOO",
+        "..OLSSLOLSL",
+        "..OOOOOOOOO",
+        "..OLSSSSSSD",
+        "..OLSSSSHHD",
+        "..OLSSSSHWD",
+        "..OLSSSHWWD",
+        "..OLSHHHHWW",
+        "..OLSSSHWWD",
+        "..OLSSSSHWD",
+        "..OLSSSSHHD",
+        "..OLSSSSSSD",
+        "...OLSSSSSD",
+        "....OLSSSSD",
+        "....OLSSSSD",
+        ".....OLSSSD",
+        "......OLSSD",
+        ".......OLSD",
+        "........OSD",
+        ".........OO",
+        "...........",
+    ])
+    stamp_glyph(img, rows, {
+        "O": "#0D141A", "L": "#A9DCEF", "H": "#7FB3C8", "S": "#5E93AC", "D": "#2F4E60", "W": "#E2F7FF",
+    })
+    return img
+
+
+def make_aegis() -> Image.Image:
+    img = draw_medallion(
+        stone_dark="#2B2317", stone_mid="#473A24", stone_light="#78623C",
+        stone_shadow="#1C160E", inner="#1E1912", inner_glow="#342915", tick_color="#D9A94E",
+    )
+    # Ornate golden kite shield bearing a radiant four-point ward star.
+    rows = _mirror_halves([
+        "...........",
+        "....OOOOOOO",
+        "...OHHHHHHH",
+        "..OHHGGGGGD",
+        "..OHGDDDDGD",
+        "..OHGDSSSSW",
+        "..OHGDSGSSW",
+        "..OHGSSGSHH",
+        "..OHGWWWWWW",
+        "..OHGSSGSHH",
+        "...OHDSGSSW",
+        "...OHGSSSSW",
+        "....OHGSSGD",
+        "....OHGSGDD",
+        ".....OHGGDD",
+        ".....OHGGDD",
+        "......OHGDD",
+        ".......OHDD",
+        "........ODD",
+        ".........OO",
+        "...........",
+        "...........",
+    ])
+    stamp_glyph(img, rows, {
+        "O": "#1A1206", "H": "#FFE9A8", "G": "#E8B954", "D": "#8C6324", "S": "#4A3518", "W": "#FFFBEB",
+    })
+    return img
+
+
 CHEST_PALETTES = {
     "worn": dict(
         stone_dark="#20222A", stone_mid="#313642", stone_light="#4B5262",
@@ -432,7 +582,17 @@ CHEST_PALETTES = {
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
-    for name, maker in (("lifesteal", make_lifesteal), ("shura", make_shura), ("rune_unknown", make_unknown)):
+    rune_makers = (
+        ("lifesteal", make_lifesteal),
+        ("shura", make_shura),
+        ("execution", make_execution),
+        ("bloodrush", make_bloodrush),
+        ("aegis", make_aegis),
+        ("stoneguard", make_stoneguard),
+        ("rune_unknown", make_unknown),
+    )
+    rune_sheet = Image.new("RGBA", (6 * (32 * 6 + 12) + 12, 2 * (32 * 6 + 12) + 12), (18, 17, 24, 255))
+    for idx, (name, maker) in enumerate(rune_makers):
         icon = maker()
         out = OUT_DIR / f"{name}.png"
         icon.save(out)
@@ -441,7 +601,11 @@ def main() -> None:
         big = icon.resize((32 * 8, 32 * 8), Image.Resampling.NEAREST)
         preview.alpha_composite(big, (16, 16))
         preview.save(PREVIEW_DIR / f"{name}_preview.png")
+        col, row = idx % 6, idx // 6
+        rune_sheet.alpha_composite(icon.resize((32 * 6, 32 * 6), Image.Resampling.NEAREST),
+                                   (12 + col * (32 * 6 + 12), 12 + row * (32 * 6 + 12)))
         print(f"Wrote {out}")
+    rune_sheet.save(PREVIEW_DIR / "v010_runes.png")
 
     emblem = make_skylla_emblem()
     logo = emblem.resize((128, 128), Image.Resampling.NEAREST)

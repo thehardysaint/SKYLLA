@@ -8,7 +8,6 @@ import com.hardysaint.skylla.discovery.DiscoveryService;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneMetadataService;
 import com.hardysaint.skylla.rune.RuneRegistry;
-import com.hardysaint.skylla.rune.SkyllaRunes;
 import com.hardysaint.skylla.rune.ability.RuneAbility;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -42,25 +41,46 @@ public final class CombatEventHandler {
         if (target.level().isClientSide()) {
             return;
         }
+        boolean requireActivation = SkyllaConfig.requireActivation();
         ServerPlayer attacker = resolvePlayerAttacker(event.getSource(), target);
-        if (attacker == null || attacker.isDeadOrDying() || attacker.isSpectator()) {
-            return;
-        }
-        PlayerRuneProfile profile = PlayerProfileCapability.get(attacker).orElse(null);
-        if (profile == null) {
-            return;
+        if (attacker != null && !attacker.isDeadOrDying() && !attacker.isSpectator()) {
+            boolean directHit = event.getSource().getDirectEntity() == attacker;
+            PlayerRuneProfile profile = PlayerProfileCapability.get(attacker).orElse(null);
+            if (profile != null) {
+                for (RuneAbility ability : RuneRegistry.abilities()) {
+                    if (event.getAmount() <= 0.0F) {
+                        break;
+                    }
+                    if (!isAbilityUsable(profile, ability.runeId(), requireActivation)) {
+                        continue;
+                    }
+                    if (!directHit && !ability.allowsProjectiles()) {
+                        continue;
+                    }
+                    ability.onSuccessfulHit(attacker, target, event);
+                }
+            }
         }
 
-        boolean directHit = event.getSource().getDirectEntity() == attacker;
-        boolean requireActivation = SkyllaConfig.requireActivation();
-        for (RuneAbility ability : RuneRegistry.abilities()) {
-            if (!isAbilityUsable(profile, ability.runeId(), requireActivation)) {
-                continue;
+        // Defensive runes on a player victim struck by another living entity's damage source.
+        if (event.getAmount() > 0.0F
+                && target instanceof ServerPlayer victim
+                && !(victim instanceof FakePlayer)
+                && !victim.isDeadOrDying()
+                && !victim.isSpectator()
+                && event.getSource().getEntity() instanceof LivingEntity livingSource
+                && livingSource != victim) {
+            PlayerRuneProfile victimProfile = PlayerProfileCapability.get(victim).orElse(null);
+            if (victimProfile != null) {
+                for (RuneAbility ability : RuneRegistry.abilities()) {
+                    if (event.getAmount() <= 0.0F) {
+                        break;
+                    }
+                    if (isAbilityUsable(victimProfile, ability.runeId(), requireActivation)) {
+                        ability.onDamaged(victim, livingSource, event);
+                    }
+                }
             }
-            if (!directHit && !allowsProjectiles(ability.runeId())) {
-                continue;
-            }
-            ability.onSuccessfulHit(attacker, target, event);
         }
     }
 
@@ -88,7 +108,7 @@ public final class CombatEventHandler {
             if (!isAbilityUsable(profile, ability.runeId(), requireActivation)) {
                 continue;
             }
-            if (!directHit && !allowsProjectiles(ability.runeId())) {
+            if (!directHit && !ability.allowsProjectiles()) {
                 continue;
             }
             ability.onValidKill(killer, target, event);
@@ -117,16 +137,5 @@ public final class CombatEventHandler {
         return RuneRegistry.get(runeId)
                 .map(RuneMetadataService::isEnabled)
                 .orElse(false);
-    }
-
-    private static boolean allowsProjectiles(final ResourceLocation runeId) {
-        if (SkyllaRunes.LIFESTEAL_ID.equals(runeId)) {
-            return SkyllaConfig.lifestealAllowProjectiles();
-        }
-        if (SkyllaRunes.SHURA_ID.equals(runeId)) {
-            return SkyllaConfig.shuraAllowProjectiles();
-        }
-        RuneDefinition definition = RuneRegistry.get(runeId).orElse(null);
-        return definition != null;
     }
 }

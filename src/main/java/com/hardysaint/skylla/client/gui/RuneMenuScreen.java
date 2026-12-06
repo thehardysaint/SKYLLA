@@ -19,7 +19,6 @@ import com.hardysaint.skylla.rune.RuneCategory;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneMetadataService;
 import com.hardysaint.skylla.rune.RuneRegistry;
-import com.hardysaint.skylla.rune.SkyllaRunes;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -120,6 +119,7 @@ public final class RuneMenuScreen extends Screen {
     private int gridY;
     private int coinBoxX;
     private int coinBoxW;
+    private int subTabsH = SUB_TABS_H;
 
     private double scrollOffset;
     private boolean draggingScrollbar;
@@ -243,7 +243,8 @@ public final class RuneMenuScreen extends Screen {
                     RuneTheme.COIN_GOLD,
                     () -> sendSell(C2SSellItemsPacket.Mode.SELL_STACK, selectedSlot)));
         } else {
-            listTop = contentTop + SUB_TABS_H;
+            subTabsH = categoryTabRowCount() * 20;
+            listTop = contentTop + subTabsH;
             listH = Math.max(ROW_H, contentBottom - listTop);
             rebuildCategoryTabs();
             refreshVisibleRunes();
@@ -277,6 +278,16 @@ public final class RuneMenuScreen extends Screen {
         }
     }
 
+    private int categoryTabRowCount() {
+        ClientEconomySnapshot economy = ClientEconomyCache.get();
+        int count = 1 + (int) RuneCategories.all().stream()
+                .filter(cat -> !candidatesForCategory(cat.id(), economy).isEmpty())
+                .count();
+        int totalW = panelW - 16;
+        int perRow = Math.max(1, (totalW + 4) / 60);
+        return Math.max(1, (count + perRow - 1) / perRow);
+    }
+
     private void rebuildCategoryTabs() {
         ClientEconomySnapshot economy = ClientEconomyCache.get();
         List<RuneCategory> categories = RuneCategories.all().stream()
@@ -285,28 +296,37 @@ public final class RuneMenuScreen extends Screen {
         int count = categories.size() + 1;
         int totalW = panelW - 16;
         int gap = 4;
-        int tabW = Math.max(36, (totalW - gap * (count - 1)) / count);
-        int y = contentTop;
-        int x = left + 8;
+        int perRow = Math.max(1, (totalW + gap) / 60);
+        int rows = Math.max(1, (count + perRow - 1) / perRow);
+        int idx = 0;
 
-        RuneMenuButton allButton = addRenderableWidget(new RuneMenuButton(
-                x, y, tabW, 16,
-                Component.translatable("gui.skylla.filter.all", candidatesForCategory(null, economy).size()),
-                RuneTheme.ACCENT_PURPLE,
-                () -> selectCategory(null)));
-        categoryTabs.add(new CategoryTab(null, allButton));
-        x += tabW + gap;
-
-        for (RuneCategory category : categories) {
-            int runeCount = candidatesForCategory(category.id(), economy).size();
-            RuneMenuButton tab = addRenderableWidget(new RuneMenuButton(
-                    x, y, tabW, 16,
-                    Component.translatable("gui.skylla.filter.category",
-                            Component.translatable(category.translationKey()), runeCount),
-                    category.accentColor(),
-                    () -> selectCategory(category.id())));
-            categoryTabs.add(new CategoryTab(category.id(), tab));
-            x += tabW + gap;
+        for (int row = 0; row < rows; row++) {
+            int inRow = Math.min(perRow, count - idx);
+            int tabW = (totalW - gap * (inRow - 1)) / inRow;
+            int y = contentTop + row * 20;
+            int x = left + 8;
+            for (int col = 0; col < inRow; col++, idx++) {
+                if (idx == 0) {
+                    Component full = Component.translatable("gui.skylla.filter.all",
+                            candidatesForCategory(null, economy).size());
+                    Component label = this.font.width(full) <= tabW - 8
+                            ? full : Component.translatable("gui.skylla.filter.all_short");
+                    RuneMenuButton allButton = addRenderableWidget(new RuneMenuButton(
+                            x, y, tabW, 16, label, RuneTheme.ACCENT_PURPLE, () -> selectCategory(null)));
+                    categoryTabs.add(new CategoryTab(null, allButton));
+                } else {
+                    RuneCategory category = categories.get(idx - 1);
+                    int runeCount = candidatesForCategory(category.id(), economy).size();
+                    Component name = Component.translatable(category.translationKey());
+                    Component full = Component.translatable("gui.skylla.filter.category", name, runeCount);
+                    Component label = this.font.width(full) <= tabW - 8 ? full : name;
+                    RuneMenuButton tab = addRenderableWidget(new RuneMenuButton(
+                            x, y, tabW, 16, label, category.accentColor(),
+                            () -> selectCategory(category.id())));
+                    categoryTabs.add(new CategoryTab(category.id(), tab));
+                }
+                x += tabW + gap;
+            }
         }
     }
 
@@ -967,19 +987,18 @@ public final class RuneMenuScreen extends Screen {
                 detailX + 1, startY, detailW - 2, maxTextBottom, RuneTheme.TEXT_PRIMARY);
         y += 4;
 
-        if (SkyllaRunes.LIFESTEAL_ID.equals(def.id())) {
-            y = drawWrapped(g, Component.translatable("gui.skylla.stat.lifesteal",
-                            formatDecimal(SkyllaConfig.lifestealHealingPerHit())),
-                    detailX + 1, y, detailW - 2, maxTextBottom, RuneTheme.STATUS_ACTIVE);
-        } else if (SkyllaRunes.SHURA_ID.equals(def.id())) {
-            y = drawWrapped(g, Component.translatable("gui.skylla.stat.shura",
-                            formatDecimal(SkyllaConfig.shuraActivationChancePercent())),
-                    detailX + 1, y, detailW - 2, maxTextBottom, RuneTheme.STATUS_ACTIVE);
-        }
-        if (def.ability() != null && y + font.lineHeight <= maxTextBottom) {
-            Component projectileNote = Component.translatable(allowsProjectiles(def.id())
-                    ? "gui.skylla.projectiles.yes" : "gui.skylla.projectiles.no");
-            y = drawWrapped(g, projectileNote, detailX + 1, y, detailW - 2, maxTextBottom, RuneTheme.TEXT_MUTED);
+        if (def.ability() != null) {
+            for (Component stat : def.ability().statLines()) {
+                if (y + font.lineHeight > maxTextBottom) {
+                    break;
+                }
+                y = drawWrapped(g, stat, detailX + 1, y, detailW - 2, maxTextBottom, RuneTheme.STATUS_ACTIVE);
+            }
+            if (y + font.lineHeight <= maxTextBottom && def.ability().isOffensive()) {
+                Component projectileNote = Component.translatable(def.ability().allowsProjectiles()
+                        ? "gui.skylla.projectiles.yes" : "gui.skylla.projectiles.no");
+                y = drawWrapped(g, projectileNote, detailX + 1, y, detailW - 2, maxTextBottom, RuneTheme.TEXT_MUTED);
+            }
         }
         return y;
     }
@@ -1368,6 +1387,31 @@ public final class RuneMenuScreen extends Screen {
             return;
         }
 
+        for (CategoryTab tab : categoryTabs) {
+            RuneMenuButton btn = tab.button();
+            if (mouseX >= btn.getX() && mouseX < btn.getX() + btn.getWidth()
+                    && mouseY >= btn.getY() && mouseY < btn.getY() + btn.getHeight()) {
+                if (tab.categoryId() == null) {
+                    g.renderComponentTooltip(this.font, List.of(
+                            Component.translatable("gui.skylla.filter.all",
+                                    candidatesForCategory(null, economy).size()).withStyle(ChatFormatting.LIGHT_PURPLE)
+                    ), mouseX, mouseY);
+                    return;
+                }
+                RuneCategory cat = RuneCategories.get(tab.categoryId()).orElse(null);
+                if (cat != null) {
+                    g.renderComponentTooltip(this.font, List.of(
+                            Component.translatable("gui.skylla.filter.category",
+                                    Component.translatable(cat.translationKey()),
+                                    candidatesForCategory(cat.id(), economy).size())
+                                    .withStyle(style -> style.withColor(cat.accentColor())),
+                            Component.translatable(cat.translationKey() + ".desc").withStyle(ChatFormatting.GRAY)
+                    ), mouseX, mouseY);
+                    return;
+                }
+            }
+        }
+
         RuneDefinition selected = selectedDefinition();
         boolean revealed = view == View.STORE || (selected != null && snapshot.isDiscovered(selected.id()));
         if (selected != null && revealed
@@ -1523,16 +1567,6 @@ public final class RuneMenuScreen extends Screen {
             cursorY += this.font.lineHeight + 1;
         }
         return cursorY;
-    }
-
-    private boolean allowsProjectiles(final ResourceLocation id) {
-        if (SkyllaRunes.LIFESTEAL_ID.equals(id)) {
-            return SkyllaConfig.lifestealAllowProjectiles();
-        }
-        if (SkyllaRunes.SHURA_ID.equals(id)) {
-            return SkyllaConfig.shuraAllowProjectiles();
-        }
-        return false;
     }
 
     private boolean isInsideList(final double mouseX, final double mouseY) {
@@ -1700,10 +1734,4 @@ public final class RuneMenuScreen extends Screen {
         return String.format(Locale.ROOT, "%,d", Math.max(0L, value));
     }
 
-    private static String formatDecimal(final double value) {
-        if (value == Math.rint(value)) {
-            return String.format(Locale.ROOT, "%.1f", value);
-        }
-        return String.format(Locale.ROOT, "%.2f", value);
-    }
 }

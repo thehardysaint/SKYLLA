@@ -1,0 +1,6 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:aegis",
+  "entities": ["minecraft:elder_guardian"],
+  "chance_percent": 12.0
+}

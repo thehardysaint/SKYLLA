@@ -20,7 +20,6 @@ import com.hardysaint.skylla.economy.SaleSummary;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneMetadataService;
 import com.hardysaint.skylla.rune.RuneRegistry;
-import com.hardysaint.skylla.rune.SkyllaRunes;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.LongArgumentType;
 import com.mojang.brigadier.context.CommandContext;
@@ -281,12 +280,10 @@ public final class SkyllaCommand {
                 Component.translatable(def.rarity().translationKey()),
                 Component.translatable(def.category().translationKey())).withStyle(ChatFormatting.GRAY), false);
         src.sendSuccess(() -> Component.translatable(def.descriptionKey()).withStyle(ChatFormatting.WHITE), false);
-        if (SkyllaRunes.LIFESTEAL_ID.equals(runeId)) {
-            src.sendSuccess(() -> Component.translatable("message.skylla.rune_info.lifesteal_stat",
-                    formatNumber(SkyllaConfig.lifestealHealingPerHit())).withStyle(ChatFormatting.GREEN), false);
-        } else if (SkyllaRunes.SHURA_ID.equals(runeId)) {
-            src.sendSuccess(() -> Component.translatable("message.skylla.rune_info.shura_stat",
-                    formatNumber(SkyllaConfig.shuraActivationChancePercent())).withStyle(ChatFormatting.GREEN), false);
+        if (def.ability() != null) {
+            for (Component stat : def.ability().statLines()) {
+                src.sendSuccess(() -> stat.copy().withStyle(ChatFormatting.GREEN), false);
+            }
         }
         if (RuneMetadataService.isStorePurchasable(def)) {
             long price = RuneMetadataService.storePrice(def);

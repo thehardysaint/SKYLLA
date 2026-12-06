@@ -19,8 +19,8 @@ import java.util.Optional;
  * mutation is re-validated on the server thread.
  */
 public final class SkyllaNetwork {
-    /** v3 (Milestone 5): adds Rune Chest opening, chest reveal results, and chest tier sync. */
-    public static final String PROTOCOL_VERSION = "3";
+    /** v4 (Milestone 7): expanded 6-rune roster; requires matching registries for exact chest odds display. */
+    public static final String PROTOCOL_VERSION = "4";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.ChannelBuilder
             .named(Skylla.id("network"))

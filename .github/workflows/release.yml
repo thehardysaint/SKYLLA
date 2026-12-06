@@ -115,12 +115,10 @@ jobs:
               json.loads(z.read("assets/skylla/lang/en_us.json").decode("utf-8"))
               assert f"Implementation-Version: {version}" in manifest, "MANIFEST Implementation-Version mismatch"
               assert f'version="{version}"' in mods, "mods.toml version mismatch"
+              rune_ids = ("lifesteal", "shura", "execution", "bloodrush", "aegis", "stoneguard")
               for required in (
                   "skylla_logo.png",
                   "pack.png",
-                  "assets/skylla/textures/gui/runes/lifesteal.png",
-                  "assets/skylla/textures/gui/runes/shura.png",
-                  "assets/skylla/textures/gui/runes/rune_unknown.png",
                   "com/hardysaint/skylla/client/gui/RuneMenuScreen.class",
                   "com/hardysaint/skylla/economy/EconomyService.class",
                   "com/hardysaint/skylla/chest/ChestService.class",
@@ -129,6 +127,16 @@ jobs:
                   "com/hardysaint/skylla/network/packet/S2CChestOpenedPacket.class",
               ):
                   assert required in names, f"Missing jar entry: {required}"
+              for rune in rune_ids + ("rune_unknown",):
+                  assert f"assets/skylla/textures/gui/runes/{rune}.png" in names, f"Missing rune icon: {rune}"
+              for cls in ("LifestealAbility", "ShuraAbility", "ExecutionAbility",
+                          "BloodrushAbility", "AegisAbility", "StoneguardAbility"):
+                  entry = f"com/hardysaint/skylla/rune/ability/{cls}.class"
+                  assert entry in names, f"Missing ability class: {entry}"
+              discovery_files = [n for n in names if n.startswith("data/skylla/skylla/discovery/") and n.endswith(".json")]
+              assert len(discovery_files) == 10, f"Expected 10 discovery rules, got {len(discovery_files)}"
+              for rule in discovery_files:
+                  json.loads(z.read(rule).decode("utf-8"))
               for tier in ("worn", "runic", "arcane", "exalted", "mythical"):
                   icon_path = f"assets/skylla/textures/gui/chests/{tier}.png"
                   data_path = f"data/skylla/skylla/chests/{tier}.json"
@@ -136,6 +144,11 @@ jobs:
                   assert data_path in names, f"Missing chest datapack file: {data_path}"
                   tier_json = json.loads(z.read(data_path).decode("utf-8"))
                   assert tier_json["price"] > 0, f"Chest {tier} must have positive price"
+                  rune_sum = sum(tier_json.get("runes", {}).values())
+                  cb_sum = sum(tier_json.get("cashback_weights", {}).values())
+                  assert rune_sum + cb_sum == 100, f"Chest {tier} weights must sum to 100, got {rune_sum + cb_sum}"
+                  for rune_ref in tier_json.get("runes", {}):
+                      assert rune_ref in {f"skylla:{r}" for r in rune_ids}, f"Unknown rune {rune_ref} in {tier}"
           print(f"Verified jar contents of {jar_path} ({len(names)} entries)")
           EOF
           cp "build/libs/$JAR" "out/$JAR"
