@@ -432,7 +432,7 @@ public final class SellView implements MenuView {
                 sendSell(C2SSellItemsPacket.Mode.SELL_ONE, slot);
             }
         } else if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-            if (hasShiftDown() && canPlayerSell(economy) && slotSellable[slot]) {
+            if (Screen.hasShiftDown() && canPlayerSell(economy) && slotSellable[slot]) {
                 selectedSlot = slot;
                 sendSell(C2SSellItemsPacket.Mode.SELL_STACK, slot);
             } else if (selectedSlot != slot) {

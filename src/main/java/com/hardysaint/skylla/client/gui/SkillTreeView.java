@@ -22,6 +22,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -1761,7 +1762,7 @@ public final class SkillTreeView implements MenuView {
             case GLFW.GLFW_KEY_UP -> dy = -1.0D;
             case GLFW.GLFW_KEY_DOWN -> dy = 1.0D;
             case GLFW.GLFW_KEY_F -> {
-                if (hasControlDown()) {
+                if (Screen.hasControlDown()) {
                     return false;
                 }
                 if (host.selectedCategory() != null) {

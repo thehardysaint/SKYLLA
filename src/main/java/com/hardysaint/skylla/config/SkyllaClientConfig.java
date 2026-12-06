@@ -2,7 +2,7 @@ package com.hardysaint.skylla.config;
 
 import com.hardysaint.skylla.client.HudLayoutMath;
 import net.minecraftforge.common.ForgeConfigSpec;
-import net.minecraftforge.fml.ModLoadingContext;
+import net.minecraftforge.fml.ModContainer;
 import net.minecraftforge.fml.config.ModConfig;
 
 import javax.annotation.Nullable;
@@ -72,13 +72,10 @@ public final class SkyllaClientConfig {
     private SkyllaClientConfig() {
     }
 
-    public static synchronized void register() {
+    public static synchronized void register(final ModContainer container) {
         if (clientConfig == null) {
             clientConfig = new ModConfig(
-                    ModConfig.Type.CLIENT,
-                    CLIENT_SPEC,
-                    ModLoadingContext.get().getActiveContainer(),
-                    "skylla-client.toml");
+                    ModConfig.Type.CLIENT, CLIENT_SPEC, container, "skylla-client.toml");
         }
     }
 
