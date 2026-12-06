@@ -30,8 +30,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Cache ForgeGradle artifacts
-        uses: actions/cache@v4
+      - name: Restore ForgeGradle cache
+        uses: actions/cache/restore@v4
+        id: fg-cache
         with:
           path: ~/.gradle/caches/forge_gradle
           key: fg-${{ runner.os }}-1.20.1-47.4.27-${{ hashFiles('build.gradle', 'gradle.properties') }}
@@ -49,6 +50,13 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew runGameTestServer --no-daemon --console=plain 2>&1 | tee gametest-output.log
+
+      - name: Save ForgeGradle cache
+        if: always() && steps.fg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.gradle/caches/forge_gradle
+          key: ${{ steps.fg-cache.outputs.cache-primary-key }}
 
       - name: Publish build & test report
         if: always()

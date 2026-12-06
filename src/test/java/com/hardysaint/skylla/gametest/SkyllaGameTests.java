@@ -33,7 +33,7 @@ import net.minecraftforge.gametest.GameTestHolder;
  */
 @GameTestHolder(Skylla.MOD_ID)
 public final class SkyllaGameTests {
-    private static final String TEMPLATE = "skylla:empty3x3";
+    private static final String TEMPLATE = "empty3x3";
     private static final float EPS = 1.0E-4F;
 
     private SkyllaGameTests() {

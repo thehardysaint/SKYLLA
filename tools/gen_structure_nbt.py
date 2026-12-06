@@ -32,6 +32,6 @@ root_payload = (
 )
 root = tag_header(10, "") + root_payload + b'\x00'
 
-out = pathlib.Path("src/main/resources/data/skylla/structures/empty3x3.nbt")
+out = pathlib.Path("src/main/resources/data/skylla/structures/skyllagametests.empty3x3.nbt")
 out.write_bytes(gzip.compress(root, mtime=0))
 print(f"Wrote {out} ({out.stat().st_size} bytes)")
