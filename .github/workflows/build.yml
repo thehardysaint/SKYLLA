@@ -30,6 +30,12 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
+      - name: Cache ForgeGradle artifacts
+        uses: actions/cache@v4
+        with:
+          path: ~/.gradle/caches/forge_gradle
+          key: fg-${{ runner.os }}-1.20.1-47.4.27-${{ hashFiles('build.gradle', 'gradle.properties') }}
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 

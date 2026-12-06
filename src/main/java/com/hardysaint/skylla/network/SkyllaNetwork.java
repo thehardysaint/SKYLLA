@@ -36,13 +36,13 @@ public final class SkyllaNetwork {
         CHANNEL.messageBuilder(S2CSyncProfilePacket.class, id++, NetworkDirection.PLAY_TO_CLIENT)
                 .encoder(S2CSyncProfilePacket::encode)
                 .decoder(S2CSyncProfilePacket::decode)
-                .consumerMainThread((packet, ctx) -> packet.handle(ctx))
+                .consumer((packet, ctx) -> packet.handle(ctx))
                 .add();
 
         CHANNEL.messageBuilder(C2SSetRuneActivePacket.class, id++, NetworkDirection.PLAY_TO_SERVER)
                 .encoder(C2SSetRuneActivePacket::encode)
                 .decoder(C2SSetRuneActivePacket::decode)
-                .consumerMainThread((packet, ctx) -> packet.handle(ctx))
+                .consumer((packet, ctx) -> packet.handle(ctx))
                 .add();
     }
 }

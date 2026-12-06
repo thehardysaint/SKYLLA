@@ -51,7 +51,8 @@ without losing context. Nothing is marked "verified" here until an actual build/
 
 4. **Server-authoritative networking (`network/`)**
    - Versioned `SimpleChannel` (`skylla:network`, protocol `1`).
-   - Uses Forge 47.4's `consumerMainThread` so handlers always execute on the main server/client thread.
+   - Uses `ctx.enqueueWork(...)` + `setPacketHandled(true)` so handlers always execute on the main
+     server/client thread (`net.minecraftforge.network.simple.SimpleChannel`).
    - Clients send intent-only packets (`C2SSetRuneActivePacket`); the server re-validates ownership,
      enabled state, `requireActivation`, and `maxActiveRunes`.
    - Client classes live exclusively in `com.hardysaint.skylla.client` and are loaded only through
@@ -101,5 +102,7 @@ without losing context. Nothing is marked "verified" here until an actual build/
 ### Build / Test History
 - Run `47620179761` (commit `4602d65`): initial CI compile surfaced 2 errors (`MessageBuilder.consumer`
   signature) and deprecation warnings (`ResourceLocation` constructors, static mod context getters).
-  Fixed by adopting Forge 47.4's `consumerMainThread`, `CustomPayloadEvent.Context`,
-  `ResourceLocation.fromNamespaceAndPath` / `parse`, and constructor-injected `FMLJavaModLoadingContext`.
+- Run `47620763252` (commit `dc24de4`): all deprecation warnings resolved via
+  `ResourceLocation.fromNamespaceAndPath` / `parse` and constructor-injected `FMLJavaModLoadingContext`;
+  packet context import corrected to `NetworkEvent.Context` used by `network.simple.SimpleChannel`
+  (the legacy `network.SimpleChannel` uses a different context type).
