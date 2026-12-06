@@ -1,0 +1,18 @@
+{
+  "enabled": true,
+  "loot_tables": [
+    "minecraft:chests/nether_bridge",
+    "minecraft:chests/bastion_treasure",
+    "minecraft:chests/bastion_bridge",
+    "minecraft:chests/bastion_hoglin_stable",
+    "minecraft:chests/bastion_other",
+    "minecraft:chests/ruined_portal"
+  ],
+  "chance_percent": 10.0,
+  "count": 1,
+  "runes": {
+    "skylla:bloodrush": 45,
+    "skylla:execution": 30,
+    "skylla:shura": 25
+  }
+}

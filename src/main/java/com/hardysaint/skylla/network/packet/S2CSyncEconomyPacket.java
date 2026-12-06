@@ -3,6 +3,7 @@ package com.hardysaint.skylla.network.packet;
 import com.hardysaint.skylla.chest.ChestTier;
 import com.hardysaint.skylla.client.ClientPacketHandlers;
 import com.hardysaint.skylla.economy.ItemValueService;
+import com.hardysaint.skylla.rune.ability.AbilityTuning;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
@@ -10,11 +11,13 @@ import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.network.NetworkEvent;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -35,7 +38,8 @@ public record S2CSyncEconomyPacket(
         List<ChestTierInfo> chestTiers,
         Map<ResourceLocation, Long> itemValues,
         Set<ResourceLocation> blacklistedItems,
-        Set<ResourceLocation> blacklistedTags
+        Set<ResourceLocation> blacklistedTags,
+        AbilityTuning tuning
 ) {
     public static final int MAX_LISTINGS = 4096;
     public static final int MAX_ITEM_VALUES = 65536;
@@ -86,6 +90,37 @@ public record S2CSyncEconomyPacket(
         public double weightPercent(final long weight) {
             long total = totalWeight();
             return total <= 0L || weight <= 0L ? 0.0D : weight * 100.0D / total;
+        }
+
+        /** Enabled + known rune weights in deterministic order, matching server ChestService eligibility. */
+        public Map<ResourceLocation, Integer> eligibleRuneWeights(final Predicate<ResourceLocation> isRuneEnabled) {
+            Map<ResourceLocation, Integer> eligible = new LinkedHashMap<>();
+            runeWeights.forEach((runeId, weight) -> {
+                if (weight > 0 && isRuneEnabled.test(runeId)) {
+                    eligible.put(runeId, weight);
+                }
+            });
+            return Collections.unmodifiableMap(eligible);
+        }
+
+        public long effectiveTotalWeight(final Predicate<ResourceLocation> isRuneEnabled) {
+            long sum = (long) cashback0Weight + cashback20Weight + cashback50Weight;
+            for (int weight : eligibleRuneWeights(isRuneEnabled).values()) {
+                sum += weight;
+            }
+            return sum;
+        }
+
+        public double effectiveRuneChancePercent(final Predicate<ResourceLocation> isRuneEnabled) {
+            long total = effectiveTotalWeight(isRuneEnabled);
+            if (total <= 0L) {
+                return 0.0D;
+            }
+            long runeSum = 0L;
+            for (int weight : eligibleRuneWeights(isRuneEnabled).values()) {
+                runeSum += weight;
+            }
+            return runeSum * 100.0D / total;
         }
 
         public ResourceLocation icon() {
@@ -145,6 +180,7 @@ public record S2CSyncEconomyPacket(
 
         writeIds(buf, blacklistedItems);
         writeIds(buf, blacklistedTags);
+        tuning.encode(buf);
     }
 
     private static void writeIds(final FriendlyByteBuf buf, final Set<ResourceLocation> ids) {
@@ -195,7 +231,8 @@ public record S2CSyncEconomyPacket(
             int w20 = Math.max(0, buf.readVarInt());
             int w50 = Math.max(0, buf.readVarInt());
             int dupPercent = Math.max(0, Math.min(100, buf.readVarInt()));
-            chests.add(new ChestTierInfo(id, price, enabled, accent, Map.copyOf(runeWeights), w0, w20, w50, dupPercent));
+            chests.add(new ChestTierInfo(id, price, enabled, accent,
+                    Collections.unmodifiableMap(runeWeights), w0, w20, w50, dupPercent));
         }
 
         int valueCount = readBoundedCount(buf, MAX_ITEM_VALUES);
@@ -210,11 +247,12 @@ public record S2CSyncEconomyPacket(
 
         Set<ResourceLocation> blacklistItems = readIds(buf);
         Set<ResourceLocation> blacklistTags = readIds(buf);
+        AbilityTuning tuning = AbilityTuning.decode(buf);
         return new S2CSyncEconomyPacket(
                 storeEnabled, sellingEnabled, chestsEnabled, allowEnchanted, allowDamaged, scaleByDurability, allowCreative,
                 Double.isNaN(payoutMultiplier) ? 1.0D : Math.max(0.0D, payoutMultiplier),
                 List.copyOf(listings), List.copyOf(chests), Map.copyOf(values),
-                Set.copyOf(blacklistItems), Set.copyOf(blacklistTags));
+                Set.copyOf(blacklistItems), Set.copyOf(blacklistTags), tuning);
     }
 
     private static int readBoundedCount(final FriendlyByteBuf buf, final int max) {
@@ -247,11 +285,12 @@ public record S2CSyncEconomyPacket(
             final boolean allowDamaged,
             final boolean scaleByDurability,
             final boolean allowCreative,
-            final double payoutMultiplier) {
+            final double payoutMultiplier,
+            final AbilityTuning tuning) {
         return new S2CSyncEconomyPacket(
                 storeEnabled, sellingEnabled, chestsEnabled, allowEnchanted, allowDamaged, scaleByDurability, allowCreative,
                 payoutMultiplier, List.copyOf(listings), List.copyOf(chests), Map.copyOf(values),
-                Set.copyOf(blacklist.blacklistItems()), Set.copyOf(blacklist.blacklistTags()));
+                Set.copyOf(blacklist.blacklistItems()), Set.copyOf(blacklist.blacklistTags()), tuning);
     }
 
     public void handle(final Supplier<NetworkEvent.Context> contextSupplier) {

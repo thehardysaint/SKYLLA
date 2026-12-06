@@ -4,6 +4,7 @@ import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.discovery.DiscoveryResult;
 import com.hardysaint.skylla.discovery.DiscoverySource;
 import com.hardysaint.skylla.economy.CoinReason;
+import com.hardysaint.skylla.network.RuneStatusService;
 import com.hardysaint.skylla.network.SkyllaNetwork;
 import com.hardysaint.skylla.network.packet.S2CSyncProfilePacket;
 import com.hardysaint.skylla.rune.RuneDefinition;
@@ -41,6 +42,7 @@ public final class ProfileService {
         profile.grantStartingBalanceIfNeeded(startingCoins);
         profile.normalize(SkyllaConfig.maxActiveRunes());
         sync(player, profile);
+        RuneStatusService.sync(player);
 
         if (firstJoin && startingCoins > 0L && player.connection != null) {
             player.sendSystemMessage(Component.translatable("message.skylla.starting_coins", startingCoins)

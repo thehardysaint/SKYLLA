@@ -10,6 +10,7 @@ import com.hardysaint.skylla.network.packet.S2CSyncEconomyPacket;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneMetadataService;
 import com.hardysaint.skylla.rune.RuneRegistry;
+import com.hardysaint.skylla.rune.ability.AbilityTuning;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
@@ -327,7 +328,8 @@ public final class EconomyService {
                 SkyllaConfig.sellAllowDamaged(),
                 SkyllaConfig.sellScaleByDurability(),
                 SkyllaConfig.sellAllowCreative(),
-                SkyllaConfig.sellPayoutMultiplier());
+                SkyllaConfig.sellPayoutMultiplier(),
+                AbilityTuning.fromServerConfig());
     }
 
     public static void syncEconomy(final ServerPlayer player) {

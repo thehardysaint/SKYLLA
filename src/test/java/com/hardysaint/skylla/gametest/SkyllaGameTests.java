@@ -7,13 +7,22 @@ import com.hardysaint.skylla.chest.ChestService;
 import com.hardysaint.skylla.chest.ChestTier;
 import com.hardysaint.skylla.client.ClientEconomySnapshot;
 import com.hardysaint.skylla.client.ClientRuneSnapshot;
+import com.hardysaint.skylla.client.ClientRuneStatusCache;
+import com.hardysaint.skylla.client.HudStatusMath;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.ActivationResult;
 import com.hardysaint.skylla.data.PlayerProfileCapability;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.data.ProfileService;
+import com.hardysaint.skylla.discovery.DecipherResult;
+import com.hardysaint.skylla.discovery.DiscoveryRule;
 import com.hardysaint.skylla.discovery.DiscoveryService;
 import com.hardysaint.skylla.discovery.DiscoverySource;
+import com.hardysaint.skylla.discovery.TomeService;
+import com.hardysaint.skylla.item.SealedRuneItem;
+import com.hardysaint.skylla.item.SkyllaItems;
+import com.hardysaint.skylla.loot.RuneLootRule;
+import com.hardysaint.skylla.loot.RuneLootService;
 import com.hardysaint.skylla.economy.EconomyService;
 import com.hardysaint.skylla.economy.ItemValueService;
 import com.hardysaint.skylla.economy.PurchaseResult;
@@ -26,12 +35,15 @@ import com.hardysaint.skylla.network.packet.C2SPurchaseRunePacket;
 import com.hardysaint.skylla.network.packet.C2SSellItemsPacket;
 import com.hardysaint.skylla.network.packet.S2CChestOpenedPacket;
 import com.hardysaint.skylla.network.packet.S2CSyncEconomyPacket;
+import com.hardysaint.skylla.network.packet.S2CSyncRuneStatusPacket;
 import com.hardysaint.skylla.rune.RuneCategories;
 import com.hardysaint.skylla.rune.RuneDefinition;
+import com.hardysaint.skylla.rune.RuneListFilter;
 import com.hardysaint.skylla.rune.RuneMetadataService;
 import com.hardysaint.skylla.rune.RuneRarity;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.rune.SkyllaRunes;
+import com.hardysaint.skylla.rune.ability.AbilityTuning;
 import com.hardysaint.skylla.rune.ability.AegisAbility;
 import com.hardysaint.skylla.rune.ability.BloodrushAbility;
 import com.hardysaint.skylla.rune.ability.RuneMath;
@@ -51,8 +63,13 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.animal.Cow;
+import net.minecraft.world.entity.animal.Wolf;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.monster.ElderGuardian;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.level.storage.loot.LootTable;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -651,7 +668,7 @@ public final class SkyllaGameTests {
                     true, decoded.storeEnabled(), decoded.sellingEnabled(), decoded.chestsEnabled(),
                     decoded.allowEnchanted(), decoded.allowDamaged(), decoded.scaleByDurability(), decoded.allowCreative(),
                     decoded.payoutMultiplier(), listings, decoded.chestTiers(), decoded.itemValues(),
-                    decoded.blacklistedItems(), decoded.blacklistedTags());
+                    decoded.blacklistedItems(), decoded.blacklistedTags(), decoded.tuning());
             helper.assertTrue(clientView.quote(new ItemStack(Items.DIAMOND, 4), 4).stackPayout() == 100L,
                     "Client snapshot diamond quote mismatch");
             helper.assertTrue(clientView.quote(new ItemStack(Items.NETHER_STAR), 1).result() == SaleResult.BLACKLISTED,
@@ -1226,6 +1243,485 @@ public final class SkyllaGameTests {
         ChestService.clearAll();
         EconomyService.clearAll();
         AegisAbility.clearAll();
+        helper.succeed();
+    }
+
+    // ------------------------------------------------------------------ v0.1.1 regression & feature tests
+
+    @GameTest(template = TEMPLATE)
+    public static void sealed_rune_binding_nbt_and_sell_protection(final GameTestHelper helper) {
+        ItemStack tome = SealedRuneItem.forRune(SkyllaRunes.STONEGUARD_ID, 4);
+        helper.assertTrue(tome.getItem() == SkyllaItems.SEALED_RUNE.get() && tome.getCount() == 4,
+                "SealedRuneItem.forRune must create 4 bound tomes");
+        helper.assertTrue(SealedRuneItem.boundRune(tome).orElseThrow().equals(SkyllaRunes.STONEGUARD_ID),
+                "Bound rune NBT round-trip failed");
+        helper.assertTrue(SealedRuneItem.forRune(SkyllaRunes.AEGIS_ID, 99).getCount() == 16,
+                "Tome stack count must clamp to max stack size 16");
+        helper.assertTrue(SealedRuneItem.forRune(SkyllaRunes.AEGIS_ID, 0).getCount() == 1,
+                "Tome stack count must clamp minimum to 1");
+        helper.assertTrue(tome.isFoil(), "Bound Sealed Rune must have enchant glint");
+        helper.assertTrue(SealedRuneItem.boundRune(new ItemStack(SkyllaItems.SEALED_RUNE.get())).isEmpty(),
+                "Unbound tome must have no bound rune");
+
+        // Default sale blacklist must protect Sealed Runes even if someone gives them a datapack value.
+        helper.assertTrue(SkyllaConfig.sellBlacklist().contains("skylla:sealed_rune"),
+                "skylla:sealed_rune must be in default sell blacklist");
+        SaleQuote quote = ItemValueService.quoteWithRules(
+                tome, 4, 500L, true, false, true, true, 1.0D);
+        helper.assertTrue(!quote.sellable() && quote.result() == SaleResult.BLACKLISTED,
+                "Blacklisted Sealed Rune must never be sellable");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void tome_decipher_unlock_and_duplicate_salvage(final GameTestHelper helper) {
+        ServerPlayer player = mockPlayerAt(helper);
+        PlayerRuneProfile profile = profileOf(helper, player);
+        profile.setCoins(100L);
+
+        ItemStack tome = SealedRuneItem.forRune(SkyllaRunes.STONEGUARD_ID, 1);
+        helper.assertTrue(TomeService.decipher(player, tome) == DecipherResult.UNLOCKED,
+                "First Stoneguard tome must unlock the rune");
+        helper.assertTrue(profile.isOwned(SkyllaRunes.STONEGUARD_ID)
+                        && profile.isDiscovered(SkyllaRunes.STONEGUARD_ID),
+                "Deciphered rune must be discovered and owned");
+        helper.assertTrue(profile.runicCoins() == 100L, "Unlocking from a tome must not change coin balance");
+
+        // Duplicate Stoneguard (store price 600, default 35% = 210 >= min 25) salvages for exactly 210.
+        long expectedSalvage = SkyllaConfig.tomeSalvageCoins(RuneMetadataService.storePrice(
+                RuneRegistry.get(SkyllaRunes.STONEGUARD_ID).orElseThrow()));
+        helper.assertTrue(expectedSalvage == 210L, "Expected Stoneguard salvage 210, got " + expectedSalvage);
+        long earnedBefore = profile.totalCoinsEarned();
+        helper.assertTrue(TomeService.decipher(player, tome) == DecipherResult.SALVAGED,
+                "Second Stoneguard tome must salvage");
+        helper.assertTrue(profile.runicCoins() == 310L,
+                "Salvage must credit 210 coins (310 total), got " + profile.runicCoins());
+        helper.assertTrue(profile.totalCoinsEarned() == earnedBefore + 210L,
+                "Salvage must count toward lifetime earned coins");
+
+        // Unbound & unknown-rune tomes are safe no-ops.
+        helper.assertTrue(TomeService.decipher(player, new ItemStack(SkyllaItems.SEALED_RUNE.get()))
+                == DecipherResult.UNBOUND, "Blank tome must report UNBOUND");
+        helper.assertTrue(TomeService.decipher(player, SealedRuneItem.forRune(Skylla.id("removed_rune"), 1))
+                == DecipherResult.UNKNOWN_RUNE, "Unknown rune tome must report UNKNOWN_RUNE");
+        helper.assertTrue(profile.runicCoins() == 310L, "Rejected tomes must not mutate balance");
+
+        // Full balance rejects salvage without consuming or overflowing.
+        profile.setCoins(Long.MAX_VALUE);
+        helper.assertTrue(TomeService.decipher(player, tome) == DecipherResult.BALANCE_FULL,
+                "Salvage at Long.MAX_VALUE must be rejected as BALANCE_FULL");
+        helper.assertTrue(profile.runicCoins() == Long.MAX_VALUE, "Balance must remain saturated at Long.MAX_VALUE");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void tome_use_consumes_only_on_success(final GameTestHelper helper) {
+        ServerPlayer player = mockPlayerAt(helper);
+        profileOf(helper, player).setCoins(0L);
+
+        ItemStack held = SealedRuneItem.forRune(SkyllaRunes.EXECUTION_ID, 3);
+        player.setItemInHand(InteractionHand.MAIN_HAND, held);
+        var first = TomeService.use(player, InteractionHand.MAIN_HAND, held);
+        helper.assertTrue(first.getResult().consumesAction() && held.getCount() == 2,
+                "Successful unlock must consume 1 tome in survival (3 -> 2)");
+
+        var second = TomeService.use(player, InteractionHand.MAIN_HAND, held);
+        helper.assertTrue(second.getResult().consumesAction() && held.getCount() == 1,
+                "Successful salvage must consume 1 tome in survival (2 -> 1)");
+
+        ItemStack blank = new ItemStack(SkyllaItems.SEALED_RUNE.get(), 2);
+        var rejected = TomeService.use(player, InteractionHand.MAIN_HAND, blank);
+        helper.assertTrue(!rejected.getResult().consumesAction() && blank.getCount() == 2,
+                "Rejected blank tome must fail use without consuming any items");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void rune_world_loot_rules_tables_and_seeded_rolls(final GameTestHelper helper) {
+        var loadedRules = RuneLootService.rules();
+        helper.assertTrue(loadedRules.size() == 5,
+                "Expected 5 built-in world-loot rules, got " + loadedRules.size());
+
+        // Every built-in loot table ID must exist in the live 1.20.1 server LootDataManager.
+        var lootData = helper.getLevel().getServer().getLootData();
+        int tableCount = 0;
+        for (RuneLootRule rule : loadedRules) {
+            helper.assertTrue(rule.enabled() && rule.chanceFraction() > 0.0D, "Built-in rule must be active: " + rule.id());
+            for (ResourceLocation tableId : rule.lootTables()) {
+                tableCount++;
+                helper.assertTrue(lootData.getLootTable(tableId) != LootTable.EMPTY,
+                        "Unknown vanilla loot table in " + rule.id() + ": " + tableId);
+            }
+            for (ResourceLocation runeId : rule.runeWeights().keySet()) {
+                helper.assertTrue(RuneRegistry.contains(runeId), "Loot rule references unknown rune " + runeId);
+            }
+        }
+        helper.assertTrue(tableCount == 20, "Expected 20 vanilla chest tables covered, got " + tableCount);
+
+        // Multiplier clamping & NaN safety.
+        RuneLootRule sample = loadedRules.get(0);
+        helper.assertTrue(RuneLootService.effectiveChanceFraction(sample, Double.NaN) == 0.0D, "NaN multiplier = 0");
+        helper.assertTrue(RuneLootService.effectiveChanceFraction(sample, 100.0D) == 1.0D, "Huge multiplier clamps to 1");
+        helper.assertTrue(RuneLootService.effectiveChanceFraction(sample, -1.0D) == 0.0D, "Negative multiplier = 0");
+
+        // Seeded roll with 100% test rule over only Stoneguard must always produce 2 bound Stoneguard tomes.
+        RuneLootRule guaranteed = new RuneLootRule(
+                Skylla.id("test_guaranteed"), true,
+                java.util.Set.of(ResourceLocation.fromNamespaceAndPath("minecraft", "chests/simple_dungeon")),
+                null, 1.0D, 2, 2,
+                java.util.Map.of(SkyllaRunes.STONEGUARD_ID, 5, Skylla.id("unknown_rune"), 99));
+        try {
+            RuneLootService.installRulesForTesting(java.util.List.of(guaranteed));
+            ItemStack rolled = RuneLootService.rollTomeForTable(
+                    ResourceLocation.fromNamespaceAndPath("minecraft", "chests/simple_dungeon"),
+                    RandomSource.create(7L));
+            helper.assertTrue(rolled.getCount() == 2
+                            && SealedRuneItem.boundRune(rolled).orElseThrow().equals(SkyllaRunes.STONEGUARD_ID),
+                    "Guaranteed rule must skip unknown runes and roll 2 Stoneguard tomes");
+            helper.assertTrue(RuneLootService.rollTomeForTable(
+                    ResourceLocation.fromNamespaceAndPath("minecraft", "chests/end_city_treasure"),
+                    RandomSource.create(7L)).isEmpty(), "Non-matching table must roll empty");
+            helper.assertTrue(RuneLootService.rollWeightedRune(
+                    java.util.Map.of(SkyllaRunes.AEGIS_ID, 10), id -> false, RandomSource.create(1L)).isEmpty(),
+                    "All-ineligible weights must return Optional.empty()");
+        } finally {
+            RuneLootService.installRulesForTesting(loadedRules);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void combat_rejects_armor_stands_owned_pets_and_allies(final GameTestHelper helper) {
+        ServerPlayer alice = mockPlayerAt(helper);
+        ServerPlayer bob = newServerPlayer(helper);
+        profileOf(helper, alice);
+
+        Zombie zombie = new Zombie(helper.getLevel());
+        helper.assertTrue(CombatEventHandler.isValidOffensiveTarget(alice, zombie), "Zombie must be a valid target");
+        helper.assertTrue(CombatEventHandler.isValidOffensiveTarget(alice, bob),
+                "Un-teamed opposing players must remain valid PvP targets");
+
+        ArmorStand stand = new ArmorStand(helper.getLevel(), 0.0D, 0.0D, 0.0D);
+        helper.assertTrue(!CombatEventHandler.isValidOffensiveTarget(alice, stand), "ArmorStand must be rejected");
+
+        Wolf pet = new Wolf(EntityType.WOLF, helper.getLevel());
+        pet.setOwnerUUID(alice.getUUID());
+        helper.assertTrue(!CombatEventHandler.isValidOffensiveTarget(alice, pet), "Own tamed wolf must be rejected");
+
+        // Full event pipeline: Lifesteal must NOT heal when hitting an ArmorStand.
+        ProfileService.unlockRune(alice, SkyllaRunes.LIFESTEAL_ID, DiscoverySource.COMMAND);
+        ProfileService.setRuneActive(alice, SkyllaRunes.LIFESTEAL_ID, true);
+        alice.setHealth(10.0F);
+        LivingDamageEvent hitStand = new LivingDamageEvent(stand, alice.damageSources().playerAttack(alice), 4.0F);
+        MinecraftForge.EVENT_BUS.post(hitStand);
+        helper.assertTrue(Math.abs(alice.getHealth() - 10.0F) < EPS, "Hitting an ArmorStand must not trigger Lifesteal");
+
+        // Scoreboard teammates cannot be farmed for Lifesteal or Aegis cooldown burns.
+        var scoreboard = helper.getLevel().getScoreboard();
+        var team = scoreboard.addPlayerTeam("skylla_v011");
+        try {
+            scoreboard.addPlayerToTeam(alice.getScoreboardName(), team);
+            scoreboard.addPlayerToTeam(bob.getScoreboardName(), team);
+            helper.assertTrue(!CombatEventHandler.isValidOffensiveTarget(alice, bob),
+                    "Scoreboard teammate must be rejected for offensive runes");
+            LivingDamageEvent hitAlly = new LivingDamageEvent(bob, alice.damageSources().playerAttack(alice), 4.0F);
+            MinecraftForge.EVENT_BUS.post(hitAlly);
+            helper.assertTrue(Math.abs(alice.getHealth() - 10.0F) < EPS, "Hitting an ally must not heal via Lifesteal");
+
+            AegisAbility.clearPlayer(bob.getUUID());
+            ProfileService.unlockRune(bob, SkyllaRunes.AEGIS_ID, DiscoverySource.COMMAND);
+            ProfileService.setRuneActive(bob, SkyllaRunes.AEGIS_ID, true);
+            LivingDamageEvent allyHitsAegis = new LivingDamageEvent(bob, alice.damageSources().playerAttack(alice), 10.0F);
+            MinecraftForge.EVENT_BUS.post(allyHitsAegis);
+            helper.assertTrue(AegisAbility.remainingCooldownTicks(bob) == 0L,
+                    "Allied hits must never burn Aegis cooldown");
+        } finally {
+            scoreboard.removePlayerTeam(team);
+            AegisAbility.clearPlayer(bob.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void discovery_per_rune_fallback_and_single_roll_per_kill(final GameTestHelper helper) {
+        var savedRules = new java.util.ArrayList<>(DiscoveryService.rules());
+        ServerPlayer player = mockPlayerAt(helper);
+        PlayerRuneProfile profile = profileOf(helper, player);
+        try {
+            // Two overlapping Aegis rules on Elder Guardian: only the first (sorted by ID) rolls once.
+            DiscoveryRule a1 = new DiscoveryRule(Skylla.id("test/a_aegis"), DiscoverySource.ENTITY_KILL,
+                    SkyllaRunes.AEGIS_ID, java.util.Set.of(EntityType.getKey(EntityType.ELDER_GUARDIAN)),
+                    null, null, 1.0D);
+            DiscoveryRule a2 = new DiscoveryRule(Skylla.id("test/b_aegis"), DiscoverySource.ENTITY_KILL,
+                    SkyllaRunes.AEGIS_ID, java.util.Set.of(EntityType.getKey(EntityType.ELDER_GUARDIAN)),
+                    null, null, 1.0D);
+            DiscoveryService.installRulesForTesting(java.util.List.of(a2, a1));
+
+            ElderGuardian guardian = new ElderGuardian(EntityType.ELDER_GUARDIAN, helper.getLevel());
+            DiscoveryService.onEntityKilledByPlayer(player, guardian);
+            helper.assertTrue(profile.isOwned(SkyllaRunes.AEGIS_ID), "100% Elder Guardian rule must unlock Aegis");
+            helper.assertTrue(profile.discoveryProgress().getOrDefault(Skylla.id("test/a_aegis"), 0L) == 1L
+                            && profile.discoveryProgress().getOrDefault(Skylla.id("test/b_aegis"), 0L) == 0L,
+                    "At most one datapack rule per rune may roll per kill");
+            helper.assertTrue(profile.discoveryProgress().getOrDefault(Skylla.id("fallback/boss_kills"), 0L) == 1L,
+                    "Aegis datapack rule must NOT suppress Shura boss fallback progress");
+
+            // Datapack rule targeting Lifesteal on zombies DOES suppress Lifesteal's undead fallback.
+            DiscoveryRule ls = new DiscoveryRule(Skylla.id("test/ls_zombie"), DiscoverySource.ENTITY_KILL,
+                    SkyllaRunes.LIFESTEAL_ID, java.util.Set.of(EntityType.getKey(EntityType.ZOMBIE)),
+                    null, null, 0.0D);
+            DiscoveryService.installRulesForTesting(java.util.List.of(ls));
+            DiscoveryService.onEntityKilledByPlayer(player, new Zombie(helper.getLevel()));
+            helper.assertTrue(profile.discoveryProgress().getOrDefault(Skylla.id("test/ls_zombie"), 0L) == 1L,
+                    "Datapack Lifesteal rule must count zombie kill");
+            helper.assertTrue(profile.discoveryProgress().getOrDefault(Skylla.id("fallback/undead_kills"), 0L) == 0L,
+                    "Datapack Lifesteal rule must suppress Lifesteal undead fallback");
+        } finally {
+            DiscoveryService.installRulesForTesting(savedRules);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void profile_revision_persists_nbt_and_monotonic_clone(final GameTestHelper helper) {
+        PlayerRuneProfile original = new PlayerRuneProfile();
+        original.unlock(SkyllaRunes.LIFESTEAL_ID);
+        original.addCoins(250L);
+        long revBeforeSave = original.revision();
+        helper.assertTrue(revBeforeSave > 0L, "Mutations must bump revision");
+
+        CompoundTag nbt = original.save();
+        PlayerRuneProfile loaded = new PlayerRuneProfile();
+        loaded.load(nbt);
+        helper.assertTrue(loaded.revision() == revBeforeSave,
+                "Revision must survive NBT save/load: expected " + revBeforeSave + ", got " + loaded.revision());
+
+        PlayerRuneProfile newer = new PlayerRuneProfile();
+        newer.unlock(SkyllaRunes.AEGIS_ID);
+        newer.addCoins(10L);
+        newer.addCoins(10L);
+        newer.addCoins(10L);
+        newer.addCoins(10L); // revision > loaded.revision()
+        long newerRev = newer.revision();
+        helper.assertTrue(newerRev > loaded.revision(), "Test setup requires newer revision");
+        loaded.copyFrom(newer);
+        helper.assertTrue(loaded.revision() == newerRev, "copyFrom must adopt newer revision");
+
+        // Stale clone (e.g. older capability snapshot) must never rewind a higher revision.
+        PlayerRuneProfile stale = new PlayerRuneProfile();
+        stale.unlock(SkyllaRunes.STONEGUARD_ID);
+        long targetRev = loaded.revision();
+        loaded.copyFrom(stale);
+        helper.assertTrue(loaded.revision() >= targetRev, "copyFrom must be monotonic (never decrease revision)");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void ability_tuning_sync_and_stat_lines_match_server(final GameTestHelper helper) {
+        AbilityTuning custom = new AbilityTuning(
+                false,
+                1.25D, false,
+                7.5D, true,
+                40.0D, 20.0D, true,
+                2, 1, 160, false,
+                40.0D, 75.0D, 200L,
+                15.0D,
+                true, 50, 10L);
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            custom.encode(buf);
+            AbilityTuning decoded = AbilityTuning.decode(buf);
+            helper.assertTrue(decoded.equals(custom), "AbilityTuning wire round-trip mismatch");
+        } finally {
+            buf.release();
+        }
+
+        // Regression: Aegis stat line must be (trigger %, absorb %, cooldown s) — never swapped.
+        RuneDefinition aegis = RuneRegistry.get(SkyllaRunes.AEGIS_ID).orElseThrow();
+        String aegisLine = aegis.ability().statLines(custom).get(0).getString();
+        helper.assertTrue(aegisLine.contains("40.0%") && aegisLine.contains("75.0%") && aegisLine.contains("10.0s"),
+                "Aegis stat line must reflect synced (trigger 40%, absorb 75%, 10s CD), got: " + aegisLine);
+        helper.assertTrue(aegisLine.indexOf("40.0") < aegisLine.indexOf("75.0")
+                        && aegisLine.indexOf("75.0") < aegisLine.indexOf("10.0s"),
+                "Aegis stat arguments out of order: " + aegisLine);
+
+        RuneDefinition execution = RuneRegistry.get(SkyllaRunes.EXECUTION_ID).orElseThrow();
+        String execLine = execution.ability().statLines(custom).get(0).getString();
+        helper.assertTrue(execLine.contains("40.0%") && execLine.contains("20.0%"),
+                "Execution stat line must reflect synced tuning, got: " + execLine);
+        helper.assertTrue(execution.ability().allowsProjectiles(custom),
+                "allowsProjectiles(tuning) must reflect synced projectile policy");
+        helper.assertTrue(!execution.ability().allowsProjectiles(AbilityTuning.fromServerConfig()),
+                "Server default Execution must remain melee-only");
+
+        RuneDefinition bloodrush = RuneRegistry.get(SkyllaRunes.BLOODRUSH_ID).orElseThrow();
+        String brLine = bloodrush.ability().statLines(custom).get(0).getString();
+        helper.assertTrue(brLine.contains("III") && brLine.contains("II") && brLine.contains("8.0s"),
+                "Bloodrush stat line must show Speed III + Strength II (8.0s), got: " + brLine);
+
+        helper.assertTrue(custom.tomeSalvageCoins(600L) == 300L, "50% of 600 = 300");
+        helper.assertTrue(custom.tomeSalvageCoins(10L) == 10L, "Minimum salvage floor 10 respected");
+        helper.assertTrue(custom.tomeSalvageCoins(Long.MAX_VALUE) == Long.MAX_VALUE / 2L,
+                "50% of Long.MAX_VALUE must not overflow");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void rune_list_filter_search_sort_and_spoiler_safety(final GameTestHelper helper) {
+        var all = RuneRegistry.all();
+        // Spoiler safety: undiscovered Aegis cannot be found by searching its hidden name/rarity/ID,
+        // but CAN be found by its public category or the ??? placeholder.
+        helper.assertTrue(!RuneListFilter.matchesQuery(
+                RuneRegistry.get(SkyllaRunes.AEGIS_ID).orElseThrow(), "aegis", false, "???", "Bulwark"),
+                "Undiscovered rune must not match its hidden name");
+        helper.assertTrue(!RuneListFilter.matchesQuery(
+                RuneRegistry.get(SkyllaRunes.AEGIS_ID).orElseThrow(), "legendary", false, "???", "Bulwark"),
+                "Undiscovered rune must not match its hidden rarity");
+        helper.assertTrue(RuneListFilter.matchesQuery(
+                RuneRegistry.get(SkyllaRunes.AEGIS_ID).orElseThrow(), "bulwark", false, "???", "Bulwark"),
+                "Undiscovered rune must match its visible category");
+        helper.assertTrue(RuneListFilter.matchesQuery(
+                RuneRegistry.get(SkyllaRunes.AEGIS_ID).orElseThrow(), "???", false, "???", "Bulwark"),
+                "Undiscovered rune must match ??? query");
+        helper.assertTrue(RuneListFilter.matchesQuery(
+                RuneRegistry.get(SkyllaRunes.AEGIS_ID).orElseThrow(), "aegis", true, "Aegis", "Bulwark"),
+                "Discovered rune must match its name case-insensitively");
+
+        java.util.Set<ResourceLocation> owned = java.util.Set.of(SkyllaRunes.STONEGUARD_ID, SkyllaRunes.SHURA_ID);
+        java.util.function.Function<RuneDefinition, String> nameFn =
+                def -> net.minecraft.network.chat.Component.translatable(def.translationKey()).getString();
+        java.util.function.Function<RuneDefinition, String> catFn =
+                def -> net.minecraft.network.chat.Component.translatable(def.category().translationKey()).getString();
+        java.util.function.ToLongFunction<RuneDefinition> priceFn = RuneMetadataService::storePrice;
+
+        var byName = RuneListFilter.apply(all, "", d -> true, nameFn, catFn,
+                RuneListFilter.SortMode.NAME, priceFn, owned::contains, d -> false, true);
+        for (int i = 1; i < byName.size(); i++) {
+            helper.assertTrue(nameFn.apply(byName.get(i - 1)).compareTo(nameFn.apply(byName.get(i))) < 0,
+                    "NAME sort must be alphabetical: " + byName.stream().map(nameFn).toList());
+        }
+
+        var byPrice = RuneListFilter.apply(all, "", d -> true, nameFn, catFn,
+                RuneListFilter.SortMode.PRICE, priceFn, owned::contains, d -> false, true);
+        for (int i = 1; i < byPrice.size(); i++) {
+            helper.assertTrue(priceFn.applyAsLong(byPrice.get(i - 1)) <= priceFn.applyAsLong(byPrice.get(i)),
+                    "PRICE sort must be ascending");
+        }
+        helper.assertTrue(byPrice.get(0).id().equals(SkyllaRunes.LIFESTEAL_ID)
+                && byPrice.get(byPrice.size() - 1).id().equals(SkyllaRunes.AEGIS_ID),
+                "Price sort endpoints should be Lifesteal (500) -> Aegis (2200)");
+
+        // Collection STATUS sort: owned first, active before inactive within owned.
+        var collectionStatus = RuneListFilter.apply(all, "", d -> true, nameFn, catFn,
+                RuneListFilter.SortMode.STATUS, priceFn, owned::contains,
+                d -> d.id().equals(SkyllaRunes.STONEGUARD_ID), true);
+        helper.assertTrue(collectionStatus.get(0).id().equals(SkyllaRunes.STONEGUARD_ID)
+                && collectionStatus.get(1).id().equals(SkyllaRunes.SHURA_ID),
+                "Collection STATUS sort must put active owned Stoneguard then owned Shura first");
+
+        // Store STATUS sort: unowned first so remaining purchases surface at the top.
+        var storeStatus = RuneListFilter.apply(all, "", d -> true, nameFn, catFn,
+                RuneListFilter.SortMode.STATUS, priceFn, owned::contains, d -> false, false);
+        helper.assertTrue(!owned.contains(storeStatus.get(0).id()), "Store STATUS sort must put unowned first");
+        helper.assertTrue(owned.contains(storeStatus.get(storeStatus.size() - 1).id()),
+                "Store STATUS sort must put owned last");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void hud_status_math_and_client_rune_status_countdown(final GameTestHelper helper) {
+        ClientRuneStatusCache.clear();
+        helper.assertTrue(!ClientRuneStatusCache.isSynced()
+                && ClientRuneStatusCache.remainingAegisCooldownTicks(500L) == 0L, "Unsynced cache must report 0 CD");
+        ClientRuneStatusCache.accept(1000L, 400L);
+        helper.assertTrue(ClientRuneStatusCache.isSynced(), "Cache must be synced after accept");
+        helper.assertTrue(ClientRuneStatusCache.remainingAegisCooldownTicks(1000L) == 400L, "At sync: 400 ticks left");
+        helper.assertTrue(ClientRuneStatusCache.remainingAegisCooldownTicks(1150L) == 250L, "After 150t: 250 ticks left");
+        helper.assertTrue(ClientRuneStatusCache.remainingAegisCooldownTicks(1400L) == 0L, "At expiry: 0 ticks left");
+        helper.assertTrue(ClientRuneStatusCache.remainingAegisCooldownTicks(9999L) == 0L, "Past expiry: 0 ticks left");
+        helper.assertTrue(ClientRuneStatusCache.remainingAegisCooldownTicks(50L) == 400L,
+                "Clock regression (dimension/world change) must clamp safely without underflow");
+        ClientRuneStatusCache.clear();
+        helper.assertTrue(!ClientRuneStatusCache.isSynced(), "clear() must reset sync state");
+
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            S2CSyncRuneStatusPacket pkt = new S2CSyncRuneStatusPacket(12_345L, 400L);
+            pkt.encode(buf);
+            helper.assertTrue(S2CSyncRuneStatusPacket.decode(buf).equals(pkt), "Rune status packet round-trip failed");
+        } finally {
+            buf.release();
+        }
+
+        helper.assertTrue(HudStatusMath.formatSeconds(0L).equals("0.0s"), "0 ticks -> 0.0s");
+        helper.assertTrue(HudStatusMath.formatSeconds(1L).equals("0.1s"), "1 tick -> 0.1s");
+        helper.assertTrue(HudStatusMath.formatSeconds(30L).equals("1.5s"), "30 ticks -> 1.5s");
+        helper.assertTrue(HudStatusMath.formatSeconds(199L).equals("10.0s"), "199 ticks -> 10.0s");
+        helper.assertTrue(HudStatusMath.formatSeconds(201L).equals("11s"), "201 ticks -> 11s (ceil whole seconds)");
+        helper.assertTrue(HudStatusMath.formatSeconds(400L).equals("20s"), "400 ticks -> 20s");
+
+        MobEffectInstance speedSurge = new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 60, 1, false, true, true);
+        MobEffectInstance strengthSurge = new MobEffectInstance(MobEffects.DAMAGE_BOOST, 85, 0, false, true, true);
+        helper.assertTrue(HudStatusMath.surgeRemainingTicks(speedSurge, strengthSurge, 1, 0, 100) == 85,
+                "Surge remaining must take max(speed, strength) = 85");
+        MobEffectInstance beaconSpeed = new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 400, 1, false, true, true);
+        helper.assertTrue(!HudStatusMath.isBloodrushSurge(beaconSpeed, 1, 100),
+                "Long beacon/potion Speed II (> surge window) must not show as Bloodrush");
+        MobEffectInstance wrongAmp = new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 60, 2, false, true, true);
+        helper.assertTrue(!HudStatusMath.isBloodrushSurge(wrongAmp, 1, 100),
+                "Different amplifier must not count as Bloodrush");
+        helper.assertTrue(Math.abs(HudStatusMath.progressFraction(100L, 400L) - 0.25D) < 1.0E-9D,
+                "100/400 progress = 0.25");
+        helper.assertTrue(HudStatusMath.progressFraction(10L, 0L) == 0.0D, "Zero total duration = 0 progress");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void chest_bounded_long_uniformity_and_effective_cashback(final GameTestHelper helper) {
+        RandomSource rng = RandomSource.create(0xB0A7_2026L);
+        long pow2 = 1L << 33;
+        long nonPow2 = (long) Integer.MAX_VALUE + 123_457L;
+        long[] buckets = new long[3];
+        int trials = 30_000;
+        for (int i = 0; i < trials; i++) {
+            long p = ChestService.nextLongBounded(rng, pow2);
+            helper.assertTrue(p >= 0L && p < pow2, "Power-of-two bound out of range: " + p);
+            long v = ChestService.nextLongBounded(rng, nonPow2);
+            helper.assertTrue(v >= 0L && v < nonPow2, "Non-power-of-two bound out of range: " + v);
+            buckets[(int) (v * 3L / nonPow2)]++;
+        }
+        // Expected 10,000 per bucket; sigma = sqrt(30000 * 1/3 * 2/3) ~ 81.6; +/-700 is >8.5 sigma.
+        for (int b = 0; b < 3; b++) {
+            helper.assertTrue(Math.abs(buckets[b] - 10_000L) <= 700L,
+                    "nextLongBounded bucket " + b + " biased: " + java.util.Arrays.toString(buckets));
+        }
+        for (long invalid : new long[]{0L, -1L, Long.MIN_VALUE}) {
+            boolean threw = false;
+            try {
+                ChestService.nextLongBounded(rng, invalid);
+            } catch (IllegalArgumentException expected) {
+                threw = true;
+            }
+            helper.assertTrue(threw, "nextLongBounded must reject bound " + invalid);
+        }
+
+        // Tier with a disabled/unknown rune (weight 50) + known Stoneguard (weight 30) + cb20 (weight 20):
+        // effective total = 50, so cashbackProbabilities must report 20/50 = 40% (not 20/100 = 20%).
+        ChestTier partial = new ChestTier(
+                Skylla.id("test_partial"), 200L, true, 0xFFFFFF,
+                java.util.Map.of(SkyllaRunes.STONEGUARD_ID, 30, Skylla.id("removed_rune"), 50),
+                0, 20, 0, 50);
+        var probs = ChestService.cashbackProbabilities(partial);
+        helper.assertTrue(Math.abs(probs.get(1) - 40.0D) < 1.0E-9D,
+                "cashbackProbabilities must use effective weight (40.0%), got " + probs);
+        helper.assertTrue(Math.abs(probs.get(0) + probs.get(1) + probs.get(2) - 40.0D) < 1.0E-9D,
+                "Cashback band shares must sum to 40.0%");
+
+        var info = S2CSyncEconomyPacket.ChestTierInfo.fromTier(partial);
+        helper.assertTrue(Math.abs(info.effectiveRuneChancePercent(id -> id.equals(SkyllaRunes.STONEGUARD_ID)) - 60.0D)
+                < 1.0E-9D, "Client effectiveRuneChancePercent must report 60.0%");
+        helper.assertTrue(info.effectiveTotalWeight(id -> id.equals(SkyllaRunes.STONEGUARD_ID)) == 50L,
+                "Client effectiveTotalWeight must equal 50");
         helper.succeed();
     }
 }

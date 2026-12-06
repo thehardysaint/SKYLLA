@@ -30,16 +30,16 @@ public final class BloodrushAbility implements RuneAbility {
     }
 
     @Override
-    public boolean allowsProjectiles() {
-        return SkyllaConfig.bloodrushAllowProjectiles();
+    public boolean allowsProjectiles(final AbilityTuning tuning) {
+        return tuning.bloodrushAllowProjectiles();
     }
 
     @Override
-    public List<Component> statLines() {
+    public List<Component> statLines(final AbilityTuning tuning) {
         return List.of(Component.translatable("gui.skylla.stat.bloodrush",
-                romanLevel(SkyllaConfig.bloodrushSpeedAmplifier()),
-                romanLevel(SkyllaConfig.bloodrushStrengthAmplifier()),
-                RuneMath.formatDecimal(SkyllaConfig.bloodrushDurationSeconds())));
+                romanLevel(tuning.bloodrushSpeedAmplifier()),
+                romanLevel(tuning.bloodrushStrengthAmplifier()),
+                RuneMath.formatDecimal(tuning.bloodrushDurationSeconds())));
     }
 
     @Override
@@ -104,7 +104,7 @@ public final class BloodrushAbility implements RuneAbility {
         return true;
     }
 
-    static String romanLevel(final int amplifier) {
+    public static String romanLevel(final int amplifier) {
         int level = Math.max(1, Math.min(10, amplifier + 1));
         String[] numerals = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"};
         return numerals[level - 1];

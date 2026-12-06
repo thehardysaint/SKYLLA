@@ -36,5 +36,6 @@ public final class SkyllaClientEvents {
     public static void onClientLoggingOut(final ClientPlayerNetworkEvent.LoggingOut event) {
         ClientProfileCache.clear();
         ClientEconomyCache.clear();
+        ClientRuneStatusCache.clear();
     }
 }

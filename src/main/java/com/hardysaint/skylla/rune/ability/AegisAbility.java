@@ -2,6 +2,7 @@ package com.hardysaint.skylla.rune.ability;
 
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.event.RuneTriggerEffects;
+import com.hardysaint.skylla.network.RuneStatusService;
 import com.hardysaint.skylla.rune.SkyllaRunes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -30,11 +31,12 @@ public final class AegisAbility implements RuneAbility {
     }
 
     @Override
-    public List<Component> statLines() {
+    public List<Component> statLines(final AbilityTuning tuning) {
+        // Template: "Heavy hits (>=%s%% max HP): -%s%% dmg · %ss CD" -> (trigger %, absorb %, cooldown s).
         return List.of(Component.translatable("gui.skylla.stat.aegis",
-                RuneMath.formatDecimal(SkyllaConfig.aegisAbsorbPercent()),
-                RuneMath.formatDecimal(SkyllaConfig.aegisTriggerMaxHealthPercent()),
-                RuneMath.formatDecimal(SkyllaConfig.aegisCooldownSeconds())));
+                RuneMath.formatDecimal(tuning.aegisTriggerMaxHealthPercent()),
+                RuneMath.formatDecimal(tuning.aegisAbsorbPercent()),
+                RuneMath.formatDecimal(tuning.aegisCooldownSeconds())));
     }
 
     @Override
@@ -57,6 +59,7 @@ public final class AegisAbility implements RuneAbility {
             long cooldown = SkyllaConfig.aegisCooldownTicks();
             long readyAt = now > Long.MAX_VALUE - cooldown ? Long.MAX_VALUE : now + cooldown;
             READY_AT_TICK.put(victim.getUUID(), readyAt);
+            RuneStatusService.sync(victim);
             RuneTriggerEffects.onAegis(victim);
         }
     }

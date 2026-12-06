@@ -85,8 +85,15 @@ public final class SkyllaConfig {
     private static final ForgeConfigSpec.ConfigValue<java.util.List<? extends String>> SELL_VALUE_OVERRIDES;
 
     private static final ForgeConfigSpec.BooleanValue ENTITY_KILL_DISCOVERY_ENABLED;
+    private static final ForgeConfigSpec.BooleanValue ADVANCEMENT_DISCOVERY_ENABLED;
     private static final ForgeConfigSpec.DoubleValue LIFESTEAL_KILL_DISCOVERY_CHANCE_PERCENT;
     private static final ForgeConfigSpec.DoubleValue SHURA_KILL_DISCOVERY_CHANCE_PERCENT;
+
+    private static final ForgeConfigSpec.BooleanValue TOME_WORLD_LOOT_ENABLED;
+    private static final ForgeConfigSpec.DoubleValue TOME_LOOT_CHANCE_MULTIPLIER;
+    private static final ForgeConfigSpec.IntValue TOME_SALVAGE_PERCENT_OF_STORE_PRICE;
+    private static final ForgeConfigSpec.LongValue TOME_MINIMUM_SALVAGE_COINS;
+    private static final ForgeConfigSpec.BooleanValue TOME_ALLOW_DUPLICATE_SALVAGE;
 
     public enum ShuraHealMode {
         /** Restore health up to the player's current maximum health (initial SKYLLA behavior). */
@@ -273,6 +280,7 @@ public final class SkyllaConfig {
                                 "minecraft:dragon_egg",
                                 "minecraft:elytra",
                                 "minecraft:spawner",
+                                "skylla:sealed_rune",
                                 "#minecraft:shulker_boxes"),
                         entry -> entry instanceof String s && !s.isBlank());
         SELL_VALUE_OVERRIDES = builder
@@ -289,6 +297,9 @@ public final class SkyllaConfig {
         ENTITY_KILL_DISCOVERY_ENABLED = builder
                 .comment("Allow eligible hostile mob kills to discover/unlock runes using datapack rules and fallback chances.")
                 .define("entityKillDiscoveryEnabled", true);
+        ADVANCEMENT_DISCOVERY_ENABLED = builder
+                .comment("Allow earning matching advancements to unlock runes via datapack advancement rules.")
+                .define("advancementDiscoveryEnabled", true);
         LIFESTEAL_KILL_DISCOVERY_CHANCE_PERCENT = builder
                 .comment("Fallback chance (percent) for an unowned Lifesteal rune to drop from undead hostile kills "
                         + "when no datapack rule overrides the entity. 0 disables the fallback.")
@@ -297,6 +308,25 @@ public final class SkyllaConfig {
                 .comment("Fallback chance (percent) for an unowned Shura rune to drop from boss kills "
                         + "(Ender Dragon, Wither, Warden, Elder Guardian) when no datapack rule overrides the entity.")
                 .defineInRange("shuraKillChancePercent", 2.0D, 0.0D, 100.0D);
+
+        builder.comment("Sealed Rune Tomes found in world loot chests (data/<namespace>/skylla/loot/*.json)").push("tomes");
+        TOME_WORLD_LOOT_ENABLED = builder
+                .comment("Inject Sealed Rune Tomes into vanilla/datapack loot tables configured in skylla/loot/*.json.")
+                .define("worldLootEnabled", true);
+        TOME_LOOT_CHANCE_MULTIPLIER = builder
+                .comment("Global multiplier on all datapack tome drop chances (1.0 = default, 0.0 = no world tome drops).")
+                .defineInRange("globalChanceMultiplier", 1.0D, 0.0D, 5.0D);
+        TOME_ALLOW_DUPLICATE_SALVAGE = builder
+                .comment("If true, deciphering a Sealed Rune for an already-owned rune converts it into Runic Coins. "
+                        + "If false, duplicate tomes are not consumed and deciphering is refused.")
+                .define("allowDuplicateSalvage", true);
+        TOME_SALVAGE_PERCENT_OF_STORE_PRICE = builder
+                .comment("Duplicate tome salvage payout as a percentage of the rune's effective Rune Store price.")
+                .defineInRange("salvagePercentOfStorePrice", 35, 0, 100);
+        TOME_MINIMUM_SALVAGE_COINS = builder
+                .comment("Minimum Runic Coins awarded when salvaging a duplicate Sealed Rune (when percent > 0).")
+                .defineInRange("minimumSalvageCoins", 25L, 0L, 1_000_000_000L);
+        builder.pop();
         builder.pop();
 
         SERVER_SPEC = builder.build();
@@ -509,7 +539,53 @@ public final class SkyllaConfig {
     }
 
     public static boolean entityKillDiscoveryEnabled() {
-        return ENTITY_KILL_DISCOVERY_ENABLED.get();
+        return !SERVER_SPEC.isLoaded() || Boolean.TRUE.equals(ENTITY_KILL_DISCOVERY_ENABLED.get());
+    }
+
+    public static boolean advancementDiscoveryEnabled() {
+        return !SERVER_SPEC.isLoaded() || Boolean.TRUE.equals(ADVANCEMENT_DISCOVERY_ENABLED.get());
+    }
+
+    public static boolean tomeWorldLootEnabled() {
+        return !SERVER_SPEC.isLoaded() || Boolean.TRUE.equals(TOME_WORLD_LOOT_ENABLED.get());
+    }
+
+    public static double tomeLootChanceMultiplier() {
+        return SERVER_SPEC.isLoaded() ? clampDouble(TOME_LOOT_CHANCE_MULTIPLIER.get(), 0.0D, 5.0D) : 1.0D;
+    }
+
+    public static boolean tomeAllowDuplicateSalvage() {
+        return !SERVER_SPEC.isLoaded() || Boolean.TRUE.equals(TOME_ALLOW_DUPLICATE_SALVAGE.get());
+    }
+
+    public static int tomeSalvagePercentOfStorePrice() {
+        return SERVER_SPEC.isLoaded()
+                ? Math.max(0, Math.min(100, TOME_SALVAGE_PERCENT_OF_STORE_PRICE.get()))
+                : 35;
+    }
+
+    public static long tomeMinimumSalvageCoins() {
+        return SERVER_SPEC.isLoaded()
+                ? Math.max(0L, Math.min(1_000_000_000L, TOME_MINIMUM_SALVAGE_COINS.get()))
+                : 25L;
+    }
+
+    /** Overflow-safe salvage payout for a duplicate Sealed Rune whose rune has the given store price. */
+    public static long tomeSalvageCoins(final long storePrice) {
+        long price = Math.max(0L, storePrice);
+        if (!tomeAllowDuplicateSalvage()) {
+            return 0L;
+        }
+        int percent = tomeSalvagePercentOfStorePrice();
+        if (percent <= 0) {
+            return 0L;
+        }
+        return Math.max(tomeMinimumSalvageCoins(), floorPercent(price, percent));
+    }
+
+    private static long floorPercent(final long price, final int percent) {
+        int clamped = Math.max(0, Math.min(100, percent));
+        return (price / 100L) * clamped + ((price % 100L) * clamped) / 100L;
     }
 
     public static double lifestealKillDiscoveryChanceFraction() {

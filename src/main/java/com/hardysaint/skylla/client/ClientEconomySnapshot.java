@@ -4,6 +4,8 @@ import com.hardysaint.skylla.economy.ItemValueService;
 import com.hardysaint.skylla.economy.SaleQuote;
 import com.hardysaint.skylla.economy.SaleResult;
 import com.hardysaint.skylla.network.packet.S2CSyncEconomyPacket;
+import com.hardysaint.skylla.rune.RuneRegistry;
+import com.hardysaint.skylla.rune.ability.AbilityTuning;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -33,7 +35,8 @@ public record ClientEconomySnapshot(
         List<S2CSyncEconomyPacket.ChestTierInfo> chestTiers,
         Map<ResourceLocation, Long> itemValues,
         Set<ResourceLocation> blacklistedItems,
-        Set<ResourceLocation> blacklistedTags
+        Set<ResourceLocation> blacklistedTags,
+        AbilityTuning tuning
 ) {
     public record Listing(long price, boolean purchasable, boolean enabled, String discoveryHintKey) {
     }
@@ -41,7 +44,17 @@ public record ClientEconomySnapshot(
     public static ClientEconomySnapshot unsynced() {
         return new ClientEconomySnapshot(
                 false, false, false, false, false, true, true, false, 1.0D,
-                Map.of(), List.of(), Map.of(), Set.of(), Set.of());
+                Map.of(), List.of(), Map.of(), Set.of(), Set.of(), AbilityTuning.fromServerConfig());
+    }
+
+    /** Authoritative activation rule when synced; local config fallback before first sync. */
+    public boolean requireActivation() {
+        return synced ? tuning.requireActivation() : com.hardysaint.skylla.config.SkyllaConfig.requireActivation();
+    }
+
+    /** Server-synced tuning for stat lines/HUD/tooltips when synced; local defaults otherwise. */
+    public AbilityTuning displayTuning() {
+        return synced ? tuning : AbilityTuning.fromServerConfig();
     }
 
     public Optional<S2CSyncEconomyPacket.ChestTierInfo> chestTier(final ResourceLocation tierId) {
@@ -59,7 +72,15 @@ public record ClientEconomySnapshot(
 
     public boolean isRuneEnabled(final ResourceLocation runeId) {
         Listing listing = listings.get(runeId);
-        return listing == null || listing.enabled();
+        if (listing != null) {
+            return listing.enabled();
+        }
+        return !synced;
+    }
+
+    /** Mirrors server ChestService eligibility: currently registered in RuneRegistry and enabled. */
+    public boolean isRuneEligibleForChests(final ResourceLocation runeId) {
+        return RuneRegistry.contains(runeId) && isRuneEnabled(runeId);
     }
 
     public String discoveryHintKey(final ResourceLocation runeId, final String fallback) {

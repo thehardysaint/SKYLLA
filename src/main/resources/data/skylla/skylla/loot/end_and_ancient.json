@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "loot_tables": [
+    "minecraft:chests/end_city_treasure",
+    "minecraft:chests/ancient_city",
+    "minecraft:chests/ancient_city_ice_box"
+  ],
+  "chance_percent": 14.0,
+  "count": 1,
+  "runes": {
+    "skylla:aegis": 40,
+    "skylla:shura": 35,
+    "skylla:lifesteal": 25
+  }
+}

@@ -3,6 +3,7 @@ package com.hardysaint.skylla.client;
 import com.hardysaint.skylla.network.packet.S2CChestOpenedPacket;
 import com.hardysaint.skylla.network.packet.S2CSyncEconomyPacket;
 import com.hardysaint.skylla.network.packet.S2CSyncProfilePacket;
+import com.hardysaint.skylla.network.packet.S2CSyncRuneStatusPacket;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.LinkedHashMap;
@@ -48,11 +49,16 @@ public final class ClientPacketHandlers {
                 packet.chestTiers(),
                 packet.itemValues(),
                 packet.blacklistedItems(),
-                packet.blacklistedTags()
+                packet.blacklistedTags(),
+                packet.tuning()
         ));
     }
 
     public static void handleChestOpened(final S2CChestOpenedPacket packet) {
         ClientEconomyCache.acceptChestReveal(packet);
+    }
+
+    public static void handleRuneStatusSync(final S2CSyncRuneStatusPacket packet) {
+        ClientRuneStatusCache.accept(packet.serverGameTime(), packet.aegisCooldownTicks());
     }
 }

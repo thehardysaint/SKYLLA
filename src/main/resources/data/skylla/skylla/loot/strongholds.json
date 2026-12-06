@@ -1,0 +1,15 @@
+{
+  "enabled": true,
+  "loot_tables": [
+    "minecraft:chests/stronghold_library",
+    "minecraft:chests/stronghold_crossing",
+    "minecraft:chests/stronghold_corridor"
+  ],
+  "chance_percent": 10.0,
+  "count": 1,
+  "runes": {
+    "skylla:lifesteal": 35,
+    "skylla:bloodrush": 35,
+    "skylla:aegis": 30
+  }
+}
