@@ -401,9 +401,25 @@ without losing context. Nothing is marked "verified" here until an actual build/
     preserving coins/runes/activations and resetting Aegis cooldown.
 
 ### v0.1.0 Build / Test History
-- **PENDING CI VERIFICATION** — static checks pass locally (`68 Java classes checked`, including dynamic
-  rune/category/chest completeness); awaiting GitHub Actions `./gradlew build` + `runGameTestServer`
-  before marking M7 verified or tagging `v0.1.0`.
+- `d8f939c` (Build `47640944137`): `build` + static checks passed (`68 Java classes`); GameTests 19/22.
+  Three test-harness issues surfaced (not production logic):
+  1. Cows have 10 max HP by default, so `6.0/10.0 = 60%` was above Execution's 30% threshold → set
+     `Attributes.MAX_HEALTH` base value to `20.0` on the Cow before `setHealth(6.0F)`.
+  2. `ServerPlayer.onEffectAdded` dereferences `this.connection` without a null check → unconnected mock
+     players NPE when applying potion effects. Guarded `BloodrushAbility.onValidKill` with
+     `killer.connection == null`, extracted pure `shouldApplyOrRefresh(...)`, and widened `applyOrRefresh`
+     to `LivingEntity` so real effect add/refresh/no-downgrade runs on a live Cow.
+  3. Unplaced mock `ServerPlayer.hurt()` returns `false` (never registered via `PlayerList.placeNewPlayer`)
+     → `MinecraftForge.EVENT_BUS.post(LivingDamageEvent(player, ...))` already exercises the real ASM-
+     registered `CombatEventHandler` on a `ServerPlayer`; added direct static handler assertion too.
+- `35103cf` (`47641811385`) → `4095b46` (`47642289793`) → `ba28abd` (`47642786732`): Execution &
+  Stoneguard/Aegis green (21/22); Bloodrush test-setup bug remained because `addEffect(Speed II, 40)`
+  on top of Speed II @ 100 merges via `MobEffectInstance.update` (`max(100, 40)`), leaving 100 ticks.
+  Seeded the expiring effect via `removeEffect` first; `applyOrRefresh` replaces via `removeEffect` +
+  `addEffect` rather than depending on 1.20.1 `hiddenEffect` merge return semantics.
+- `28cd956` (Build **`47643038339`**): **PASS** — static checks, `./gradlew build`
+  (`skylla-0.1.0-forge-1.20.1.jar`, 243,508 bytes), and **22/22 GameTests** on headless Forge dedicated
+  server. Milestone 7 verified in CI; only manual OpenGL GUI / human 2-player playtest remain outside CI.
 
 ### Known Limitations / Not Yet Implemented (v0.1.0)
 - **In-client OpenGL visual QA & human 2-player playtest (M6):** server-side PvP, defense, buffs, chest
