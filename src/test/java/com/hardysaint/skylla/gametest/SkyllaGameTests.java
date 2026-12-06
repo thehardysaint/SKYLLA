@@ -1505,7 +1505,8 @@ public final class SkyllaGameTests {
         long newerRev = newer.revision();
         helper.assertTrue(newerRev > loaded.revision(), "Test setup requires newer revision");
         loaded.copyFrom(newer);
-        helper.assertTrue(loaded.revision() == newerRev, "copyFrom must adopt newer revision");
+        helper.assertTrue(loaded.revision() == newerRev + 1L,
+                "copyFrom must adopt newer revision and touch once (" + (newerRev + 1L) + "), got " + loaded.revision());
 
         // Stale clone (e.g. older capability snapshot) must never rewind a higher revision.
         PlayerRuneProfile stale = new PlayerRuneProfile();
@@ -1594,15 +1595,17 @@ public final class SkyllaGameTests {
                 def -> net.minecraft.network.chat.Component.translatable(def.category().translationKey()).getString();
         java.util.function.ToLongFunction<RuneDefinition> priceFn = RuneMetadataService::storePrice;
 
+        java.util.function.Predicate<RuneDefinition> ownedFn = def -> owned.contains(def.id());
+
         var byName = RuneListFilter.apply(all, "", d -> true, nameFn, catFn,
-                RuneListFilter.SortMode.NAME, priceFn, owned::contains, d -> false, true);
+                RuneListFilter.SortMode.NAME, priceFn, ownedFn, d -> false, true);
         for (int i = 1; i < byName.size(); i++) {
             helper.assertTrue(nameFn.apply(byName.get(i - 1)).compareTo(nameFn.apply(byName.get(i))) < 0,
                     "NAME sort must be alphabetical: " + byName.stream().map(nameFn).toList());
         }
 
         var byPrice = RuneListFilter.apply(all, "", d -> true, nameFn, catFn,
-                RuneListFilter.SortMode.PRICE, priceFn, owned::contains, d -> false, true);
+                RuneListFilter.SortMode.PRICE, priceFn, ownedFn, d -> false, true);
         for (int i = 1; i < byPrice.size(); i++) {
             helper.assertTrue(priceFn.applyAsLong(byPrice.get(i - 1)) <= priceFn.applyAsLong(byPrice.get(i)),
                     "PRICE sort must be ascending");
@@ -1613,19 +1616,22 @@ public final class SkyllaGameTests {
 
         // Collection STATUS sort: owned first, active before inactive within owned.
         var collectionStatus = RuneListFilter.apply(all, "", d -> true, nameFn, catFn,
-                RuneListFilter.SortMode.STATUS, priceFn, owned::contains,
+                RuneListFilter.SortMode.STATUS, priceFn, ownedFn,
                 d -> d.id().equals(SkyllaRunes.STONEGUARD_ID), true);
         helper.assertTrue(collectionStatus.get(0).id().equals(SkyllaRunes.STONEGUARD_ID)
                 && collectionStatus.get(1).id().equals(SkyllaRunes.SHURA_ID),
                 "Collection STATUS sort must put active owned Stoneguard then owned Shura first, got "
                         + collectionStatus.stream().map(d -> d.id().getPath()).toList());
 
-        // Store STATUS sort: unowned first so remaining purchases surface at the top.
+        // Store STATUS sort: all 4 unowned first, then the 2 owned at the end.
         var storeStatus = RuneListFilter.apply(all, "", d -> true, nameFn, catFn,
-                RuneListFilter.SortMode.STATUS, priceFn, owned::contains, d -> false, false);
-        helper.assertTrue(!owned.contains(storeStatus.get(0).id()), "Store STATUS sort must put unowned first");
-        helper.assertTrue(owned.contains(storeStatus.get(storeStatus.size() - 1).id()),
-                "Store STATUS sort must put owned last");
+                RuneListFilter.SortMode.STATUS, priceFn, ownedFn, d -> false, false);
+        for (int i = 0; i < storeStatus.size(); i++) {
+            boolean expectOwned = i >= storeStatus.size() - owned.size();
+            helper.assertTrue(ownedFn.test(storeStatus.get(i)) == expectOwned,
+                    "Store STATUS sort must put all unowned before all owned, got "
+                            + storeStatus.stream().map(d -> d.id().getPath()).toList());
+        }
         helper.succeed();
     }
 
