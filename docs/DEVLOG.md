@@ -227,8 +227,21 @@ without losing context. Nothing is marked "verified" here until an actual build/
   now inspects jar manifest, `mods.toml`, lang JSON, icons, and core classes with Python `zipfile` before upload.
 
 ### v0.0.2 Build / Test History
-- Pending CI run (15 GameTests: original 12 + `rune_store_purchase_is_atomic_and_validated`,
-  `item_sale_rules_protect_gear_and_scale_durability`, `economy_sell_transactions_and_packet_roundtrip`).
+- Run `47632595949` (`9495e6b`): static checks passed; compile failed on `C2SSellItemsPacket` using a
+  value-returning switch expression inside a `Runnable` (`sellSlot` returns `SaleSummary`). Fixed in `1b92c53`
+  by using a block lambda with a switch statement.
+- Run `47632733591` (`1b92c53`): compile/jar passed (0 warnings); 13/15 GameTests passed — surfaced two real
+  1.20.1 behaviors:
+  1. `#minecraft:shulker_boxes` exists only as a **block** tag in 1.20.1 → added `ItemValueService.matchesTag`
+     (item tag OR block tag for `BlockItem`s) and unified tag IDs as `ResourceLocation` across server/packet/client.
+  2. `ServerPlayer.setGameMode` calls `onUpdateAbilities()` → `connection.send(...)` (NPE on unconnected test
+     players), and `ServerPlayer.isCreative()` reads `ServerPlayerGameMode` rather than `abilities.instabuild`.
+     Extracted pure `EconomyService.saleModeRejection(creative, spectator, allowCreative)` and verified all
+     four combinations directly plus a full 64-diamond survival stack sale (1,600 coins).
+- Run `47633151459` (`5762231`): 14/15 GameTests passed (block-tag fix verified).
+- Run `47633444294` (`dc62c92`): **PASS** — static checks (57 classes), `./gradlew build` (0 check-run
+  annotations), and **`All 15 required tests passed :)`** on headless Forge 1.20.1-47.4.27 dedicated server;
+  reobfuscated `skylla-0.0.2-forge-1.20.1.jar` uploaded as CI artifact.
 
 ### Known Limitations / Not Yet Implemented
 - **Manual client GUI / multiplayer playtest:** headless CI cannot open an OpenGL window or drive mouse
