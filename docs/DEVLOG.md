@@ -522,3 +522,100 @@ without losing context. Nothing is marked "verified" here until an actual build/
   `5` chest tiers, `5` world-loot rules, `skylla:sealed_rune` in default sell blacklist), and
   **33/33 GameTests passed** on headless Forge dedicated server. Manual OpenGL GUI/HUD visual QA and a
   human 2-player playtest remain recommended outside CI.
+
+---
+
+## Milestone 9 — v0.2.0: Astral Skill Tree & Full UI Overhaul
+
+**Goal (user-directed):** focus entirely on UI, improvements, and better UI — make the Rune Menu feel like
+a giant, infinite-like skill tree, give it maximum polish, optimize rendering, and re-verify everything
+works without weakening any server-authoritative gameplay/economy rule.
+
+### Pure, Headless-Testable Math Core (`rune/tree/*`, `HudLayoutMath`, `CoinFormat`, `SellConfirmationPolicy`)
+- **`SkillTreeNode` / `SkillTreeEdge`:** immutable world-space nodes (`NEXUS`, `CATEGORY`, `RUNE`) and
+  border-trimmed, outward-bowing quadratic-bezier edges (`TRUNK`, `BRANCH`, `ASCENSION`) with cached AABBs
+  for O(1) viewport culling and allocation-free `pointX(t)` / `pointY(t)` sampling.
+- **`SkillTreeGraph`:** deterministic layout — Nexus pinned at `(0,0)`, category sigil hubs in sorted
+  category order (diagonal quadrants for 4 categories), outward rarity-ordered rune chains, plus a dashed
+  outer Ascension ring linking category keystones. Mod-added runes are placed deterministically.
+  - Fixed-seed pairwise relaxation (up to 72 iterations) separates even 36 coincident datapack-placed nodes
+    while respecting a minimum Nexus clearance and `MAX_WORLD_RADIUS`.
+  - Optional server datapack overrides (`skill_tree: {x, y, parents}` or flat `tree_x`/`tree_y`/
+    `tree_parents`) clamp to ±2800 and ≤8 unique parents; iterative 3-color DFS strips self-loops, unknown
+    parents, and cycle back-edges so malformed datapacks never hang `ancestorsOf`.
+- **`TreeCamera`:** cursor-anchored log-space zoom (`0.30x`–`2.40x`), 4px click-vs-drag threshold support,
+  blended release inertia, soft radial spring (`SOFT_RADIUS`) + hard clamp (`HARD_RADIUS`), NaN/Infinity
+  sanitization, padded `fit`/`snapFit`, and `1 - exp(-rate * dt)` smoothing (identical at 30/60/240 Hz).
+- **`StarfieldMath` / `MinimapMath`:** power-of-two grid LOD (`step * zoom >= 18px`) and stable 64-bit-mixed
+  integer-lattice hashing (no frame-to-frame star flicker while panning); exact minimap↔world projection.
+- **`HudLayoutMath`:** 4 corner anchors, `0.75x`–`1.50x` scale snapped to `0.25`, compact square chips, and
+  stack shrinking on ultra-tiny windows (verified down to 80×60 in GameTests and 40×30 in local mirroring).
+
+### Modular Full-Window GUI Architecture (`client/gui/*`)
+- `RuneMenuScreen` is now an adaptive full-window shell hosting `MenuView` implementations:
+  `SkillTreeView` (Tree + List accessibility mode), `StoreView` (responsive card grid), `ChestsView`
+  (responsive tier cards + odds + animated reveal), and `SellView` (cached valuation + 2-step confirm).
+- Shell adapts at `<360px` / `<190px` (compact header), `<430px` / `<220px` (bottom nav strip), and
+  `<280×200` (tiny mode hiding footer hints); `RuneInspectorPanel` docks at `≥480px` (tree) / `≥450px`
+  (store) and becomes a dismissible sheet below that.
+- Widget lifecycle: shell widgets persist across view rebuilds; view widgets are removed via protected
+  `Screen.removeWidget` and cached widgets (inspector/canvas/reveal buttons) idempotently reattach via
+  `ensureViewWidget` on resize or view switch. Button-triggered mode switches defer rebuilds to the next
+  tick/render boundary so `children()` is never mutated mid-click.
+- **Input priority fix:** `super.mouseClicked` (widgets: search boxes, zoom/Fit, inspector actions, Chest
+  Open, Sell buttons, nav) runs **before** view canvas/card/slot hit-testing so canvas panning or panel
+  background clicks never swallow button clicks. `Esc` priority: Settings → search clear → search unfocus
+  → inspector sheet → close screen. `SkyllaClientEvents` checks `menu.isTextInputFocused()` before letting
+  the `L` keybind close the screen.
+- **Rendering optimization:**
+  - Graph layout, edge visuals, search spotlight/match paths, and visible lists rebuild only on input
+    revision changes — never per frame.
+  - Off-screen nodes/edges/knots culled; bezier segment count scales with on-screen length; labels always
+    draw at native GUI scale; wrapped inspector text uses a bounded 256-entry LRU cache and pre-measured
+    block heights; `RuneUiStateCache` resolves rune states, search names, and resource-checked
+    `displayIcon`s once per profile/economy revision.
+  - `GuiDraw` thick/dashed lines, arcs, and octagon outlines use rotated `GuiGraphics.fill` quads
+    (per-vertex ARGB, batched in one `RenderType.gui()` pass); tinted sprite masks flush around
+    `RenderSystem.setShaderColor` to prevent batch tint leaks; zero-area scissors are skipped.
+  - `SellView` scans the 36 main-inventory slots once per tick with a single `quote` call per stack
+    instead of multiple full scans per frame.
+
+### Preferences & Protocol `6`
+- `SkyllaClientConfig` registers a single retained `ModConfig` (passed `modContext.getContainer()` from
+  `Skylla` — no deprecated `ModLoadingContext.get()`), exposing setters that call `ModConfig.save()` so
+  **⚙ Preferences** writes `skylla-client.toml` immediately (`[hud]` anchor/scale/compact/showReadyAegis/
+  offsets; `[ui]` reducedMotion/rememberCamera/treeLabels).
+- `SkyllaHudOverlay` renders anchored, pose-scaled full or compact chips (compact chips draw octagonal
+  cooldown sweep arcs) with a brief Aegis-ready flash.
+- `SkyllaNetwork.PROTOCOL_VERSION = "6"`: `S2CSyncEconomyPacket.StoreListing` carries `hasTreePosition`,
+  `treeX`/`treeY` (signed shorts when present), and `treeParents`; `ClientEconomySnapshot.fromPacket`
+  centralizes packet→snapshot conversion for both client handlers and GameTests. Server gameplay unchanged.
+
+### Verification Expansion (33 → 43 GameTests)
+- 10 new `@GameTest`s cover: deterministic default layout & reachability; 36 coincident synthetic runes +
+  3-cycle + self-loop repair; spatial navigation & culling/bezier endpoints; camera round-trips, anchored
+  zoom, NaN sanitization & fit bounds; 30 Hz vs 120 Hz convergence, hard/soft bounds & reduced motion;
+  minimap round-trip & starfield LOD/unit range; HUD anchors/scales on 320×240, 427×240 & 80×60; coin
+  compact/exact/signed-delta boundaries & enchanted Sell All confirm expiry/disarm; protocol `6` wire
+  round-trip + client snapshot graph integration; and spoiler-safe spotlight filtering.
+- `tools/check_static.py` now checks 105 Java classes, all 345 lang keys & format arg counts, 9 new
+  constellation/category sprite IHDR dimensions, client-only import isolation for pure-math modules, and
+  duplicate `@GameTest` method names. `release.yml` asserts all new tree/camera/view classes and sprites.
+
+### v0.2.0 Build / Test History
+- `1182ea8` (Build `47667909569`): static checks passed (`105 Java classes`); `:compileJava` failed on 2
+  calls to `Screen.hasControlDown()` / `Screen.hasShiftDown()` from `MenuView` classes (fixed by
+  qualifying with `Screen.`). Also replaced deprecated `ModLoadingContext.get().getActiveContainer()`
+  with `modContext.getContainer()` to clear both javac removal warnings.
+- `cbdab18` (Build `47668284691`): `./gradlew build` **SUCCESS** (zero warnings); GameTests **41/43**:
+  1. Real edge-case bug in `HudLayoutMath.compute`: on 80×60 windows `totalH` was clamped without shrinking
+     `chipH`/`stepY`, letting the 2nd chip overflow the bottom → fixed by collapsing gaps then chip heights.
+  2. Test-harness inequality slip in `v2_tree_camera_roundtrip_zoom_and_nan`: fit of 800×600 world into a
+     720×420 padded viewport gives `zoom = 0.7`, so `800 * zoom <= 720` (test had `>=`) → corrected and
+     strengthened to verify the limiting axis fills exactly 100%.
+- `2ee55db` (Build **`47668731585`**): **PASS** — static checks (`105 Java classes`), clean `./gradlew build`
+  (zero warnings), and **All 43 required tests passed :)** on headless Forge dedicated server.
+- Interactive code audit after `2ee55db` additionally hardened widget click priority (`super.mouseClicked`
+  before view hit-testing), Settings popover hover coordinates, missing modded-rune texture fallbacks via
+  `RuneVisual.displayIcon()`, and single-quote-per-tick Sell scanning. Manual OpenGL visual QA and a
+  2-player SMP playtest remain recommended before public modpack distribution.

@@ -3,6 +3,7 @@ package com.hardysaint.skylla.client.gui;
 import com.hardysaint.skylla.client.ClientEconomySnapshot;
 import com.hardysaint.skylla.economy.CoinFormat;
 import com.hardysaint.skylla.economy.SaleQuote;
+import com.hardysaint.skylla.economy.SaleResult;
 import com.hardysaint.skylla.economy.SellConfirmationPolicy;
 import com.hardysaint.skylla.network.SkyllaNetwork;
 import com.hardysaint.skylla.network.packet.C2SSellItemsPacket;
@@ -117,10 +118,11 @@ public final class SellView implements MenuView {
         boolean canSell = canPlayerSell(economy);
         for (int i = 0; i < 36; i++) {
             ItemStack stack = mc.player != null ? mc.player.getInventory().getItem(i) : ItemStack.EMPTY;
-            boolean sellable = !stack.isEmpty() && economy.quote(stack, stack.getCount()).sellable();
+            SaleQuote quote = stack.isEmpty() ? SaleQuote.rejected(SaleResult.EMPTY)
+                    : economy.quote(stack, stack.getCount());
+            boolean sellable = quote.sellable();
             slotSellable[i] = sellable;
             if (sellable && canSell) {
-                SaleQuote quote = economy.quote(stack, stack.getCount());
                 long payout = quote.stackPayout();
                 cachedTotalPayout = payout > 0L && cachedTotalPayout > Long.MAX_VALUE - payout
                         ? Long.MAX_VALUE : cachedTotalPayout + payout;

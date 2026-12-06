@@ -611,8 +611,13 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             settingsPopover.render(g, mouseX, mouseY);
         }
 
-        // Vanilla widgets (search boxes, view buttons, shell nav, popover toggles).
-        super.render(g, effMouseX, effMouseY, partialTick);
+        // Vanilla widgets (search boxes, view buttons, shell nav, popover toggles). Popover toggles need
+        // real mouse coordinates for hover feedback even while underlying view hover is suppressed.
+        if (settingsOpen) {
+            super.render(g, mouseX, mouseY, partialTick);
+        } else {
+            super.render(g, effMouseX, effMouseY, partialTick);
+        }
 
         renderToast(g);
         if (!settingsOpen) {
@@ -849,9 +854,15 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
                 return super.mouseClicked(mouseX, mouseY, button);
             }
             if (settingsPopover != null && settingsPopover.capturesMouse(mouseX, mouseY)) {
-                return super.mouseClicked(mouseX, mouseY, button);
+                super.mouseClicked(mouseX, mouseY, button);
+                return true;
             }
             toggleSettings();
+            return true;
+        }
+        // Widgets (search boxes, zoom/Fit buttons, inspector actions, Open/Sell buttons, nav) take priority;
+        // only unconsumed clicks fall through to canvas panning/node selection, card grids, or item slots.
+        if (super.mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
         if (activeMenuView().mouseClicked(mouseX, mouseY, button)) {
@@ -861,7 +872,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             focusTreeNode(SkillTreeGraph.NEXUS_ID, true);
             return true;
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return false;
     }
 
     @Override

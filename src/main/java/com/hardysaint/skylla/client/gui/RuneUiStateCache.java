@@ -24,7 +24,8 @@ public final class RuneUiStateCache {
             long storePrice,
             int statusColor,
             Component name,
-            String searchName) {
+            String searchName,
+            ResourceLocation displayIcon) {
     }
 
     private long profileRevision = Long.MIN_VALUE;
@@ -60,8 +61,11 @@ public final class RuneUiStateCache {
                     : Component.translatable("gui.skylla.unknown_name");
             String searchName = discovered
                     ? Component.translatable(def.translationKey()).getString() : "???";
+            ResourceLocation displayIcon = net.minecraft.client.Minecraft.getInstance().getResourceManager()
+                    .getResource(def.icon()).isPresent() ? def.icon() : RuneTheme.UNKNOWN_RUNE_ICON;
             visuals.put(def.id(), new RuneVisual(
-                    discovered, owned, active, disabled, purchasable, price, statusColor, name, searchName));
+                    discovered, owned, active, disabled, purchasable, price, statusColor, name, searchName,
+                    displayIcon));
         }
         return visuals;
     }

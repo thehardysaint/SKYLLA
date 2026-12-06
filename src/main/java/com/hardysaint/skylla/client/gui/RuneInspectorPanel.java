@@ -283,7 +283,7 @@ public final class RuneInspectorPanel {
                 : owned ? RuneTheme.STATUS_OWNED
                 : revealed ? RuneTheme.STATUS_DISCOVERED : RuneTheme.STATUS_LOCKED;
         out.add(new HeaderBlock(
-                revealed ? def.icon() : RuneTheme.UNKNOWN_RUNE_ICON,
+                revealed && vis != null ? vis.displayIcon() : RuneTheme.UNKNOWN_RUNE_ICON,
                 false,
                 revealed ? Component.translatable(def.translationKey()).getString() : "???",
                 revealed ? RuneTheme.opaque(def.rarity().accentColor()) : RuneTheme.TEXT_LOCKED,
@@ -437,7 +437,7 @@ public final class RuneInspectorPanel {
                     : vis != null && vis.owned() ? "✔" : null;
             out.add(new RuneRowBlock(
                     def.id(),
-                    discovered ? def.icon() : RuneTheme.UNKNOWN_RUNE_ICON,
+                    discovered && vis != null ? vis.displayIcon() : RuneTheme.UNKNOWN_RUNE_ICON,
                     discovered ? Component.translatable(def.translationKey()).getString() : "???",
                     discovered ? RuneTheme.opaque(def.rarity().accentColor()) : RuneTheme.TEXT_LOCKED,
                     vis != null ? vis.statusColor() : RuneTheme.STATUS_LOCKED,

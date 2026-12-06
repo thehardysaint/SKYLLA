@@ -82,7 +82,6 @@ public final class SkillTreeView implements MenuView {
     private boolean cameraInitialized;
     private List<EdgeVisual> edgeVisuals = List.of();
     private final Set<ResourceLocation> knownCategoryIcons = new LinkedHashSet<>();
-    private final Set<ResourceLocation> knownRuneIcons = new LinkedHashSet<>();
 
     @Nullable
     private RuneInspectorPanel inspector;
@@ -361,17 +360,11 @@ public final class SkillTreeView implements MenuView {
             graphKey = newKey;
             graph = SkillTreeGraph.build(RuneCategories.all(), RuneRegistry.all(), economy::treeOverride);
             knownCategoryIcons.clear();
-            knownRuneIcons.clear();
             var rm = Minecraft.getInstance().getResourceManager();
             for (RuneCategory cat : RuneCategories.all()) {
                 ResourceLocation icon = RuneTheme.categoryIcon(cat.id());
                 if (rm.getResource(icon).isPresent()) {
                     knownCategoryIcons.add(cat.id());
-                }
-            }
-            for (RuneDefinition def : RuneRegistry.all()) {
-                if (rm.getResource(def.icon()).isPresent()) {
-                    knownRuneIcons.add(def.id());
                 }
             }
             edgeVisuals = List.of();
@@ -1144,9 +1137,7 @@ public final class SkillTreeView implements MenuView {
         GuiDraw.glow(g, RuneTheme.TEX_OCT_DISC, 64, sx, sy, discD, 0xE614101F);
 
         float iconSize = Math.max(4.0F, (node.radius() * 2.0F - 5.0F) * zf);
-        ResourceLocation icon = revealed
-                ? (knownRuneIcons.contains(def.id()) ? def.icon() : RuneTheme.TEX_NEXUS_SIGIL)
-                : RuneTheme.UNKNOWN_RUNE_ICON;
+        ResourceLocation icon = revealed ? vis.displayIcon() : RuneTheme.UNKNOWN_RUNE_ICON;
         RuneTheme.drawRuneIconScaled(g, icon, sx - iconSize * 0.5F, sy - iconSize * 0.5F, iconSize);
         g.flush();
 
@@ -1397,7 +1388,7 @@ public final class SkillTreeView implements MenuView {
                 if (sel) {
                     g.fill(listRect.x() + 2, ry, listRect.x() + 4, ry + ROW_H - 1, vis.statusColor());
                 }
-                RuneTheme.drawRuneIcon16(g, vis.discovered() ? def.icon() : RuneTheme.UNKNOWN_RUNE_ICON,
+                RuneTheme.drawRuneIcon16(g, vis.discovered() ? vis.displayIcon() : RuneTheme.UNKNOWN_RUNE_ICON,
                         listRect.x() + 6, ry + 3);
                 int rx = listRect.x() + 26;
                 int rw = rowW - 34;

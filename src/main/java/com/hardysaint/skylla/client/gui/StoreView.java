@@ -348,7 +348,8 @@ public final class StoreView implements MenuView {
         g.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
         g.fill(x + 1, y + 1, x + 3, y + h - 1, accent);
 
-        RuneTheme.drawRuneIcon32(g, def.icon(), x + 5, y + 8);
+        RuneUiStateCache.RuneVisual vis = states.get(def.id());
+        RuneTheme.drawRuneIcon32(g, vis != null ? vis.displayIcon() : RuneTheme.UNKNOWN_RUNE_ICON, x + 5, y + 8);
         int tx = x + 41;
         int tw = Math.max(16, w - 45);
         int nameCol = enabled ? RuneTheme.opaque(def.rarity().accentColor()) : RuneTheme.TEXT_LOCKED;
