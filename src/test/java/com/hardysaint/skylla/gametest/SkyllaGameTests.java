@@ -566,14 +566,25 @@ public final class SkyllaGameTests {
         helper.assertTrue(EconomyService.sellAllValuables(player).result() == SaleResult.NOTHING_TO_SELL,
                 "Second sell-all with only protected items should report NOTHING_TO_SELL");
 
-        // Player.isCreative() reads abilities.instabuild; setGameMode sends packets over null test connection.
-        player.getAbilities().instabuild = true;
-        helper.assertTrue(player.isCreative(), "Player should be flagged creative for guard test");
+        // ServerPlayer.isCreative()/isSpectator() read ServerPlayerGameMode (setGameMode sends packets on
+        // connection, which is null for unconnected test players), so exercise the pure mode guard directly.
+        helper.assertTrue(EconomyService.saleModeRejection(true, false, false) == SaleResult.CREATIVE_NOT_ALLOWED,
+                "Creative selling must be blocked by default");
+        helper.assertTrue(EconomyService.saleModeRejection(false, true, true) == SaleResult.CREATIVE_NOT_ALLOWED,
+                "Spectator selling must always be blocked");
+        helper.assertTrue(EconomyService.saleModeRejection(true, false, true) == null,
+                "Creative selling must be allowed when configured");
+        helper.assertTrue(EconomyService.saleModeRejection(false, false, false) == null,
+                "Survival selling must pass mode guard");
+
+        // Full 64-diamond stack sale from slot 4 in survival: 64 * 25 = 1600 coins.
         player.getInventory().setItem(4, new ItemStack(Items.DIAMOND, 64));
         EconomyService.clearPlayer(player.getUUID());
-        helper.assertTrue(EconomyService.sellSlot(player, 4, true).result() == SaleResult.CREATIVE_NOT_ALLOWED,
-                "Creative selling must be blocked by default");
-        helper.assertTrue(player.getInventory().getItem(4).getCount() == 64, "Creative diamonds must not be consumed");
+        SaleSummary fullDiamondStack = EconomyService.sellSlot(player, 4, true);
+        helper.assertTrue(fullDiamondStack.changed() && fullDiamondStack.coinsCredited() == 1600L,
+                "64 diamonds should credit 1600, got " + fullDiamondStack.coinsCredited());
+        helper.assertTrue(player.getInventory().getItem(4).isEmpty(), "Slot 4 should be empty after stack sale");
+        helper.assertTrue(profile.runicCoins() == 1914L, "Expected balance 1914, got " + profile.runicCoins());
 
         // Packet wire round-trip + client snapshot parity.
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());

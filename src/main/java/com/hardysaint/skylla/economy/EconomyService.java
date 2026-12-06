@@ -231,7 +231,15 @@ public final class EconomyService {
         if (!SkyllaConfig.sellingEnabled()) {
             return SaleResult.SELLING_DISABLED;
         }
-        if (player.isSpectator() || (player.isCreative() && !SkyllaConfig.sellAllowCreative())) {
+        return saleModeRejection(player.isCreative(), player.isSpectator(), SkyllaConfig.sellAllowCreative());
+    }
+
+    /** Pure game-mode guard shared by server validation and tests (null when selling is permitted). */
+    public static SaleResult saleModeRejection(
+            final boolean creative,
+            final boolean spectator,
+            final boolean allowCreative) {
+        if (spectator || (creative && !allowCreative)) {
             return SaleResult.CREATIVE_NOT_ALLOWED;
         }
         return null;
