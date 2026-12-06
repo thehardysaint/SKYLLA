@@ -42,7 +42,7 @@ public final class ProfileService {
         profile.normalize(SkyllaConfig.maxActiveRunes());
         sync(player, profile);
 
-        if (firstJoin && startingCoins > 0L) {
+        if (firstJoin && startingCoins > 0L && player.connection != null) {
             player.sendSystemMessage(Component.translatable("message.skylla.starting_coins", startingCoins)
                     .withStyle(ChatFormatting.GOLD));
         }
@@ -113,7 +113,7 @@ public final class ProfileService {
 
         sync(player, profile);
 
-        if (SkyllaConfig.announceUnlocks()) {
+        if (SkyllaConfig.announceUnlocks() && player.connection != null) {
             Component runeName = Component.translatable(definition.translationKey())
                     .withStyle(definition.rarity().chatFormatting());
             if (newlyOwned) {
@@ -165,8 +165,10 @@ public final class ProfileService {
         }
         Component runeName = Component.translatable(definition.translationKey())
                 .withStyle(definition.rarity().chatFormatting());
-        ChatFormatting feedbackColor = result.changed() ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.RED;
-        player.displayClientMessage(Component.translatable(result.translationKey(), runeName).withStyle(feedbackColor), true);
+        if (player.connection != null) {
+            ChatFormatting feedbackColor = result.changed() ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.RED;
+            player.displayClientMessage(Component.translatable(result.translationKey(), runeName).withStyle(feedbackColor), true);
+        }
         return result;
     }
 

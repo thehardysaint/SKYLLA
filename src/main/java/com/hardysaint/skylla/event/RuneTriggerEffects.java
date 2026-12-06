@@ -51,9 +51,11 @@ public final class RuneTriggerEffects {
                 player.getX(), player.getY() + 1.0D, player.getZ(),
                 20, 0.4D, 0.7D, 0.4D, 0.5D);
         level.playSound(null, player.blockPosition(), SoundEvents.SOUL_ESCAPE, SoundSource.PLAYERS, 0.7F, 1.2F);
-        player.displayClientMessage(
-                Component.translatable("message.skylla.shura_triggered").withStyle(ChatFormatting.LIGHT_PURPLE),
-                true);
+        if (player.connection != null) {
+            player.displayClientMessage(
+                    Component.translatable("message.skylla.shura_triggered").withStyle(ChatFormatting.LIGHT_PURPLE),
+                    true);
+        }
     }
 
     public static void clearPlayer(final UUID playerId) {
