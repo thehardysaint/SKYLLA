@@ -314,8 +314,13 @@ without losing context. Nothing is marked "verified" here until an actual build/
   `release.yml` verifies all 5 chest PNGs, parses all 5 chest datapack JSONs, and checks chest classes.
 
 ### v0.0.3 Build / Test History
-- **PENDING CI VERIFICATION** — static checks pass locally (`64 Java classes checked`); awaiting GitHub
-  Actions `./gradlew build` + `runGameTestServer` before marking M5 verified or tagging `v0.0.3`.
+- Run `47636945312` (`df276bf`): static checks (64 classes) and `compileJava`/`jar`/`assemble` passed with
+  0 main-code warnings; `compileTestJava` failed because `ChestService.nextLongBounded` was package-private
+  while called from `SkyllaGameTests`. Fixed in `7088430` by making it `public`.
+- Run `47637106586` (`7088430`): **PASS** — static checks (64 classes), `./gradlew build`
+  (`BUILD SUCCESSFUL in 24s`, 0 compiler/code annotations; sole annotation is Gradle's own version notice),
+  server log `Loaded 5 SKYLLA Rune Chest tier(s)`, and **`All 18 required tests passed :)`**
+  (`BUILD SUCCESSFUL in 1m 4s`) on headless Forge 1.20.1-47.4.27 dedicated server.
 
 ### Known Limitations / Not Yet Implemented (v0.0.3)
 - **Manual client GUI / 2-player dedicated-server playtest (M6):** headless CI cannot open an OpenGL
