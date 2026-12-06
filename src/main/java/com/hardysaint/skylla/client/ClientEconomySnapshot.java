@@ -6,10 +6,12 @@ import com.hardysaint.skylla.economy.SaleResult;
 import com.hardysaint.skylla.network.packet.S2CSyncEconomyPacket;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.rune.ability.AbilityTuning;
+import com.hardysaint.skylla.rune.tree.SkillTreeGraph;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -38,7 +40,50 @@ public record ClientEconomySnapshot(
         Set<ResourceLocation> blacklistedTags,
         AbilityTuning tuning
 ) {
-    public record Listing(long price, boolean purchasable, boolean enabled, String discoveryHintKey) {
+    public record Listing(
+            long price,
+            boolean purchasable,
+            boolean enabled,
+            String discoveryHintKey,
+            SkillTreeGraph.TreeOverride treeOverride) {
+
+        public Listing {
+            treeOverride = treeOverride == null ? SkillTreeGraph.TreeOverride.NONE : treeOverride;
+        }
+
+        public Listing(
+                final long price,
+                final boolean purchasable,
+                final boolean enabled,
+                final String discoveryHintKey) {
+            this(price, purchasable, enabled, discoveryHintKey, SkillTreeGraph.TreeOverride.NONE);
+        }
+    }
+
+    /** Single conversion path from wire packet to immutable client snapshot (shared by handlers & tests). */
+    public static ClientEconomySnapshot fromPacket(final S2CSyncEconomyPacket packet) {
+        Map<ResourceLocation, Listing> syncedListings = new LinkedHashMap<>();
+        for (S2CSyncEconomyPacket.StoreListing entry : packet.storeListings()) {
+            syncedListings.put(entry.runeId(), new Listing(
+                    entry.price(), entry.purchasable(), entry.enabled(),
+                    entry.discoveryHintKey(), entry.toTreeOverride()));
+        }
+        return new ClientEconomySnapshot(
+                true,
+                packet.storeEnabled(),
+                packet.sellingEnabled(),
+                packet.chestsEnabled(),
+                packet.allowEnchanted(),
+                packet.allowDamaged(),
+                packet.scaleByDurability(),
+                packet.allowCreative(),
+                packet.payoutMultiplier(),
+                Map.copyOf(syncedListings),
+                packet.chestTiers(),
+                packet.itemValues(),
+                packet.blacklistedItems(),
+                packet.blacklistedTags(),
+                packet.tuning());
     }
 
     public static ClientEconomySnapshot unsynced() {
@@ -91,6 +136,15 @@ public record ClientEconomySnapshot(
     public boolean isPurchasable(final ResourceLocation runeId) {
         Listing listing = listings.get(runeId);
         return storeEnabled && listing != null && listing.purchasable() && listing.enabled();
+    }
+
+    /** Synced server datapack tree placement when connected; pure deterministic defaults before sync. */
+    public SkillTreeGraph.TreeOverride treeOverride(final ResourceLocation runeId) {
+        if (!synced) {
+            return SkillTreeGraph.TreeOverride.NONE;
+        }
+        Listing listing = listings.get(runeId);
+        return listing == null ? SkillTreeGraph.TreeOverride.NONE : listing.treeOverride();
     }
 
     public List<ResourceLocation> storeRuneIds() {

@@ -305,12 +305,18 @@ public final class EconomyService {
     public static S2CSyncEconomyPacket createEconomySyncPacket() {
         List<S2CSyncEconomyPacket.StoreListing> listings = new ArrayList<>();
         for (RuneDefinition def : RuneRegistry.all()) {
+            com.hardysaint.skylla.rune.tree.SkillTreeGraph.TreeOverride tree =
+                    RuneMetadataService.treeOverride(def.id());
             listings.add(new S2CSyncEconomyPacket.StoreListing(
                     def.id(),
                     Math.max(0L, RuneMetadataService.storePrice(def)),
                     RuneMetadataService.isStorePurchasable(def),
                     RuneMetadataService.isEnabled(def),
-                    RuneMetadataService.discoveryHintKey(def)));
+                    RuneMetadataService.discoveryHintKey(def),
+                    tree.hasPosition(),
+                    tree.x() != null ? tree.x() : 0,
+                    tree.y() != null ? tree.y() : 0,
+                    tree.parents()));
         }
         List<S2CSyncEconomyPacket.ChestTierInfo> chests = new ArrayList<>();
         for (ChestTier tier : ChestService.allTiers()) {

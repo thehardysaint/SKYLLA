@@ -120,6 +120,21 @@ jobs:
                   "skylla_logo.png",
                   "pack.png",
                   "com/hardysaint/skylla/client/gui/RuneMenuScreen.class",
+                  "com/hardysaint/skylla/client/gui/SkillTreeView.class",
+                  "com/hardysaint/skylla/client/gui/RuneInspectorPanel.class",
+                  "com/hardysaint/skylla/client/gui/StoreView.class",
+                  "com/hardysaint/skylla/client/gui/ChestsView.class",
+                  "com/hardysaint/skylla/client/gui/SellView.class",
+                  "com/hardysaint/skylla/client/gui/SettingsPopover.class",
+                  "com/hardysaint/skylla/client/HudLayoutMath.class",
+                  "com/hardysaint/skylla/rune/tree/SkillTreeGraph.class",
+                  "com/hardysaint/skylla/rune/tree/SkillTreeNode.class",
+                  "com/hardysaint/skylla/rune/tree/SkillTreeEdge.class",
+                  "com/hardysaint/skylla/rune/tree/TreeCamera.class",
+                  "com/hardysaint/skylla/rune/tree/MinimapMath.class",
+                  "com/hardysaint/skylla/rune/tree/StarfieldMath.class",
+                  "com/hardysaint/skylla/economy/CoinFormat.class",
+                  "com/hardysaint/skylla/economy/SellConfirmationPolicy.class",
                   "com/hardysaint/skylla/economy/EconomyService.class",
                   "com/hardysaint/skylla/chest/ChestService.class",
                   "com/hardysaint/skylla/chest/ChestReloadListener.class",
@@ -152,6 +167,11 @@ jobs:
                       assert rune_ref in {f"skylla:{r}" for r in rune_ids}, f"Unknown rune {rune_ref} in {rule}"
               for rune in rune_ids + ("rune_unknown",):
                   assert f"assets/skylla/textures/gui/runes/{rune}.png" in names, f"Missing rune icon: {rune}"
+              for sprite in ("soft_glow", "oct_ring", "oct_disc", "sparkle", "nexus_sigil"):
+                  assert f"assets/skylla/textures/gui/tree/{sprite}.png" in names, f"Missing tree sprite: {sprite}"
+              for cat in ("vitality", "soul", "fury", "bulwark"):
+                  assert f"assets/skylla/textures/gui/categories/{cat}.png" in names, f"Missing category emblem: {cat}"
+              assert "gui.skylla.tree.nexus" in lang, "Missing constellation tree lang key"
               for cls in ("LifestealAbility", "ShuraAbility", "ExecutionAbility",
                           "BloodrushAbility", "AegisAbility", "StoneguardAbility"):
                   entry = f"com/hardysaint/skylla/rune/ability/{cls}.class"

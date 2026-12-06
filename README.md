@@ -11,15 +11,17 @@ combat, advancements, **Sealed Rune Tomes** hidden in structure chests, and ques
 **Rune Chests**. All progression is per-player, persistent, and server-authoritative for multiplayer and
 dedicated servers.
 
-## Current Release — v0.1.1
+## Current Release — v0.2.0 (Astral Skill Tree & UI Overhaul)
 
-Artifact: **`skylla-0.1.1-forge-1.20.1.jar`** (install on both client and server for multiplayer;
-network protocol `5`, so v0.1.0 and v0.1.1 cannot cross-connect).
+Artifact: **`skylla-0.2.0-forge-1.20.1.jar`** (install on both client and server for multiplayer;
+network protocol `6`, so v0.1.x and v0.2.0 cannot cross-connect).
 
-SKYLLA currently ships **six collectible runes across four categories** (Vitality, Soul, Fury, Bulwark),
-**Sealed Rune Tomes** in 20 vanilla structure loot tables, an optional **Aegis / Bloodrush status HUD**,
-spoiler-safe **search & sorting** in the **`L` Rune Menu** (Collection, Rune Store, Rune Chests, and Item
-Selling), and an open/closed architecture designed to scale to 10 categories and 100+ runes.
+SKYLLA ships **six collectible runes across four categories** (Vitality, Soul, Fury, Bulwark) arranged in
+a full-window, infinite-like **Astral Constellation skill tree** (`L`), **Sealed Rune Tomes** in 20
+vanilla structure loot tables, a customizable **Aegis / Bloodrush status HUD**, redesigned **Rune Store**,
+**Rune Chests**, and **Runic Exchange (Sell)** views, in-menu **HUD & accessibility preferences**, and an
+open/closed architecture built to scale to 10 categories and 100+ runes. All progression, rolls, and
+transactions remain strictly server-validated.
 
 | Rune | Category | Rarity | Effect (defaults) | Store Price |
 |------|----------|--------|-------------------|-------------|
@@ -30,59 +32,77 @@ Selling), and an open/closed architecture designed to scale to 10 categories and
 | **Stoneguard** | Bulwark | **Uncommon** | Passive **-10% damage** taken from living attackers (hard cap 80%) | 600 Runic Coins |
 | **Aegis** | Bulwark | **Legendary** | Absorbs **50%** of a single hit **≥25% of max HP**, then **20s cooldown** (resets on death) | 2,200 Runic Coins |
 
-### Rune Menu (`L`) — Milestones 3, 4 & 5
-Press **L** in-game (rebindable under *Options → Controls → Key Binds → SKYLLA*) to open the Rune Menu:
-- **Search & Sort (Collection & Store):**
-  - Type in the **Search runes…** bar to filter by visible name, ID, category, rarity, or `???`/`undiscovered`.
-    Undiscovered runes never match their hidden name, ID, or rarity, so searching cannot spoil unlocks.
-    While typing, keys (including `L` and `E`) go to the search box; `Esc`/`Enter` releases focus.
-  - Click **Sort** to cycle **Default → Status → Rarity → Name → Price**. Collection *Status* puts
-    active/owned runes first; Store *Status* puts unowned purchases first.
-- **Collection:**
-  - View Runic Coin balance (hover for lifetime earned/spent), collection progress, and active rune count.
-  - Every stat line, projectile note, and activation button reads **server-synced ability tuning**
-    (`AbilityTuning`), never the client's local config file.
-  - Filter by implemented categories (**Vitality**, **Soul**, **Fury**, **Bulwark**) — tabs wrap across
-    rows automatically and show category descriptions on hover. Scroll/arrow-key through runes and hover
-    for rarity, lore, and status tooltips; every rune displays live config-reflecting stat lines.
-  - Undiscovered runes appear as `???` silhouettes with discovery hints until deciphered.
-  - **Activate / Deactivate Rune** sends an intent packet to the server for validation.
+### Rune Menu (`L`) — Astral Constellation UI (v0.2.0)
+Press **L** in-game (rebindable under *Options → Controls → Key Binds → SKYLLA*) to open the full-window
+Rune Menu. Narrow windows and GUI scales adapt automatically (compact header, bottom nav bar, stacked
+panels) without overlapping controls. Every stat line, price, odd, and activation rule reads
+**server-synced** snapshots (`AbilityTuning` + `S2CSyncEconomyPacket`), never the client's local config.
+
+- **Collection — Astral Constellation Skill Tree (default):**
+  - **Infinite-feeling canvas:** two-layer parallax starfield, adaptive power-of-two LOD grid, category
+    nebula glows, and orbital rings around the central **Runic Nexus** → four category sigil hubs →
+    outward rune branches linked by curved prerequisite paths and an outer **Ascension** keystone ring.
+  - **Pan & zoom:** drag with left/right/middle mouse (release flings with decaying inertia); **mouse
+    wheel** zooms around the cursor (`0.30x`–`2.40x`); `+`/`-`, zoom `%` pill, **Fit** (`F`),
+    **Center Active**, and `Home` recentering. Frame-rate-independent exponential smoothing plus soft and
+    hard world boundaries prevent getting lost.
+  - **Live node states:** active runes glow green with rotating orbital arcs and flowing energy particles;
+    owned runes glow in their accent color; discovered/unowned runes show rarity frames and store prices;
+    undiscovered runes stay spoiler-safe `???` silhouettes; server-disabled runes are muted.
+  - **Search spotlight (`/` or `Ctrl+F`):** matching runes pulse while unrelated branches dim; `Enter`
+    cycles matches and centers them. Category chips (`All`, `Vitality`, `Soul`, `Fury`, `Bulwark`) filter
+    and frame a branch. Undiscovered runes never match hidden names, IDs, or rarities.
+  - **Interactive minimap** (bottom-right): shows node states and the camera viewport; click or drag to
+    jump anywhere in the constellation.
+  - **Keyboard & List accessibility:** **Arrow keys** navigate spatially between nodes, **WASD** pans,
+    **Space** toggles activation of an owned rune, **Tab** switches views, `F1`–`F4` jump to a view, and
+    the **Tree / List** toggle switches to a sortable list view sharing the same inspector.
+- **Unified Scrollable Inspector (Tree & Store):**
+  - Docked on wide windows (`≥480px`), dismissible overlay sheet on narrow windows; mouse-wheel scrolls
+    long descriptions, stat lines, hints, and lore without clipping.
+  - **Runes:** server-tuned stat lines, projectile policy, live **Aegis cooldown** / **Bloodrush surge**
+    bars, discovery hints, price/balance-after/missing-coins, and lore.
+  - **Runic Nexus:** profile mastery bars, lifetime coins earned/spent, clickable category mastery bars.
+    **Categories:** branch description + clickable rune roster.
+  - **Actions:** **Activate / Deactivate** owned runes, **Inspect in Store** for undiscovered store runes,
+    direct **Buy / Claim**, and **Center** on the canvas.
 - **Rune Store:**
-  - Browse store-purchasable runes at **exact server-synced prices** (including config & datapack overrides).
-  - See missing coins or projected post-purchase balance; **Buy** validates affordability, enabled state,
-    and ownership atomically on the server and syncs once.
-- **Chests:**
-  - Five tiers — **Worn** (100), **Runic** (250), **Arcane** (550), **Exalted** (1,000), and **Mythical**
-    (1,800 Runic Coins) — with tier-colored crowned chest medallions.
-  - One server-side roll grants a **rune** OR a **0% / 20% / 50% cashback** band. Exact odds per rune,
-    cashback band, price, and projected balance are shown directly from the synced server table.
-  - **Rune chance by tier:** Worn **28%** · Runic **45%** · Arcane **60%** · Exalted **80%** ·
-    Mythical **100%** (every tier's weights sum to exactly 100, weighted by rarity).
-  - **Duplicate protection:** rolling an already-owned rune refunds **50%** of the chest price. The
-    **Mythical Chest** always grants a rune from its pool (Execution 15%, Bloodrush 20%, Lifesteal 20%,
-    Aegis 15%, Shura 30%), or always refunds 900 coins once you own all five.
-  - Authoritative reveal banner shows the unlocked rune, cashback amount, duplicate refund, or empty result
-    for the **currently selected chest tier**. The drop table scrolls independently with the mouse wheel
-    when all rune/cashback rows do not fit vertically, and disabled/unknown runes are excluded from odds.
-- **Sell:**
-  - 9×4 main-inventory + hotbar grid with full vanilla tooltips plus SKYLLA unit/stack valuations.
+  - Responsive multi-column card grid at **exact server-synced prices** (config + datapack overrides),
+    with affordability bars, owned/free/missing-coins states, category chips, and **5 sort modes**
+    (Default · Status · Rarity · Name · Price).
+- **Rune Chests:**
+  - Five tiers — **Worn** (100), **Runic** (250), **Arcane** (550), **Exalted** (1,000), **Mythical**
+    (1,800 Runic Coins) — with live effective rune-chance bars (Worn **28%** · Runic **45%** · Arcane
+    **60%** · Exalted **80%** · Mythical **100%**; disabled/unknown runes excluded from the denominator).
+  - One server-side roll grants a rune or **0% / 20% / 50% cashback**; already-owned runes refund **50%**.
+  - Scissored, wheel-scrollable exact odds table plus an animated **reveal celebration** with a one-click
+    **Inspect Rune →** jump onto the constellation skill tree.
+- **Runic Exchange (Sell):**
+  - 9×4 main-inventory + hotbar grid (36 slots; slot mapping `row < 3 ? 9 + row*9 + col : col`) with gold
+    sellable pips, darkened unsellable veils, full item tooltips + unit/stack/durability quotes, enlarged
+    selected-item preview, and once-per-tick cached valuation summaries.
   - **Left-click** selects · **Right-click** sells 1 · **Shift+Left-click** sells a stack ·
-    **Sell All Valuables** sells every eligible stack in one server-validated transaction.
-  - **Safe by default:** enchanted gear, blacklisted items (nether stars, dragon eggs, elytras, shulker
-    boxes, etc.), and containers with contents (bundles, chests, backpacks) are protected from sale.
-    Creative/spectator selling is blocked so infinite items cannot mint coins. Damaged gear scales by
-    remaining durability (minimum 1 coin per valued item). Sealed Rune Tomes are blacklisted from sale.
-  - Narrow game windows automatically switch Sell to a stacked layout (grid centered above full-width
-    action buttons) so panel widths never collapse.
+    **Sell All** sells every eligible stack in one server-validated transaction.
+  - **Two-step enchanted Sell All confirmation:** when a server allows selling enchanted items, clicking
+    **Sell All** while enchanted stacks are included arms a 4-second confirmation requiring a second
+    click (any inventory/payout change disarms it). Enchanted gear is protected by default; blacklisted
+    items, containers with contents, and Sealed Rune Tomes cannot be sold; creative/spectator selling is
+    blocked unless explicitly enabled.
 
-### In-game Status HUD
-When **Aegis** or **Bloodrush** is active, compact status chips render above the right end of the hotbar:
-- **Aegis:** shows **Ready** (green full bar) or remaining cooldown seconds with a depleting progress bar.
-  Synced event-driven on login, respawn, dimension change, proc, and config reload — **zero per-tick packets**.
-- **Bloodrush:** shows remaining surge time while its Speed/Strength burst is running (external beacon or
-  higher-amplifier/longer potion effects are ignored).
+### In-game Status HUD & Preferences (`⚙`)
+When **Aegis** or **Bloodrush** is active, themed status chips render on the HUD (zero per-tick network
+traffic — Aegis counts down from event-driven syncs; Bloodrush reads exact local potion amplifiers):
+- **Aegis:** green **Ready** bar or live cooldown countdown (with a brief flash when it comes off
+  cooldown); optionally hidden while ready.
+- **Bloodrush:** live surge timer while its Speed/Strength burst runs (beacons/stronger external potions
+  are never misreported).
 
-Configure locally in `config/skylla-client.toml` (`[hud]` → `enabled = true`, `offsetX = 0`, `offsetY = 0`).
+Open **⚙ Preferences** inside the Rune Menu (saved immediately to `config/skylla-client.toml`):
+- `[hud]`: `enabled`, `anchor` (`BOTTOM_RIGHT` / `BOTTOM_LEFT` / `TOP_LEFT` / `TOP_RIGHT`),
+  `scale` (`0.75`–`1.50`, `0.25` steps), `compact` (icon-only square chips with cooldown arcs),
+  `showReadyAegis`, `offsetX`, `offsetY` (+ **Reset Pos** button).
+- `[ui]`: `reducedMotion` (disables inertia, pulsing, twinkle, and energy particles),
+  `rememberCamera` (restores tree pan/zoom between menu openings until logout), `treeLabels`.
 
 ### Sealed Rune Tomes (world loot)
 **Sealed Rune** tablets (`skylla:sealed_rune`, max stack 16, enchant glint when bound) can appear as bonus
@@ -172,19 +192,29 @@ protection) so invalid edits cannot corrupt balances or crash gameplay. Live edi
 `world/serverconfig/skylla-server.toml` (both `Loading` and `Reloading`) re-sync economy/tuning and ability
 status to all online players and immediately re-normalize active rune loadouts if `maxActiveRunes` shrinks.
 
-Client-only HUD preferences live in `config/skylla-client.toml` (`[hud]`: `enabled`, `offsetX`, `offsetY`).
+Client-only HUD & UI preferences live in `config/skylla-client.toml` (`[hud]`: `enabled`, `anchor`, `scale`, `compact`, `showReadyAegis`, `offsetX`, `offsetY`; `[ui]`: `reducedMotion`, `rememberCamera`, `treeLabels`) and can be edited live via the Rune Menu's **⚙ Preferences** popover.
 
 ## Datapack Extensibility
 
-### Rune metadata overrides — `data/<namespace>/skylla/runes/<rune>.json`
+### Rune metadata & skill-tree overrides — `data/<namespace>/skylla/runes/<rune>.json`
 ```json
 {
   "enabled": true,
   "store_purchasable": true,
   "store_price": 750,
-  "discovery_hint": "rune.skylla.lifesteal.hint"
+  "discovery_hint": "rune.skylla.lifesteal.hint",
+  "skill_tree": {
+    "x": -320,
+    "y": -260,
+    "parents": ["skylla:tree/category/vitality", "skylla:stoneguard"]
+  }
 }
 ```
+- Optional `skill_tree` (or flat `tree_x` / `tree_y` / `tree_parents`) customizes constellation placement
+  and prerequisite edges. Coordinates clamp to `[-2800, 2800]`; up to 8 unique parents are kept;
+  self-loops, unknown parents, and cycles are repaired deterministically client-side.
+- Overrides sync to clients through `S2CSyncEconomyPacket` (protocol `6`) on join/reload. Tree edges are
+  **visual only** — ownership and activation remain governed by normal progression.
 
 ### Item sale values — `data/<namespace>/skylla/sell_values/<file>.json`
 ```json
@@ -276,8 +306,8 @@ Requires JDK 17 and internet access to Gradle, Forge Maven, and Mojang servers:
 
 ```bash
 python3 tools/check_static.py  # JSON/PNG/package/import/client-leak/client-config-desync checks, lang args, item/chest/loot/GLM assets
-./gradlew build                # compiles & reobfuscates build/libs/skylla-0.1.1-forge-1.20.1.jar
-./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 33 SkyllaGameTests
+./gradlew build                # compiles & reobfuscates build/libs/skylla-0.2.0-forge-1.20.1.jar
+./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 43 SkyllaGameTests
 ./gradlew runClient            # launches a dev client
 ./gradlew runServer            # launches a dev dedicated server (accept EULA in run/server)
 ```

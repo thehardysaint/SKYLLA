@@ -11,7 +11,9 @@ import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -23,9 +25,13 @@ import java.util.Map;
  *   "enabled": true,
  *   "store_purchasable": true,
  *   "store_price": 500,
- *   "discovery_hint": "rune.skylla.lifesteal.hint"
+ *   "discovery_hint": "rune.skylla.lifesteal.hint",
+ *   "skill_tree": { "x": 260, "y": -180, "parents": ["skylla:stoneguard"] }
  * }
  * }</pre>
+ * <p>Flat {@code tree_x}, {@code tree_y}, and {@code tree_parents} keys are also accepted. Coordinates are
+ * clamped to ±2800 world units; at most 8 valid rune/hub/nexus parent IDs are kept. Cycles and self-loops
+ * are repaired deterministically when the constellation graph is built.</p>
  */
 public final class RuneMetadataReloadListener extends SimpleJsonResourceReloadListener {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -60,12 +66,50 @@ public final class RuneMetadataReloadListener extends SimpleJsonResourceReloadLi
                     price = null;
                 }
                 String hint = obj.has("discovery_hint") ? GsonHelper.getAsString(obj, "discovery_hint") : null;
-                parsed.put(runeId, new RuneMetadataOverride(enabled, purchasable, price, hint));
+
+                JsonObject tree = obj.has("skill_tree") && obj.get("skill_tree").isJsonObject()
+                        ? obj.getAsJsonObject("skill_tree") : obj;
+                Integer treeX = readClampedCoord(tree, fileId, "x", "tree_x");
+                Integer treeY = readClampedCoord(tree, fileId, "y", "tree_y");
+                List<ResourceLocation> parents = new ArrayList<>();
+                JsonElement parentsEl = tree.has("parents") ? tree.get("parents") : tree.get("tree_parents");
+                if (parentsEl != null && parentsEl.isJsonArray()) {
+                    for (JsonElement el : parentsEl.getAsJsonArray()) {
+                        if (parents.size() >= 8) {
+                            Skylla.LOGGER.warn("Rune metadata {}: truncating skill-tree parents to 8", fileId);
+                            break;
+                        }
+                        ResourceLocation parentId = ResourceLocation.tryParse(el.getAsString());
+                        if (parentId != null && !parents.contains(parentId)) {
+                            parents.add(parentId);
+                        } else if (parentId == null) {
+                            Skylla.LOGGER.warn("Rune metadata {}: ignoring invalid parent ID '{}'", fileId, el);
+                        }
+                    }
+                }
+                parsed.put(runeId, new RuneMetadataOverride(
+                        enabled, purchasable, price, hint, treeX, treeY, parents));
             } catch (RuntimeException ex) {
                 Skylla.LOGGER.warn("Invalid rune metadata {}: {}", fileId, ex.getMessage());
             }
         });
         RuneMetadataService.applyOverrides(parsed);
         Skylla.LOGGER.info("Applied {} datapack rune metadata override(s)", parsed.size());
+    }
+
+    private static Integer readClampedCoord(
+            final JsonObject tree,
+            final ResourceLocation fileId,
+            final String nestedKey,
+            final String flatKey) {
+        JsonElement el = tree.has(nestedKey) ? tree.get(nestedKey) : tree.get(flatKey);
+        if (el == null || !el.isJsonPrimitive() || !el.getAsJsonPrimitive().isNumber()) {
+            return null;
+        }
+        int raw = el.getAsInt();
+        if (raw < -2800 || raw > 2800) {
+            Skylla.LOGGER.warn("Rune metadata {}: skill-tree coordinate {} clamped to [-2800, 2800]", fileId, raw);
+        }
+        return Math.max(-2800, Math.min(2800, raw));
     }
 }

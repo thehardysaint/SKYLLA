@@ -8,8 +8,8 @@ import com.hardysaint.skylla.chest.ChestTier;
 import com.hardysaint.skylla.client.ClientEconomySnapshot;
 import com.hardysaint.skylla.client.ClientRuneSnapshot;
 import com.hardysaint.skylla.client.ClientRuneStatusCache;
-import com.hardysaint.skylla.client.HudStatusMath;
-import com.hardysaint.skylla.config.SkyllaConfig;
+import com.hardysaint.skylla.client.HudLayoutMath;
+import com.hardysaint.skylla.client.HudStatusMath;import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.ActivationResult;
 import com.hardysaint.skylla.data.PlayerProfileCapability;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
@@ -23,13 +23,13 @@ import com.hardysaint.skylla.item.SealedRuneItem;
 import com.hardysaint.skylla.item.SkyllaItems;
 import com.hardysaint.skylla.loot.RuneLootRule;
 import com.hardysaint.skylla.loot.RuneLootService;
-import com.hardysaint.skylla.economy.EconomyService;
-import com.hardysaint.skylla.economy.ItemValueService;
+import com.hardysaint.skylla.economy.CoinFormat;
+import com.hardysaint.skylla.economy.EconomyService;import com.hardysaint.skylla.economy.ItemValueService;
 import com.hardysaint.skylla.economy.PurchaseResult;
 import com.hardysaint.skylla.economy.SaleQuote;
 import com.hardysaint.skylla.economy.SaleResult;
 import com.hardysaint.skylla.economy.SaleSummary;
-import com.hardysaint.skylla.event.CombatEventHandler;
+import com.hardysaint.skylla.economy.SellConfirmationPolicy;import com.hardysaint.skylla.event.CombatEventHandler;
 import com.hardysaint.skylla.network.packet.C2SOpenChestPacket;
 import com.hardysaint.skylla.network.packet.C2SPurchaseRunePacket;
 import com.hardysaint.skylla.network.packet.C2SSellItemsPacket;
@@ -40,15 +40,20 @@ import com.hardysaint.skylla.rune.RuneCategories;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneListFilter;
 import com.hardysaint.skylla.rune.RuneMetadataService;
-import com.hardysaint.skylla.rune.RuneRarity;
-import com.hardysaint.skylla.rune.RuneRegistry;
+import com.hardysaint.skylla.rune.RuneCategory;
+import com.hardysaint.skylla.rune.RuneRarity;import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.rune.SkyllaRunes;
 import com.hardysaint.skylla.rune.ability.AbilityTuning;
 import com.hardysaint.skylla.rune.ability.AegisAbility;
 import com.hardysaint.skylla.rune.ability.BloodrushAbility;
 import com.hardysaint.skylla.rune.ability.RuneMath;
 import com.hardysaint.skylla.rune.ability.ShuraAbility;
-import net.minecraft.core.BlockPos;
+import com.hardysaint.skylla.rune.tree.MinimapMath;
+import com.hardysaint.skylla.rune.tree.SkillTreeEdge;
+import com.hardysaint.skylla.rune.tree.SkillTreeGraph;
+import com.hardysaint.skylla.rune.tree.SkillTreeNode;
+import com.hardysaint.skylla.rune.tree.StarfieldMath;
+import com.hardysaint.skylla.rune.tree.TreeCamera;import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import io.netty.buffer.Unpooled;
@@ -659,16 +664,7 @@ public final class SkyllaGameTests {
             sell.encode(buf);
             helper.assertTrue(C2SSellItemsPacket.decode(buf).equals(sell), "Sell packet round-trip failed");
 
-            java.util.Map<ResourceLocation, ClientEconomySnapshot.Listing> listings = new java.util.LinkedHashMap<>();
-            for (S2CSyncEconomyPacket.StoreListing l : decoded.storeListings()) {
-                listings.put(l.runeId(), new ClientEconomySnapshot.Listing(
-                        l.price(), l.purchasable(), l.enabled(), l.discoveryHintKey()));
-            }
-            ClientEconomySnapshot clientView = new ClientEconomySnapshot(
-                    true, decoded.storeEnabled(), decoded.sellingEnabled(), decoded.chestsEnabled(),
-                    decoded.allowEnchanted(), decoded.allowDamaged(), decoded.scaleByDurability(), decoded.allowCreative(),
-                    decoded.payoutMultiplier(), listings, decoded.chestTiers(), decoded.itemValues(),
-                    decoded.blacklistedItems(), decoded.blacklistedTags(), decoded.tuning());
+            ClientEconomySnapshot clientView = ClientEconomySnapshot.fromPacket(decoded);
             helper.assertTrue(clientView.quote(new ItemStack(Items.DIAMOND, 4), 4).stackPayout() == 100L,
                     "Client snapshot diamond quote mismatch");
             helper.assertTrue(clientView.quote(new ItemStack(Items.NETHER_STAR), 1).result() == SaleResult.BLACKLISTED,
@@ -1731,4 +1727,306 @@ public final class SkyllaGameTests {
                 "Client effectiveTotalWeight must equal 50");
         helper.succeed();
     }
+
+    // ==================================================================
+    // v0.2.0 — Astral Constellation skill-tree UI, camera, HUD & protocol v6
+    // ==================================================================
+
+    @GameTest(template = TEMPLATE)
+    public static void v2_skill_tree_default_layout_deterministic(final GameTestHelper helper) {
+        SkillTreeGraph a = SkillTreeGraph.buildDefault();
+        SkillTreeGraph b = SkillTreeGraph.buildDefault();
+        helper.assertTrue(a.signature().equals(b.signature()), "Default skill-tree layout must be deterministic");
+        helper.assertTrue(a.runeNodes().size() == RuneRegistry.size(), "Every registered rune must have a tree node");
+        SkillTreeNode nexus = a.node(SkillTreeGraph.NEXUS_ID).orElseThrow();
+        helper.assertTrue(nexus.x() == 0.0D && nexus.y() == 0.0D, "Runic Nexus must be pinned at (0,0)");
+
+        // No node pair may overlap (icons + frames).
+        java.util.List<SkillTreeNode> nodes = a.nodes();
+        for (int i = 0; i < nodes.size(); i++) {
+            for (int j = i + 1; j < nodes.size(); j++) {
+                SkillTreeNode n1 = nodes.get(i);
+                SkillTreeNode n2 = nodes.get(j);
+                double dist = Math.hypot(n1.x() - n2.x(), n1.y() - n2.y());
+                helper.assertTrue(dist >= n1.radius() + n2.radius() + 8.0D,
+                        "Nodes overlap: " + n1.id() + " and " + n2.id() + " dist=" + dist);
+            }
+        }
+        // Every rune is connected back to the Nexus and prerequisite relation is a DAG.
+        for (SkillTreeNode rune : a.runeNodes()) {
+            helper.assertTrue(a.ancestorsOf(rune.id()).contains(SkillTreeGraph.NEXUS_ID),
+                    rune.id() + " must trace ancestry back to the Runic Nexus");
+            helper.assertTrue(!a.parentsOf(rune.id()).contains(rune.id()), "No self-parent edges allowed");
+        }
+        helper.assertTrue(a.repairedEdges() == 0, "Default layout needs no cycle repairs");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v2_skill_tree_cycle_and_collision_repair(final GameTestHelper helper) {
+        java.util.List<RuneDefinition> synthetic = new java.util.ArrayList<>(RuneRegistry.all());
+        for (int i = 0; i < 36; i++) {
+            synthetic.add(RuneDefinition.builder(Skylla.id("stress_rune_" + i), RuneCategories.BULWARK, RuneRarity.RARE)
+                    .build());
+        }
+        java.util.Map<ResourceLocation, SkillTreeGraph.TreeOverride> ov = new java.util.HashMap<>();
+        // Self-loop + unknown parent + 3-cycle across categories.
+        ov.put(SkyllaRunes.LIFESTEAL_ID, new SkillTreeGraph.TreeOverride(null, null,
+                java.util.List.of(SkyllaRunes.LIFESTEAL_ID, Skylla.id("does_not_exist"))));
+        ov.put(SkyllaRunes.SHURA_ID, new SkillTreeGraph.TreeOverride(null, null,
+                java.util.List.of(SkyllaRunes.EXECUTION_ID)));
+        ov.put(SkyllaRunes.EXECUTION_ID, new SkillTreeGraph.TreeOverride(null, null,
+                java.util.List.of(SkyllaRunes.BLOODRUSH_ID)));
+        ov.put(SkyllaRunes.BLOODRUSH_ID, new SkillTreeGraph.TreeOverride(null, null,
+                java.util.List.of(SkyllaRunes.SHURA_ID)));
+        // Force every stress rune onto the exact same coordinate (500, 500).
+        for (int i = 0; i < 36; i++) {
+            ov.put(Skylla.id("stress_rune_" + i), new SkillTreeGraph.TreeOverride(500, 500, java.util.List.of()));
+        }
+
+        SkillTreeGraph g = SkillTreeGraph.build(RuneCategories.all(), synthetic, ov::get);
+        SkillTreeGraph g2 = SkillTreeGraph.build(RuneCategories.all(), synthetic, ov::get);
+        helper.assertTrue(g.signature().equals(g2.signature()), "Collision/cycle repair must be deterministic");
+        helper.assertTrue(g.repairedEdges() >= 1, "3-cycle must drop at least one back-edge");
+        helper.assertTrue(!g.parentsOf(SkyllaRunes.LIFESTEAL_ID).contains(SkyllaRunes.LIFESTEAL_ID),
+                "Self-loop must be stripped");
+        for (SkillTreeNode n : g.runeNodes()) {
+            helper.assertTrue(!g.parentsOf(n.id()).isEmpty(), n.id() + " must retain a valid prerequisite");
+            helper.assertTrue(g.ancestorsOf(n.id()).contains(SkillTreeGraph.NEXUS_ID),
+                    n.id() + " ancestors must terminate at Nexus without hanging");
+        }
+        java.util.List<SkillTreeNode> nodes = g.nodes();
+        for (int i = 0; i < nodes.size(); i++) {
+            for (int j = i + 1; j < nodes.size(); j++) {
+                SkillTreeNode n1 = nodes.get(i);
+                SkillTreeNode n2 = nodes.get(j);
+                double dist = Math.hypot(n1.x() - n2.x(), n1.y() - n2.y());
+                helper.assertTrue(dist > n1.radius() + n2.radius() - 0.5D,
+                        "Coincident stress nodes failed to separate: " + n1.id() + "/" + n2.id() + " d=" + dist);
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v2_skill_tree_navigation_and_culling(final GameTestHelper helper) {
+        SkillTreeGraph g = SkillTreeGraph.buildDefault();
+        SkillTreeNode nw = g.navigate(SkillTreeGraph.NEXUS_ID, -1.0D, -1.0D).orElseThrow();
+        SkillTreeNode se = g.navigate(SkillTreeGraph.NEXUS_ID, 1.0D, 1.0D).orElseThrow();
+        helper.assertTrue(nw.x() < 0.0D && nw.y() < 0.0D, "NW navigation must move into NW quadrant");
+        helper.assertTrue(se.x() > 0.0D && se.y() > 0.0D, "SE navigation must move into SE quadrant");
+        helper.assertTrue(g.navigate(SkillTreeGraph.NEXUS_ID, 0.0D, 0.0D).isEmpty(), "Zero vector navigates nowhere");
+
+        SkillTreeNode rune = g.runeNodes().get(0);
+        helper.assertTrue(g.hitTest(rune.x(), rune.y(), 0.0D).orElseThrow().id().equals(rune.id()),
+                "Hit test at rune center must return that rune");
+        helper.assertTrue(g.hitTest(10_000.0D, 10_000.0D, 0.0D).isEmpty(), "Far point hits nothing");
+        helper.assertTrue(!rune.intersectsViewport(-100.0D, -100.0D, 100.0D, 100.0D, 0.0D),
+                "Outer rune must be culled from tight central viewport");
+        for (SkillTreeEdge e : g.edges()) {
+            helper.assertTrue(Math.abs(e.pointX(0.0D) - e.x0()) < 1.0E-9D, "Bezier t=0 must equal start X");
+            helper.assertTrue(Math.abs(e.pointX(1.0D) - e.x1()) < 1.0E-9D, "Bezier t=1 must equal end X");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v2_tree_camera_roundtrip_zoom_and_nan(final GameTestHelper helper) {
+        TreeCamera cam = new TreeCamera();
+        for (double z : new double[]{TreeCamera.MIN_ZOOM, 0.75D, 1.0D, TreeCamera.MAX_ZOOM}) {
+            cam.snapTo(120.0D, -85.0D, z);
+            double sx = cam.worldToScreenX(310.5D, 400.0D);
+            double sy = cam.worldToScreenY(-140.25D, 250.0D);
+            helper.assertTrue(Math.abs(cam.screenToWorldX(sx, 400.0D) - 310.5D) < 1.0E-6D, "X round-trip failed");
+            helper.assertTrue(Math.abs(cam.screenToWorldY(sy, 250.0D) + 140.25D) < 1.0E-6D, "Y round-trip failed");
+
+            // Anchored cursor zoom keeps world point beneath (412, 238) fixed in target space.
+            double anchorWX = cam.targetX() + (412.0D - 400.0D) / cam.targetZoom();
+            double anchorWY = cam.targetY() + (238.0D - 250.0D) / cam.targetZoom();
+            cam.zoomAt(412.0D, 238.0D, 400.0D, 250.0D, 1.1D);
+            double afterWX = cam.targetX() + (412.0D - 400.0D) / cam.targetZoom();
+            double afterWY = cam.targetY() + (238.0D - 250.0D) / cam.targetZoom();
+            if (cam.targetZoom() < TreeCamera.MAX_ZOOM - 1.0E-6D) {
+                helper.assertTrue(Math.abs(afterWX - anchorWX) < 1.0E-5D && Math.abs(afterWY - anchorWY) < 1.0E-5D,
+                        "Cursor-anchored zoom drifted");
+            }
+        }
+        cam.snapTo(Double.NaN, Double.POSITIVE_INFINITY, -100.0D);
+        helper.assertTrue(cam.x() == 0.0D && cam.y() == 0.0D && cam.zoom() == TreeCamera.MIN_ZOOM,
+                "NaN/Inf camera inputs must sanitize safely");
+        cam.zoomAt(100.0D, 100.0D, 400.0D, 250.0D, 1.0E12D);
+        helper.assertTrue(cam.targetZoom() == TreeCamera.MAX_ZOOM, "Zoom must clamp to MAX_ZOOM");
+        cam.snapFit(new SkillTreeGraph.Bounds(-400.0D, -300.0D, 400.0D, 300.0D), 800.0D, 500.0D, 40.0D);
+        helper.assertTrue(800.0D * cam.zoom() <= 720.0D + 1.0E-6D && 600.0D * cam.zoom() <= 420.0D + 1.0E-6D,
+                "Fit must keep full world bounds inside padded viewport");
+        helper.assertTrue(Math.abs(Math.max(800.0D * cam.zoom() / 720.0D, 600.0D * cam.zoom() / 420.0D) - 1.0D) < 1.0E-6D,
+                "Fit must fill the limiting viewport axis exactly");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v2_tree_camera_frame_rate_and_soft_bounds(final GameTestHelper helper) {
+        TreeCamera fast = new TreeCamera();
+        TreeCamera slow = new TreeCamera();
+        fast.snapTo(0.0D, 0.0D, 1.0D);
+        slow.snapTo(0.0D, 0.0D, 1.0D);
+        fast.centerOn(450.0D, -300.0D);
+        slow.centerOn(450.0D, -300.0D);
+        for (int i = 0; i < 120; i++) fast.step(1.0D / 120.0D, false);
+        for (int i = 0; i < 30; i++) slow.step(1.0D / 30.0D, false);
+        helper.assertTrue(Math.abs(fast.x() - slow.x()) < 0.05D && Math.abs(fast.y() - slow.y()) < 0.05D,
+                "Exponential smoothing must be frame-rate independent (30Hz vs 120Hz)");
+
+        // Hard bound clamp during drag, then soft spring pulls back toward SOFT_RADIUS.
+        fast.snapTo(0.0D, 0.0D, 1.0D);
+        fast.beginDrag();
+        fast.dragBy(-100_000.0D, 0.0D, 0.016D);
+        fast.endDrag(false);
+        helper.assertTrue(Math.hypot(fast.x(), fast.y()) <= TreeCamera.HARD_RADIUS + 1.0E-6D,
+                "Drag beyond world edge must clamp to HARD_RADIUS");
+        fast.centerOn(5000.0D, 0.0D);
+        for (int i = 0; i < 240; i++) fast.step(1.0D / 60.0D, false);
+        helper.assertTrue(fast.targetX() <= TreeCamera.SOFT_RADIUS * 1.01D + 1.0D,
+                "Soft boundary spring must pull camera back toward constellation");
+
+        TreeCamera reduced = new TreeCamera();
+        reduced.snapTo(0.0D, 0.0D, 1.0D);
+        reduced.centerOn(200.0D, 100.0D);
+        reduced.step(1.0D / 60.0D, true);
+        helper.assertTrue(reduced.x() == 200.0D && reduced.y() == 100.0D && reduced.isSettled(),
+                "Reduced motion must snap instantly without inertia");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v2_minimap_and_starfield_lod(final GameTestHelper helper) {
+        SkillTreeGraph.Bounds b = SkillTreeGraph.buildDefault().bounds();
+        double scale = MinimapMath.scaleFor(b, 118, 84, 6);
+        double mx = MinimapMath.worldToMapX(175.0D, b, 59.0D, scale);
+        double my = MinimapMath.worldToMapY(-210.0D, b, 42.0D, scale);
+        helper.assertTrue(Math.abs(MinimapMath.mapToWorldX(mx, b, 59.0D, scale) - 175.0D) < 1.0E-6D,
+                "Minimap X round-trip failed");
+        helper.assertTrue(Math.abs(MinimapMath.mapToWorldY(my, b, 42.0D, scale) + 210.0D) < 1.0E-6D,
+                "Minimap Y round-trip failed");
+        helper.assertTrue(MinimapMath.viewportWorldWidth(400, 2.0D) == 200.0D, "Viewport world width scales 1/zoom");
+
+        for (double z : new double[]{0.30D, 0.5D, 1.0D, 2.4D}) {
+            int minor = StarfieldMath.minorGridStep(z);
+            helper.assertTrue(minor * z >= 18.0D - 1.0E-9D, "Grid pitch must be >= 18px at zoom " + z);
+            helper.assertTrue(StarfieldMath.majorGridStep(z) == minor * 4, "Major grid must be 4x minor");
+        }
+        int h1 = StarfieldMath.hashCell(12, -7, 99L);
+        helper.assertTrue(h1 == StarfieldMath.hashCell(12, -7, 99L), "Star hash must be deterministic");
+        for (int i = -20; i < 20; i++) {
+            float u = StarfieldMath.unit(i, -i, 5L);
+            helper.assertTrue(u >= 0.0F && u < 1.0F, "Star unit() must be in [0, 1)");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v2_hud_layout_anchors_scales_and_tiny_windows(final GameTestHelper helper) {
+        helper.assertTrue(HudLayoutMath.snapScale(0.1D) == 0.75D, "Scale must clamp up to 0.75");
+        helper.assertTrue(HudLayoutMath.snapScale(99.0D) == 1.50D, "Scale must clamp down to 1.50");
+        helper.assertTrue(HudLayoutMath.snapScale(1.13D) == 1.25D, "Scale must snap to 0.25 steps");
+        helper.assertTrue(HudLayoutMath.Anchor.fromName("not_real") == HudLayoutMath.Anchor.BOTTOM_RIGHT,
+                "Invalid anchor names fall back to BOTTOM_RIGHT");
+
+        for (HudLayoutMath.Anchor anchor : HudLayoutMath.Anchor.values()) {
+            for (boolean compact : new boolean[]{false, true}) {
+                for (int[] size : new int[][]{{320, 240}, {427, 240}, {80, 60}}) {
+                    HudLayoutMath.Placement p = HudLayoutMath.compute(
+                            size[0], size[1], anchor, -9999, 9999, 1.25D, 2, compact);
+                    helper.assertTrue(p.x() >= 0 && p.y() >= 0, "HUD must stay on-screen (top-left)");
+                    helper.assertTrue(p.x() + p.width() <= size[0], "HUD must stay on-screen (right)");
+                    int bottom = p.chipY(1) + p.height();
+                    helper.assertTrue(bottom <= size[1], "HUD stack must stay on-screen (bottom)");
+                }
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v2_coin_format_and_sell_confirmation(final GameTestHelper helper) {
+        helper.assertTrue(CoinFormat.exact(-50L).equals("0"), "Negative balances clamp to 0");
+        helper.assertTrue(CoinFormat.exact(1234567L).equals("1,234,567"), "Exact grouping failed");
+        helper.assertTrue(CoinFormat.compact(9999L).equals("9,999"), "Below 10k stays exact");
+        helper.assertTrue(CoinFormat.compact(10_000L).equals("10k"), "10k strips .0");
+        helper.assertTrue(CoinFormat.compact(10_550L).equals("10.6k"), "10.55k rounds half-up to 10.6k");
+        helper.assertTrue(CoinFormat.compact(1_500_000L).equals("1.5M"), "Millions format");
+        helper.assertTrue(CoinFormat.compact(Long.MAX_VALUE).endsWith("B"), "Long.MAX_VALUE formats in B without overflow");
+        helper.assertTrue(CoinFormat.signedDelta(250L).equals("+250"), "Positive delta");
+        helper.assertTrue(CoinFormat.signedDelta(0L).equals("±0"), "Zero delta");
+        helper.assertTrue(CoinFormat.signedDelta(Long.MIN_VALUE).equals("-9,223,372,036,854,775,808"),
+                "Long.MIN_VALUE delta must not overflow");
+
+        helper.assertTrue(!SellConfirmationPolicy.requiresConfirmation(0L, 3), "Zero payout never confirms");
+        helper.assertTrue(!SellConfirmationPolicy.requiresConfirmation(500L, 0), "No enchanted items never confirms");
+        helper.assertTrue(SellConfirmationPolicy.requiresConfirmation(500L, 1), "Enchanted + payout confirms");
+        helper.assertTrue(SellConfirmationPolicy.isConfirmArmed(1000L, 2500L, 500L, 500L), "Armed within window");
+        helper.assertTrue(!SellConfirmationPolicy.isConfirmArmed(1000L, 6000L, 500L, 500L), "Expires after window");
+        helper.assertTrue(!SellConfirmationPolicy.isConfirmArmed(1000L, 2500L, 500L, 750L),
+                "Inventory/payout change must disarm confirmation");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v2_economy_v6_tree_override_wire_roundtrip(final GameTestHelper helper) {
+        helper.assertTrue(com.hardysaint.skylla.network.SkyllaNetwork.PROTOCOL_VERSION.equals("6"),
+                "v0.2.0 must use network protocol 6");
+        S2CSyncEconomyPacket.StoreListing listing = new S2CSyncEconomyPacket.StoreListing(
+                SkyllaRunes.AEGIS_ID, 2200L, true, true, "rune.skylla.aegis.hint",
+                true, 9999, -9999,
+                java.util.List.of(SkyllaRunes.STONEGUARD_ID, SkyllaRunes.STONEGUARD_ID, SkillTreeGraph.NEXUS_ID));
+        helper.assertTrue(listing.treeX() == 2800 && listing.treeY() == -2800, "Wire coords must clamp to ±2800");
+        helper.assertTrue(listing.treeParents().size() == 2, "Duplicate parents must deduplicate");
+
+        S2CSyncEconomyPacket base = EconomyService.createEconomySyncPacket();
+        java.util.List<S2CSyncEconomyPacket.StoreListing> listings = new java.util.ArrayList<>();
+        for (S2CSyncEconomyPacket.StoreListing l : base.storeListings()) {
+            listings.add(l.runeId().equals(SkyllaRunes.AEGIS_ID) ? listing : l);
+        }
+        S2CSyncEconomyPacket custom = new S2CSyncEconomyPacket(
+                base.storeEnabled(), base.sellingEnabled(), base.chestsEnabled(), base.allowEnchanted(),
+                base.allowDamaged(), base.scaleByDurability(), base.allowCreative(), base.payoutMultiplier(),
+                listings, base.chestTiers(), base.itemValues(), base.blacklistedItems(),
+                base.blacklistedTags(), base.tuning());
+
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            custom.encode(buf);
+            S2CSyncEconomyPacket decoded = S2CSyncEconomyPacket.decode(buf);
+            helper.assertTrue(buf.readableBytes() == 0, "v6 wire decode must consume the entire buffer");
+            ClientEconomySnapshot snap = ClientEconomySnapshot.fromPacket(decoded);
+            SkillTreeGraph.TreeOverride ov = snap.treeOverride(SkyllaRunes.AEGIS_ID);
+            helper.assertTrue(ov.hasPosition() && ov.x() == 2800 && ov.y() == -2800,
+                    "Client snapshot must expose synced tree coordinates");
+            helper.assertTrue(ov.parents().get(0).equals(SkyllaRunes.STONEGUARD_ID),
+                    "Client snapshot must preserve parent ordering");
+            SkillTreeGraph graph = SkillTreeGraph.build(RuneCategories.all(), RuneRegistry.all(), snap::treeOverride);
+            helper.assertTrue(graph.parentsOf(SkyllaRunes.AEGIS_ID).contains(SkyllaRunes.STONEGUARD_ID),
+                    "Graph built from synced snapshot must honor server parent override");
+        } finally {
+            buf.release();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v2_spoiler_safe_spotlight_filter(final GameTestHelper helper) {
+        RuneDefinition lifesteal = RuneRegistry.get(SkyllaRunes.LIFESTEAL_ID).orElseThrow();
+        for (String leak : new String[]{"lifesteal", "skylla:lifesteal", "mythical", "Life Steal"}) {
+            helper.assertTrue(!RuneListFilter.matchesQuery(lifesteal, leak, false, "???", "Vitality"),
+                    "Undiscovered rune leaked via query '" + leak + "'");
+        }
+        helper.assertTrue(RuneListFilter.matchesQuery(lifesteal, "vitality", false, "???", "Vitality"),
+                "Category search is public and must match undiscovered runes");
+        helper.assertTrue(RuneListFilter.matchesQuery(lifesteal, "undis", false, "???", "Vitality"),
+                "'undis' matches undiscovered status without leaking identity");
+        helper.assertTrue(RuneListFilter.matchesQuery(lifesteal, "mythical", true, "Lifesteal", "Vitality"),
+                "Discovered runes match their rarity");
+        helper.succeed();
+    }
+
 }

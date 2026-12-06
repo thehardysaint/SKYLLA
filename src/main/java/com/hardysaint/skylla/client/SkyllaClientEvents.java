@@ -1,6 +1,7 @@
 package com.hardysaint.skylla.client;
 
 import com.hardysaint.skylla.client.gui.RuneMenuScreen;
+import com.hardysaint.skylla.client.gui.SkillTreeView;
 import com.hardysaint.skylla.client.keybind.SkyllaKeyBindings;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -24,8 +25,11 @@ public final class SkyllaClientEvents {
             if (mc.player == null) {
                 continue;
             }
-            if (mc.screen instanceof RuneMenuScreen) {
-                mc.screen.onClose();
+            if (mc.screen instanceof RuneMenuScreen menu) {
+                // Never close the menu while the player is typing in a search box (e.g. "lifesteal").
+                if (!menu.isTextInputFocused()) {
+                    mc.screen.onClose();
+                }
             } else if (mc.screen == null) {
                 mc.setScreen(new RuneMenuScreen());
             }
@@ -37,5 +41,6 @@ public final class SkyllaClientEvents {
         ClientProfileCache.clear();
         ClientEconomyCache.clear();
         ClientRuneStatusCache.clear();
+        SkillTreeView.clearSessionCamera();
     }
 }
