@@ -46,7 +46,6 @@ public final class SkyllaGameTests {
                 new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "skylla_test"));
         BlockPos abs = helper.absolutePos(new BlockPos(1, 1, 1));
         player.moveTo(abs.getX() + 0.5D, abs.getY(), abs.getZ() + 0.5D);
-        helper.addCleanup(passed -> player.discard());
         return player;
     }
 
