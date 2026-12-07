@@ -3217,31 +3217,38 @@ public final class SkyllaGameTests {
         fling.beginDrag();
         fling.dragBy(-400.0D, 0.0D, 0.016D);
         fling.endDrag(true);
-        double prevR = Math.hypot(fling.x(), fling.y());
-        for (int i = 0; i < 10; i++) {
-            fling.step(0.016D, false);
-            double r = Math.hypot(fling.x(), fling.y());
-            helper.assertTrue(r <= TreeCamera.HARD_RADIUS + 1.0E-6D,
-                    "Fling position must stay clamped at HARD_RADIUS");
-            if (prevR >= TreeCamera.HARD_RADIUS - 1.0E-6D) {
-                helper.assertTrue(r <= prevR + 1.0E-9D,
-                        "Once at the hard wall, outward fling velocity must be cancelled (r grew " + prevR + " -> " + r + ")");
-            }
-            prevR = r;
-        }
-        helper.assertTrue(prevR >= TreeCamera.HARD_RADIUS - 1.0E-6D,
-                "Strong outward fling should reach the hard wall within 10 frames");
-        double flingTargetX = fling.targetX();
-        fling.panKeyboard(600.0D, 0.0D, 0.05D);
-        helper.assertTrue(fling.targetX() < flingTargetX - 20.0D,
+        // Frame 1 after release crosses HARD_RADIUS: position clamps to the wall and outward velocity is cancelled.
+        fling.step(0.016D, false);
+        double wallR = Math.hypot(fling.x(), fling.y());
+        helper.assertTrue(Math.abs(wallR - TreeCamera.HARD_RADIUS) < 1.0E-6D,
+                "Strong outward fling must clamp exactly at HARD_RADIUS on the first step, got r=" + wallR);
+        // Cancelled outward velocity lets frame 2 spring inward immediately (without cancellation, vx*dt kept it pinned).
+        fling.step(0.016D, false);
+        double afterWallR = Math.hypot(fling.x(), fling.y());
+        helper.assertTrue(afterWallR < wallR - 1.0D,
+                "Outward velocity must be cancelled at the wall so soft spring pulls inward on frame 2 (r=" + afterWallR + ")");
+
+        // Separate camera pinned at the wall: reverse keyboard pan must respond on frame 1.
+        TreeCamera pinned = new TreeCamera();
+        pinned.snapTo(TreeCamera.HARD_RADIUS - 2.0D, 0.0D, 1.0D);
+        pinned.beginDrag();
+        pinned.dragBy(-400.0D, 0.0D, 0.016D);
+        pinned.endDrag(true);
+        pinned.step(0.016D, false);
+        double flingTargetX = pinned.targetX();
+        pinned.panKeyboard(600.0D, 0.0D, 0.05D);
+        helper.assertTrue(pinned.targetX() < flingTargetX - 20.0D,
                 "Reverse pan immediately after hitting the wall with a fling must respond on frame 1");
-        double settledR = prevR;
+
+        double prevR = afterWallR;
         for (int i = 0; i < 120; i++) {
             fling.step(0.05D, false);
+            double r = Math.hypot(fling.x(), fling.y());
+            helper.assertTrue(r <= TreeCamera.HARD_RADIUS + 1.0E-6D && r <= prevR + 1.0E-6D,
+                    "Cancelled outward fling must spring monotonically inward, never drift outward ("
+                            + prevR + " -> " + r + ")");
+            prevR = r;
         }
-        helper.assertTrue(settledR <= TreeCamera.HARD_RADIUS + 1.0E-6D
-                        && Math.hypot(fling.x(), fling.y()) <= settledR + 1.0E-6D,
-                "Cancelled outward fling must spring back inward, never drift further outward");
 
         // Zooming far out near a screen corner must not leave targetX/targetY outside HARD_RADIUS after step.
         TreeCamera zoomCam = new TreeCamera();
