@@ -819,3 +819,104 @@ works without weakening any server-authoritative gameplay/economy rule.
   `!bobProfile.isOwned(AEGIS_ID)`. Now snapshots `bobOwnedBeforeAliceAegis` right before Alice's Aegis III
   unlock and asserts Bob's owned set is unchanged and lacks `aegis3` — strictly stronger and deterministic.
 
+
+## Milestone 12 — v0.2.3: Transparent HUD & Glass Interface, QoL Presets & Bug-Fix Pass (2026-12-07)
+
+### Scope & Architecture
+- **Client-only customization; zero protocol/balance changes:** `SkyllaNetwork.PROTOCOL_VERSION` stays `"7"`,
+  `PlayerRuneProfile` schema stays `2`, and all rune tuning/economy/chest tables are untouched. All new options
+  live in `config/skylla-client.toml` (`SkyllaClientConfig`); existing v0.2.2 TOML files load in place and gain
+  the new keys with defaults (`backgroundOpacity=88` matches the old blended `0xE6`/`0xAA` look, `menuOpacity=96`
+  matches `PANEL_BG` `0xF6`). Setters write through `ForgeConfigSpec` and call `ModConfig.save()` once per
+  action; presets & `resetAllPreferences()` batch all field mutations into a single TOML write.
+- **Pure layout & opacity math (`HudLayoutMath`):**
+  - `Orientation` enum (`VERTICAL` / `HORIZONTAL`), `MINIMAL_CHIP_W = 30`, `clampMaxChips` (`[1, 8]`),
+    `clampHudOpacityPercent` (`[0, 100]`), `clampMenuOpacityPercent` (`[35, 100]`), `opacityFactor`.
+  - `visibleStatusSlots(total, maxChips)` / `hiddenStatusCount`: when `total > maxChips`, the final slot becomes
+    an animated `+N` overflow chip (`maxChips=1` → single `+N` chip; `total <= maxChips` → no reserved slot).
+  - 10-arg `compute(...)` (8-arg legacy overload delegates with `minimal=false`, `VERTICAL`): horizontal
+    right-anchored rows use negative `stepX` so slot 0 stays corner-pinned as chips appear; short windows
+    collapse gaps first then shrink chip heights within `safeH - 46` (bottom) / `safeH - 4` (top), and
+    horizontal rows shrink widths within `safeW - 4`. Verified over 36,000 placements locally + GameTest.
+- **HUD renderer (`SkyllaHudOverlay`):**
+  - `ChipAnim` now springs both `xSpring` and `ySpring` (smooth biaxial reflow across corners/orientations) and
+    supports a synthetic `skylla:hud_overflow` key with `hiddenCount`.
+  - `ChipStyle(chromeAlpha, textShadow, showProgress)`: chrome (outer shadow, border, fill, compact timer pill)
+    scales by `backgroundOpacity`; at 0% opacity icons, text, and bars float chrome-free. Timers-off mode uses
+    30px minimal chips (icon + 4px bar, or icon only when progress is also off). Compact chips use localized
+    short labels (`gui.skylla.hud.ready.short` = `Rdy`, `gui.skylla.hud.rage.short` = `Rage`) so text fits 24px.
+  - `drawChip(...)` is shared directly with the Settings live preview (exact WYSIWYG parity).
+  - `RuneLiveStatus.collect(..., kindMask)` filters SURGE (`0b001`), COOLDOWN (`0b010`), STANCE (`0b100`); when
+    surges are filtered off, `COOLDOWN_AND_SURGE` runes (Tailwind/Frenzy) fall through to cooldown display.
+  - `hideInDebug` checks `mc.options.renderDebug` so top-left HUD anchors don't collide with F3 text.
+- **Tabbed Preferences popover (`SettingsPopover`):**
+  - `HUD` and `Interface` tabs; rows (`ToggleRow`, `CycleRow`, `StepperRow`, `PresetRow`, position nudge row)
+    scroll in whole `19px` steps so child `RuneMenuButton` hitboxes always lie strictly inside the list viewport
+    (zero scissor bleed over tabs/preview/footer). Wheel over a stepper row adjusts its value directly
+    (`Shift` = 1% fine steps on opacities).
+  - HUD tab renders a 1:1 preview over split bright-sky (`0xFF7D95B5`→`0xFF5B6E88`) and dark-cave
+    (`0xFF1B2029`→`0xFF0E1118`) gradients plus a mini hotbar strip; left-drag nudges `offsetX/offsetY`
+    (5px/px, Shift 2px/px), double-click resets offsets. Interface tab previews directly on the live menu shell.
+  - Presets: HUD `Classic` / `Glass` / `Minimal`; Interface `Solid` / `Glass` / `Lite`; plus `Reset All`.
+- **Glass menu surfaces (`RuneTheme`, `RuneMenuScreen`, `SkillTreeView`, `RuneInspectorPanel`):**
+  - `RuneTheme.surface(argb)` scales structural fill alpha by `menuOpacity`; `RuneTheme.rim(argb)` scales rims
+    by `0.55 + 0.45 * surfaceAlpha` so beveled glass edges stay legible at 35% fill while text/icons stay opaque.
+    Applied inside `drawPanel(..., extraAlpha)` and `drawInset`, plus shell header/footer, inspector header, and
+    constellation `CANVAS_BG` floor. Interactive cards/buttons keep full opacity to avoid stacked-alpha muddiness.
+  - `transparentBackdrop`: when in a level, replaces the opaque void gradient with a live-world violet tint
+    (`0x4606040D`→`0x780A0716`); falls back to the void gradient on title/no-level.
+  - `atmosphereFx`: skips SkillTree Pass A (nebula veils), Pass D (Nexus halos/waves), Pass E (dust/comets),
+    Pass J1/J2 (coronae/halo bands) and `RuneMenuScreen.renderOuterAmbient`, while always keeping Pass J3
+    hover/selection reticles. `treeVignette` independently toggles Pass L.
+
+### Audit Findings & Fixes (10)
+1. **Frozen class-load translations:** `SkyllaHudOverlay`, `RuneInspectorPanel`, `RuneMenuScreen`,
+   `SkillTreeView`, and `StoreView` held `static final String = Component.translatable(...).getString()`.
+   Added `client/ClientLang` (`tr`, `prefixed`) keyed on `LanguageManager.getSelected()` (clears on language
+   change and logout; zero steady-state allocations). Store price suffix now uses `gui.skylla.store.price_coins`.
+2. **Same-tick cooldown sync staleness:** `ClientRuneStatusCache` gained a monotonic `revision()` incremented on
+   `accept`/`clear`; included in `SkyllaHudOverlay.collectMemoized`'s key alongside `kindMask`.
+3. **Progress-bar specular alpha > fill alpha:** `GuiDraw.progressBarF` hardcoded highlight alpha `140` whenever
+   fill alpha > 120. `HudStatusMath.specularAlpha(fillAlpha)` = `min(a, round(a * 140/255))`.
+4. **Tree camera hard-wall pan debt:** `TreeCamera.clampToHardBounds()` now clamps `(targetX, targetY)` to
+   `HARD_RADIUS` as well as `(x, y)`, cancels outward radial fling velocity at the wall
+   (`dot = (x·vx + y·vy) / R²`, subtracted when positive), and `panKeyboard` clamps targets immediately.
+5. **Menu keybind couldn't close menu:** `OPEN_MENU` uses `KeyConflictContext.IN_GAME` (inactive when
+   `mc.screen != null`), so `SkyllaClientEvents` `consumeClick()` never fired in-menu. `RuneMenuScreen.keyPressed`
+   now checks `OPEN_MENU.matches(keyCode, scanCode)` when no text box is focused.
+6. **Hardcoded `L` button & `E` close:** header shortcut button/tooltip sync from
+   `OPEN_MENU.getTranslatedKeyMessage()`; inventory close uses `minecraft.options.keyInventory.matches(...)`.
+7. **Settings popover buttons lost on resize:** `Screen.init()` → `clearWidgets()` detached persistent popover
+   buttons because `SettingsPopover` was only constructed once. Added `SettingsPopover.reattach()` invoked from
+   `RuneMenuScreen.buildShellWidgets` on every rebuild. Search/Tab/F1–F4 & view WASD are also blocked behind
+   the modal popover.
+8. **Inspector `0.0s` flash on sub-tick expiry:** `RuneInspectorPanel` now treats `smoothRem <= 0` on cooldowns
+   as `liveReady` (`Ready` label, green color, `1.0` bar fraction) immediately on the expiry frame.
+9. **Redundant `UiClock.onFrameStart()`:** removed `ScreenEvent.Render.Pre` listener; `RenderGuiEvent.Pre` fires
+   every rendered frame even with screens open, preventing a slow screen init/resize from overwriting `dt`.
+10. **Tiny-window HUD bleed / overflow:** bottom stack clamping reserves the 46px hotbar zone before falling back
+    to screen margin, and horizontal right/left rows clamp via `[minX, maxX]` with `loX/hiX` ordering.
+
+### Verification Expansion (61 → 65 GameTests)
+- `v23_hud_layout_orientation_minimal_and_overflow` (overflow slot math, opacity/TOML parsing clamps, 4 anchors ×
+  2 orientations × 5 scales × compact × minimal × 5 screen sizes × 3 chip counts × 3 extreme offsets).
+- `v23_progress_bar_specular_alpha_never_exceeds_fill` (all 256 alpha levels: bounds, monotonicity, 255→140,
+  121 regression).
+- `v23_client_status_revision_and_kind_filters` (`accept`/`clear` revisions on same game tick, `kindMask=0`,
+  surge-only, cooldown-only Tailwind fall-through during active surge, stance-only, 7-arg `0b111` equivalence).
+- `v23_tree_camera_hard_bounds_target_and_fling` (600-step WASD into wall + frame-1 reverse response, outward
+  fling radial monotonicity + immediate reverse, extreme `zoomAt` target clamp on first step).
+- `tools/verify_release_jar.py` requires `ClientLang.class` and `>= 940` lang keys (942 shipped); CI workflows
+  gate on `--expected 65`.
+
+### v0.2.3 Build / Test History
+- `692c4c4` (Build `47756235289` push / `47756239710` PR #11): static checks PASS (`120 Java classes`);
+  `:compileJava` failed on **1** error at `SettingsPopover.java:678` — `GuiDraw.drawTrimmed` `String` overload
+  is 8-arg only (`shadow` boolean required), whereas 7-arg is `Component`-only. Fixed with explicit `false`.
+- `20d567e` (Build `47756527510` push / **`47756533406`** PR #11): static checks PASS (`120 Java classes`),
+  `:build` **SUCCESS** (`skylla-0.2.3-forge-1.20.1.jar`, 1,014,976 B); **64/65** GameTests passed. Sole failure
+  was an assertion-order bug in the new `v23_tree_camera_hard_bounds_target_and_fling`: the fling *did* clamp
+  at `HARD_RADIUS` on step 1 and cancel outward velocity, then the soft spring pulled it back inside over steps
+  2–10 as designed, while the test checked `prevR >= HARD_RADIUS` *after* the 10-step loop. Test restructured to
+  assert exact `HARD_RADIUS` clamp on step 1, immediate inward spring on step 2 (which directly proves outward
+  velocity cancellation), frame-1 reverse pan on a separate pinned camera, and monotonic inward spring thereafter.

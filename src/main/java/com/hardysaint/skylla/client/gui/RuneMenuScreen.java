@@ -6,6 +6,7 @@ import com.hardysaint.skylla.client.ClientProfileCache;
 import com.hardysaint.skylla.client.ClientRuneSnapshot;
 import com.hardysaint.skylla.client.UiAnimMath;
 import com.hardysaint.skylla.client.UiClock;
+import com.hardysaint.skylla.client.keybind.SkyllaKeyBindings;
 import com.hardysaint.skylla.config.SkyllaClientConfig;
 import com.hardysaint.skylla.economy.CoinFormat;
 import com.hardysaint.skylla.network.SkyllaNetwork;
@@ -85,7 +86,6 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
     private static final long TOAST_DURATION_MS = 2_800L;
     private static final long COIN_DELTA_MS = 2_400L;
     private static final Component TITLE_BOLD = Component.translatable("gui.skylla.title").withStyle(ChatFormatting.BOLD);
-    private static final String ACTIVE_PLAIN = Component.translatable("state.skylla.active").getString();
 
     private static final MenuView EMPTY_VIEW = new MenuView() {
         @Override
@@ -126,6 +126,8 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
     @Nullable
     private SettingsPopover settingsPopover;
     private boolean settingsOpen;
+    @Nullable
+    private Component lastKeybindLabel;
 
     private boolean needsViewRebuild;
     @Nullable
@@ -308,9 +310,10 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         settingsButton = addShellWidget(new RuneMenuButton(right - 35, topY, 16, 16, Component.literal("⚙"),
                 RuneTheme.ACCENT_PURPLE, this::toggleSettings)
                 .tooltip(Component.translatable("gui.skylla.settings.open")));
-        shortcutButton = addShellWidget(new RuneMenuButton(right - 54, topY, 16, 16, Component.literal("L"),
-                RuneTheme.BORDER_LIGHT, this::onClose)
-                .tooltip(Component.translatable("gui.skylla.keybind_tip", "L")));
+        shortcutButton = addShellWidget(new RuneMenuButton(right - 54, topY, 16, 16, Component.empty(),
+                RuneTheme.BORDER_LIGHT, this::onClose));
+        lastKeybindLabel = null;
+        syncShortcutButton();
 
         if (!bottomNav) {
             int navY = shellRect.y() + (compactHeader ? 19 : 25);
@@ -361,9 +364,12 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         if (settingsPopover == null) {
             settingsPopover = new SettingsPopover(this);
         }
-        int popW = Math.min(218, Math.max(140, shellRect.w() - 12));
-        int popH = 168;
-        int popX = Math.max(shellRect.x() + 4, settingsButton.getX() + 16 - popW);
+        // init() cleared all screen widgets; persistent popover buttons must be re-registered on resize.
+        settingsPopover.reattach();
+        int popW = Math.min(272, Math.max(150, shellRect.w() - 10));
+        int availPopH = Math.max(110, shellRect.h() - 22);
+        int popH = Math.min(availPopH, 244);
+        int popX = Math.max(shellRect.x() + 3, Math.min(shellRect.right() - popW - 3, settingsButton.getX() + 16 - popW));
         int popY = Math.min(shellRect.bottom() - popH - 2, topY + 19);
         settingsPopover.layout(new Rect(popX, Math.max(shellRect.y() + 2, popY), popW, popH));
         settingsPopover.setVisible(settingsOpen);
@@ -669,8 +675,16 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             }
         }
 
-        GuiDraw.verticalGradient(g, 0, 0, this.width, this.height, 0xFF07060D, 0xFF0D0A16);
-        renderOuterAmbient(g, t);
+        if (SkyllaClientConfig.transparentBackdrop() && this.minecraft != null && this.minecraft.level != null) {
+            // Live world stays visible behind the menu under a light abyssal-violet tint.
+            GuiDraw.verticalGradient(g, 0, 0, this.width, this.height, 0x4606040D, 0x780A0716);
+        } else {
+            GuiDraw.verticalGradient(g, 0, 0, this.width, this.height, 0xFF07060D, 0xFF0D0A16);
+        }
+        if (SkyllaClientConfig.atmosphereFx()) {
+            renderOuterAmbient(g, t);
+        }
+        syncShortcutButton();
         if (subtitleView != activeView || subtitleRevision != profile().revision()) {
             cachedSubtitle = activeMenuView().headerSubtitle();
             subtitleView = activeView;
@@ -757,7 +771,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
     private void renderShell(final GuiGraphics g) {
         RuneTheme.drawPanel(g, shellRect.x(), shellRect.y(), shellRect.w(), shellRect.h());
         int headerBottom = contentRect.y() - 2;
-        GuiDraw.rect(g, shellRect.x() + 1, shellRect.y() + 1, shellRect.right() - 1, headerBottom, RuneTheme.HEADER_BG);
+        GuiDraw.rect(g, shellRect.x() + 1, shellRect.y() + 1, shellRect.right() - 1, headerBottom, RuneTheme.surface(RuneTheme.HEADER_BG));
         GuiDraw.rect(g, shellRect.x() + 1, headerBottom - 1, shellRect.right() - 1, headerBottom, RuneTheme.DIVIDER);
         float switchT = UiAnimMath.easeOutCubic(Math.max(0.0F, Math.min(1.0F, viewSwitchSpring.value())));
         int accent = RuneTheme.mixRgb(previousAccent, activeView.accent(), switchT);
@@ -770,7 +784,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         }
         if (bottomNav && this.height >= 175) {
             int navTop = shellRect.bottom() - 36;
-            GuiDraw.rect(g, shellRect.x() + 1, navTop, shellRect.right() - 1, shellRect.bottom() - 1, RuneTheme.FOOTER_BG);
+            GuiDraw.rect(g, shellRect.x() + 1, navTop, shellRect.right() - 1, shellRect.bottom() - 1, RuneTheme.surface(RuneTheme.FOOTER_BG));
             GuiDraw.rect(g, shellRect.x() + 1, navTop, shellRect.right() - 1, navTop + 1, accent);
         }
     }
@@ -846,7 +860,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
                 cachedActiveCount = activeCount;
                 cachedActiveCompact = compactHeader;
                 cachedActiveLabel = compactHeader
-                        ? activeCount + " " + ACTIVE_PLAIN
+                        ? activeCount + " " + com.hardysaint.skylla.client.ClientLang.tr("state.skylla.active")
                         : Component.translatable("gui.skylla.header.active_pill", activeCount).getString();
             }
             boolean hovered = activePillRect.contains(mouseX, mouseY);
@@ -905,7 +919,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             return;
         }
         int y = shellRect.bottom() - 11;
-        GuiDraw.rect(g, shellRect.x() + 2, y - 3, shellRect.right() - 2, shellRect.bottom() - 1, RuneTheme.FOOTER_BG);
+        GuiDraw.rect(g, shellRect.x() + 2, y - 3, shellRect.right() - 2, shellRect.bottom() - 1, RuneTheme.surface(RuneTheme.FOOTER_BG));
         boolean narrow = this.width < 380;
         if (narrow != cachedFooterNarrow) {
             cachedFooterNarrow = narrow;
@@ -1000,6 +1014,9 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
                 return super.mouseClicked(mouseX, mouseY, button);
             }
             if (settingsPopover != null && settingsPopover.capturesMouse(mouseX, mouseY)) {
+                if (settingsPopover.mouseClicked(mouseX, mouseY, button)) {
+                    return true;
+                }
                 super.mouseClicked(mouseX, mouseY, button);
                 return true;
             }
@@ -1023,7 +1040,10 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
 
     @Override
     public boolean mouseReleased(final double mouseX, final double mouseY, final int button) {
-        if (activeMenuView().mouseReleased(mouseX, mouseY, button)) {
+        if (settingsOpen && settingsPopover != null && settingsPopover.mouseReleased(mouseX, mouseY, button)) {
+            return true;
+        }
+        if (!settingsOpen && activeMenuView().mouseReleased(mouseX, mouseY, button)) {
             return true;
         }
         return super.mouseReleased(mouseX, mouseY, button);
@@ -1033,7 +1053,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
     public boolean mouseDragged(
             final double mouseX, final double mouseY, final int button, final double dragX, final double dragY) {
         if (settingsOpen) {
-            return false;
+            return settingsPopover != null && settingsPopover.mouseDragged(mouseX, mouseY, button, dragX, dragY);
         }
         if (activeMenuView().mouseDragged(mouseX, mouseY, button, dragX, dragY)) {
             return true;
@@ -1044,7 +1064,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
     @Override
     public boolean mouseScrolled(final double mouseX, final double mouseY, final double delta) {
         if (settingsOpen) {
-            return true;
+            return settingsPopover == null || settingsPopover.mouseScrolled(mouseX, mouseY, delta);
         }
         if (activeMenuView().mouseScrolled(mouseX, mouseY, delta)) {
             return true;
@@ -1078,6 +1098,21 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         }
 
         if (!isTextInputFocused()) {
+            // OPEN_MENU uses KeyConflictContext.IN_GAME (inactive while a Screen is open), so handle
+            // toggle-to-close directly here — otherwise rebinding or pressing L inside the menu did nothing.
+            if (!SkyllaKeyBindings.OPEN_MENU.isUnbound()
+                    && SkyllaKeyBindings.OPEN_MENU.matches(keyCode, scanCode)) {
+                onClose();
+                return true;
+            }
+            if (this.minecraft != null && !this.minecraft.options.keyInventory.isUnbound()
+                    && this.minecraft.options.keyInventory.matches(keyCode, scanCode)) {
+                onClose();
+                return true;
+            }
+        }
+
+        if (!isTextInputFocused() && !settingsOpen) {
             if (keyCode == GLFW.GLFW_KEY_SLASH || (keyCode == GLFW.GLFW_KEY_F && hasControlDown())) {
                 focusSearchShortcut();
                 return true;
@@ -1092,16 +1127,23 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             }
         }
 
-        if (activeMenuView().keyPressed(keyCode, scanCode, modifiers)) {
-            return true;
-        }
-        // Swallow inventory/L keybinds inside the menu so pressing E or L doesn't trigger unexpected behavior,
-        // while L-to-close still works via SkyllaClientEvents when no text box is focused.
-        if (keyCode == GLFW.GLFW_KEY_E && !isTextInputFocused()) {
-            onClose();
+        if (!settingsOpen && activeMenuView().keyPressed(keyCode, scanCode, modifiers)) {
             return true;
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    private void syncShortcutButton() {
+        if (shortcutButton == null) {
+            return;
+        }
+        Component keyLabel = SkyllaKeyBindings.OPEN_MENU.getTranslatedKeyMessage();
+        if (!keyLabel.equals(lastKeybindLabel)) {
+            lastKeybindLabel = keyLabel;
+            String plain = keyLabel.getString();
+            shortcutButton.setMessage(Component.literal(plain.length() > 2 ? plain.substring(0, 1) : plain));
+            shortcutButton.tooltip(Component.translatable("gui.skylla.keybind_tip", keyLabel));
+        }
     }
 
     @Override

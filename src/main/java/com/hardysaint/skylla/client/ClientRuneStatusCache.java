@@ -15,6 +15,8 @@ public final class ClientRuneStatusCache {
     private static long syncedServerGameTime = -1L;
     private static Map<ResourceLocation, Long> syncedCooldowns = Map.of();
     private static Map<ResourceLocation, Long> syncedTotals = Map.of();
+    /** Monotonically increasing on every accept/clear so same-tick consumers never reuse stale memo entries. */
+    private static long revision = 0L;
 
     private ClientRuneStatusCache() {
     }
@@ -26,6 +28,11 @@ public final class ClientRuneStatusCache {
         syncedServerGameTime = Math.max(0L, serverGameTime);
         syncedCooldowns = cooldowns == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(cooldowns));
         syncedTotals = totals == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(totals));
+        revision++;
+    }
+
+    public static long revision() {
+        return revision;
     }
 
     /** Single-Aegis convenience overload retained for compatibility. */
@@ -96,5 +103,6 @@ public final class ClientRuneStatusCache {
         syncedServerGameTime = -1L;
         syncedCooldowns = Map.of();
         syncedTotals = Map.of();
+        revision++;
     }
 }

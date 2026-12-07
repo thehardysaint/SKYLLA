@@ -62,6 +62,21 @@ public final class RuneLiveStatus {
             final float health,
             final float maxHealth,
             final boolean includeReadyCooldowns) {
+        return collect(effectiveRunes, tuning, statusSynced, nowGameTime, effectLookup, health, maxHealth,
+                includeReadyCooldowns, 0b111);
+    }
+
+    /** Collect with a per-kind visibility bitmask (bit 0 = SURGE, bit 1 = COOLDOWN, bit 2 = STANCE). */
+    public static List<Entry> collect(
+            final Collection<ResourceLocation> effectiveRunes,
+            final AbilityTuning tuning,
+            final boolean statusSynced,
+            final long nowGameTime,
+            final Function<MobEffect, MobEffectInstance> effectLookup,
+            final float health,
+            final float maxHealth,
+            final boolean includeReadyCooldowns,
+            final int kindMask) {
         List<Entry> out = new ArrayList<>();
         for (ResourceLocation runeId : effectiveRunes) {
             RuneFamily family = RuneCatalog.familyOfRune(runeId).orElse(null);
@@ -72,7 +87,7 @@ public final class RuneLiveStatus {
             RuneLevelSpec spec = tuning.specFor(runeId);
             RuneMechanic.LiveKind live = mechanic.liveKind();
 
-            if (live.hasSurge()) {
+            if (live.hasSurge() && (kindMask & 0b001) != 0) {
                 int surge = surgeTicks(mechanic, spec, effectLookup);
                 if (surge > 0) {
                     out.add(new Entry(runeId, family.id(), Kind.SURGE,
@@ -81,13 +96,14 @@ public final class RuneLiveStatus {
                 }
             }
             if (live == RuneMechanic.LiveKind.STANCE) {
-                if (health > 0.0F && maxHealth > 0.0F
+                if ((kindMask & 0b100) != 0
+                        && health > 0.0F && maxHealth > 0.0F
                         && (double) health <= (double) maxHealth * (spec.secondary() / 100.0D) + 1.0E-4D) {
                     out.add(new Entry(runeId, family.id(), Kind.STANCE, 1L, 1L, true, 0));
                 }
                 continue;
             }
-            if (live.hasCooldown() && statusSynced) {
+            if (live.hasCooldown() && statusSynced && (kindMask & 0b010) != 0) {
                 long rem = ClientRuneStatusCache.remainingCooldownTicks(family.id(), nowGameTime);
                 long syncedTotal = ClientRuneStatusCache.totalCooldownTicks(family.id());
                 // While a cooldown is ticking, the server's started duration is authoritative even if the
