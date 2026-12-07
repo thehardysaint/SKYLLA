@@ -6,6 +6,9 @@ import com.hardysaint.skylla.client.ClientProfileCache;
 import com.hardysaint.skylla.client.ClientRuneSnapshot;
 import com.hardysaint.skylla.client.ClientRuneStatusCache;
 import com.hardysaint.skylla.client.HudStatusMath;
+import com.hardysaint.skylla.client.UiAnimMath;
+import com.hardysaint.skylla.client.UiClock;
+import com.hardysaint.skylla.config.SkyllaClientConfig;
 import com.hardysaint.skylla.economy.CoinFormat;
 import com.hardysaint.skylla.rune.RuneCategories;
 import com.hardysaint.skylla.rune.RuneCategory;
@@ -78,13 +81,27 @@ public final class RuneInspectorPanel {
     private record HeaderBlock(
             @Nullable ResourceLocation icon,
             boolean customNexus,
-            String title,
+            Component titleComponent,
             int titleColor,
             String line2,
             int line2Color,
             String line3,
             int statusBadge,
             int badgeColor) implements Block {
+        HeaderBlock(
+                @Nullable final ResourceLocation icon,
+                final boolean customNexus,
+                final String title,
+                final int titleColor,
+                final String line2,
+                final int line2Color,
+                final String line3,
+                final int statusBadge,
+                final int badgeColor) {
+            this(icon, customNexus, Component.literal(title).withStyle(ChatFormatting.BOLD),
+                    titleColor, line2, line2Color, line3, statusBadge, badgeColor);
+        }
+
         @Override
         public int height() {
             return 46;
@@ -130,10 +147,24 @@ public final class RuneInspectorPanel {
     @Nullable
     private RuneMenuButton secondaryButton;
 
+    private static final Component SURGE_TITLE = Component.translatable("gui.skylla.inspector.surge");
+    private static final Component STANCE_TITLE = Component.translatable("gui.skylla.inspector.stance");
+    private static final Component COOLDOWN_TITLE = Component.translatable("gui.skylla.inspector.cooldown");
+    private static final String READY_PLAIN = Component.translatable("gui.skylla.hud.ready").getString();
+    private static final String IDLE_PLAIN = Component.translatable("gui.skylla.inspector.surge_idle").getString();
+    private static final String ACTIVE_PLAIN = Component.translatable("state.skylla.active").getString();
+
     private List<Block> blocks = List.of();
     private final List<Integer> blockY = new ArrayList<>();
     private double scroll;
+    private double scrollTarget;
     private double maxScroll;
+    private final UiAnimMath.Spring openSpring = new UiAnimMath.Spring(0.0F);
+    private final UiAnimMath.Spring switchSpring = new UiAnimMath.Spring(0.0F);
+    private float liveBarFraction;
+    @Nullable
+    private ResourceLocation liveBarRuneId;
+    private int accentArgb = RuneTheme.ACCENT_PURPLE;
     private int contentTop;
     private int contentBottom;
     private int contentW;
@@ -169,6 +200,9 @@ public final class RuneInspectorPanel {
     }
 
     public void setVisible(final boolean visible) {
+        if (visible && !this.enabled) {
+            openSpring.snap(0.0F);
+        }
         this.enabled = visible;
         closeButton.visible = visible;
         primaryButton.visible = visible;
@@ -182,12 +216,26 @@ public final class RuneInspectorPanel {
             final boolean overlayMode,
             final boolean store,
             @Nullable final ResourceLocation selectedNodeId) {
+        boolean wasEnabled = this.enabled;
+        if (!java.util.Objects.equals(this.selectionId, selectedNodeId) && wasEnabled) {
+            switchSpring.snap(1.0F);
+            scrollTarget = 0.0D;
+            scroll = 0.0D;
+            liveBarRuneId = null;
+        } else if (!wasEnabled) {
+            openSpring.snap(0.0F);
+        }
         this.enabled = true;
         this.bounds = newBounds;
         this.overlay = overlayMode;
         this.storeMode = store;
         this.selectionId = selectedNodeId;
         this.runeDef = resolveRune(selectedNodeId);
+        int rgb = runeDef != null ? runeDef.accentColor()
+                : selectionId != null && SkillTreeGraph.NEXUS_ID.equals(selectionId)
+                ? RuneTheme.ACCENT_PURPLE
+                : RuneTheme.BORDER_GLOW;
+        accentArgb = RuneTheme.opaque(rgb);
 
         closeButton.setBounds(bounds.right() - 18, bounds.y() + 4, 14, 14);
         int actionH = 18;
@@ -268,6 +316,7 @@ public final class RuneInspectorPanel {
             y += b.height();
         }
         maxScroll = Math.max(0.0D, y - (contentBottom - contentTop));
+        scrollTarget = Mth.clamp(scrollTarget, 0.0D, maxScroll);
         scroll = Mth.clamp(scroll, 0.0D, maxScroll);
         updateActionButtons(profile, economy);
     }
@@ -591,12 +640,30 @@ public final class RuneInspectorPanel {
             return;
         }
         rebuildIfNeeded();
-        if (overlay) {
-            g.fill(bounds.x() - 4, bounds.y() - 4, bounds.right() + 4, bounds.bottom() + 4, 0x6605040A);
+        double dt = UiClock.dt();
+        boolean reduced = SkyllaClientConfig.reducedMotion();
+        float openT = openSpring.step(1.0F, 14.0F, dt);
+        float switchT = switchSpring.step(0.0F, 16.0F, dt);
+        scroll = reduced ? scrollTarget : UiAnimMath.damp((float) scroll, (float) scrollTarget, 22.0F, dt);
+        if (Math.abs(scrollTarget - scroll) < 0.05D) {
+            scroll = scrollTarget;
         }
-        RuneTheme.drawPanel(g, bounds.x(), bounds.y(), bounds.w(), bounds.h());
-        g.fill(bounds.x() + 1, bounds.y() + 1, bounds.right() - 1, bounds.y() + 18, RuneTheme.HEADER_BG);
-        g.fill(bounds.x() + 1, bounds.y() + 18, bounds.right() - 1, bounds.y() + 19, RuneTheme.DIVIDER);
+        float slideY = reduced ? 0.0F : (1.0F - UiAnimMath.easeOutCubic(openT)) * 8.0F
+                + UiAnimMath.easeOutCubic(switchT) * 5.0F;
+        int contentAlpha = Math.round(255.0F * openT * (1.0F - 0.65F * switchT));
+
+        if (overlay) {
+            GuiDraw.rect(g, bounds.x() - 4, bounds.y() - 4, bounds.right() + 4, bounds.bottom() + 4,
+                    RuneTheme.scaleAlpha(0x6605040A, openT));
+        }
+        RuneTheme.drawPanel(g, bounds.x(), bounds.y(), bounds.w(), bounds.h(),
+                RuneTheme.PANEL_BG, RuneTheme.mixRgb(RuneTheme.BORDER_MID, accentArgb, 0.35F));
+        GuiDraw.rect(g, bounds.x() + 1, bounds.y() + 1, bounds.right() - 1, bounds.y() + 18, RuneTheme.HEADER_BG);
+        GuiDraw.rect(g, bounds.x() + 1, bounds.y() + 18, bounds.right() - 1, bounds.y() + 19, RuneTheme.DIVIDER);
+        // Accent hairline grows across the header divider as the inspector opens / switches selection.
+        float accentW = (bounds.w() - 2) * (0.35F + 0.65F * (1.0F - switchT));
+        GuiDraw.rect(g, bounds.x() + 1, bounds.y() + 18, bounds.x() + 1 + accentW, bounds.y() + 19,
+                RuneTheme.withAlpha(accentArgb, 210));
 
         Component headerKey = Component.translatable(runeDef != null
                 ? (storeMode ? "gui.skylla.inspector.title_store" : "gui.skylla.inspector.title_rune")
@@ -609,26 +676,32 @@ public final class RuneInspectorPanel {
         int clipX = bounds.x() + 1;
         int clipW = bounds.w() - 2;
         GuiDraw.withScissor(g, clipX, contentTop, clipX + clipW, contentBottom, () -> {
-            int baseX = bounds.x() + 8;
-            for (int i = 0; i < blocks.size(); i++) {
-                Block block = blocks.get(i);
-                int y = contentTop + blockY.get(i) - (int) scroll;
-                if (y + block.height() <= contentTop || y >= contentBottom) {
-                    continue;
+            g.pose().pushPose();
+            g.pose().translate(0.0F, slideY, 0.0F);
+            try {
+                int baseX = bounds.x() + 8;
+                for (int i = 0; i < blocks.size(); i++) {
+                    Block block = blocks.get(i);
+                    float y = contentTop + blockY.get(i) - (float) scroll;
+                    if (y + block.height() <= contentTop - 2 || y >= contentBottom + 2) {
+                        continue;
+                    }
+                    renderBlock(g, font, block, baseX, Math.round(y), contentW, mouseX, mouseY, contentAlpha);
                 }
-                renderBlock(g, font, block, baseX, y, contentW, mouseX, mouseY);
+            } finally {
+                g.pose().popPose();
             }
         });
 
         if (maxScroll > 0.0D && contentBottom > contentTop) {
             int barX = bounds.right() - 4;
             int trackH = contentBottom - contentTop;
-            g.fill(barX, contentTop, barX + 2, contentBottom, RuneTheme.DIVIDER);
+            GuiDraw.rect(g, barX, contentTop, barX + 2, contentBottom, RuneTheme.DIVIDER);
             int contentH = (int) Math.round(maxScroll + trackH);
             int thumbH = Math.max(12, (int) ((long) trackH * trackH / Math.max(1, contentH)));
             int travel = Math.max(1, trackH - thumbH);
             int thumbY = contentTop + (int) Math.round((scroll / maxScroll) * travel);
-            g.fill(barX - 1, thumbY, barX + 3, thumbY + thumbH, RuneTheme.BORDER_LIGHT);
+            GuiDraw.rect(g, barX - 1, thumbY, barX + 3, thumbY + thumbH, RuneTheme.BORDER_LIGHT);
         }
     }
 
@@ -640,74 +713,86 @@ public final class RuneInspectorPanel {
             final int y,
             final int w,
             final int mouseX,
-            final int mouseY) {
+            final int mouseY,
+            final int alpha) {
+        float af = alpha / 255.0F;
         if (block instanceof TextBlock tb) {
             int cy = y;
+            int col = RuneTheme.scaleAlpha(tb.color(), af);
             for (FormattedCharSequence line : tb.lines()) {
-                g.drawString(font, line, x, cy, tb.color(), false);
+                g.drawString(font, line, x, cy, col, false);
                 cy += 11;
             }
         } else if (block instanceof HeaderBlock hb) {
-            g.fill(x, y, x + 38, y + 38, RuneTheme.PANEL_INNER);
-            g.renderOutline(x, y, 38, 38, RuneTheme.BORDER_MID);
+            GuiDraw.rect(g, x, y, x + 38, y + 38, RuneTheme.scaleAlpha(RuneTheme.PANEL_INNER, af));
+            GuiDraw.outline(g, x, y, 38, 38, RuneTheme.scaleAlpha(RuneTheme.BORDER_MID, af));
             if (hb.customNexus()) {
-                g.blit(RuneTheme.TEX_NEXUS_SIGIL, x + 3, y + 3, 32, 32, 0.0F, 0.0F, 64, 64, 64, 64);
+                GuiDraw.sprite(g, RuneTheme.TEX_NEXUS_SIGIL, x + 3, y + 3, 32, 32, 64, 64,
+                        RuneTheme.scaleAlpha(0xFFFFFFFF, af));
             } else if (hb.icon() != null) {
-                RuneTheme.drawRuneIcon32(g, hb.icon(), x + 3, y + 3);
+                RuneIconAtlas.drawTinted(g, hb.icon(), x + 3, y + 3, 32.0F, RuneTheme.scaleAlpha(0xFFFFFFFF, af));
             } else {
-                GuiDraw.octagonOutline(g, x + 19, y + 19, 13.0F, 2.0F, hb.badgeColor());
+                GuiDraw.octagonOutline(g, x + 19, y + 19, 13.0F, 2.0F, RuneTheme.scaleAlpha(hb.badgeColor(), af));
             }
             int tx = x + 43;
             int tw = Math.max(10, w - 43);
-            GuiDraw.drawTrimmed(g, font, Component.literal(hb.title()).withStyle(ChatFormatting.BOLD),
-                    tx, y + 2, tw, hb.titleColor());
-            GuiDraw.drawTrimmed(g, font, Component.literal(hb.line2()), tx, y + 14, tw, hb.line2Color());
+            GuiDraw.drawTrimmed(g, font, hb.titleComponent(), tx, y + 2, tw,
+                    RuneTheme.scaleAlpha(hb.titleColor(), af));
+            GuiDraw.drawTrimmed(g, font, hb.line2(), tx, y + 14, tw, RuneTheme.scaleAlpha(hb.line2Color(), af), false);
             if (!hb.line3().isEmpty()) {
-                GuiDraw.drawTrimmed(g, font, Component.literal(hb.line3()), tx, y + 25, tw, RuneTheme.TEXT_MUTED);
+                GuiDraw.drawTrimmed(g, font, hb.line3(), tx, y + 25, tw,
+                        RuneTheme.scaleAlpha(RuneTheme.TEXT_MUTED, af), false);
             }
-            g.fill(x, y + 42, x + w, y + 43, RuneTheme.DIVIDER);
-            g.fill(x, y + 42, x + 3, y + 43, hb.badgeColor());
+            GuiDraw.rect(g, x, y + 42, x + w, y + 43, RuneTheme.scaleAlpha(RuneTheme.DIVIDER, af));
+            GuiDraw.rect(g, x, y + 42, x + 3, y + 43, RuneTheme.scaleAlpha(hb.badgeColor(), af));
         } else if (block instanceof BarBlock bb) {
             boolean hover = bb.navId() != null && GuiDraw.inside(mouseX, mouseY, x, y, w, 20);
             if (hover) {
-                g.fill(x - 2, y, x + w + 2, y + 20, RuneTheme.ROW_HOVER);
+                GuiDraw.rect(g, x - 2, y, x + w + 2, y + 20, RuneTheme.scaleAlpha(RuneTheme.ROW_HOVER, af));
             }
-            GuiDraw.drawTrimmed(g, font, Component.literal(bb.label()), x, y + 1, w - 34, RuneTheme.TEXT_SECONDARY);
+            GuiDraw.drawTrimmed(g, font, bb.label(), x, y + 1, w - 34,
+                    RuneTheme.scaleAlpha(RuneTheme.TEXT_SECONDARY, af), false);
             String val = bb.value();
-            g.drawString(font, val, x + w - font.width(val), y + 1, bb.color(), false);
-            GuiDraw.progressBar(g, x, y + 13, w, 4, bb.fraction(), bb.color(), RuneTheme.PANEL_INNER);
+            int col = RuneTheme.scaleAlpha(bb.color(), af);
+            g.drawString(font, val, x + w - font.width(val), y + 1, col, false);
+            GuiDraw.progressBarF(g, x, y + 13, w, 4, bb.fraction() * openSpring.value(), col,
+                    RuneTheme.scaleAlpha(RuneTheme.PANEL_INNER, af));
         } else if (block instanceof RuneRowBlock rb) {
             boolean hover = GuiDraw.inside(mouseX, mouseY, x, y, w, 20);
-            g.fill(x - 2, y, x + w + 2, y + 20, hover ? RuneTheme.ROW_HOVER : RuneTheme.ROW_BG);
-            RuneTheme.drawRuneIcon16(g, rb.icon(), x, y + 2);
+            GuiDraw.rect(g, x - 2, y, x + w + 2, y + 20,
+                    RuneTheme.scaleAlpha(hover ? RuneTheme.ROW_HOVER : RuneTheme.ROW_BG, af));
+            RuneIconAtlas.drawTinted(g, rb.icon(), x, y + 2, 16.0F, RuneTheme.scaleAlpha(0xFFFFFFFF, af));
             int rightW = rb.rightTag() != null ? font.width(rb.rightTag()) + 6 : 10;
-            GuiDraw.drawTrimmed(g, font, Component.literal(rb.name()), x + 20, y + 6,
-                    w - 20 - rightW, rb.nameColor());
-            g.fill(x + w - 6, y + 8, x + w - 2, y + 12, rb.dotColor());
+            GuiDraw.drawTrimmed(g, font, rb.name(), x + 20, y + 6,
+                    w - 20 - rightW, RuneTheme.scaleAlpha(rb.nameColor(), af), false);
+            GuiDraw.rect(g, x + w - 6, y + 8, x + w - 2, y + 12, RuneTheme.scaleAlpha(rb.dotColor(), af));
             if (rb.rightTag() != null && w > 110) {
-                g.drawString(font, rb.rightTag(), x + w - 10 - font.width(rb.rightTag()), y + 6, rb.rightColor(), false);
+                g.drawString(font, rb.rightTag(), x + w - 10 - font.width(rb.rightTag()), y + 6,
+                        RuneTheme.scaleAlpha(rb.rightColor(), af), false);
             }
         } else if (block instanceof LiveStatusBlock lb) {
-            renderLiveStatus(g, font, lb.runeId(), x, y, w);
+            renderLiveStatus(g, font, lb.runeId(), x, y, w, af);
         } else if (block instanceof LevelTrackBlock lt) {
-            g.drawString(font, lt.title(), x, y + 1, RuneTheme.TEXT_MUTED, false);
+            g.drawString(font, lt.title(), x, y + 1, RuneTheme.scaleAlpha(RuneTheme.TEXT_MUTED, af), false);
             for (int i = 0; i < lt.tiers().size(); i++) {
                 TierPip pip = lt.tiers().get(i);
                 int cx = x + i * LevelTrackBlock.CELL_W + 10;
                 int cy = y + 21;
                 boolean hover = GuiDraw.inside(mouseX, mouseY, cx - 12, cy - 9, 24, 18);
-                g.fill(cx - 12, cy - 9, cx + 12, cy + 9,
-                        pip.current() ? RuneTheme.ROW_SELECTED : hover ? RuneTheme.ROW_HOVER : RuneTheme.PANEL_INNER);
-                g.renderOutline(cx - 12, cy - 9, 24, 18,
-                        pip.current() ? RuneTheme.TEXT_PRIMARY : RuneTheme.withAlpha(pip.color(), 170));
+                GuiDraw.rect(g, cx - 12, cy - 9, cx + 12, cy + 9, RuneTheme.scaleAlpha(
+                        pip.current() ? RuneTheme.ROW_SELECTED : hover ? RuneTheme.ROW_HOVER : RuneTheme.PANEL_INNER, af));
+                GuiDraw.outline(g, cx - 12, cy - 9, 24, 18, RuneTheme.scaleAlpha(
+                        pip.current() ? RuneTheme.TEXT_PRIMARY : RuneTheme.withAlpha(pip.color(), 170), af));
                 String token = pip.revealed() ? pip.roman() : "?";
-                g.drawString(font, token, cx - font.width(token) / 2, cy - 4, pip.color(), false);
+                g.drawString(font, token, cx - font.width(token) / 2, cy - 4,
+                        RuneTheme.scaleAlpha(pip.color(), af), false);
             }
         }
     }
 
     private void renderLiveStatus(
-            final GuiGraphics g, final Font font, final ResourceLocation runeId, final int x, final int y, final int w) {
+            final GuiGraphics g, final Font font, final ResourceLocation runeId,
+            final int x, final int y, final int w, final float alphaScale) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) {
             return;
@@ -715,39 +800,58 @@ public final class RuneInspectorPanel {
         ClientEconomySnapshot economy = ClientEconomyCache.get();
         AbilityTuning tuning = economy.displayTuning();
         long now = mc.level.getGameTime();
+        float pt = mc.isPaused() ? 0.0F : mc.getFrameTime();
         com.hardysaint.skylla.client.RuneLiveStatus.Entry entry = com.hardysaint.skylla.client.RuneLiveStatus.inspect(
                 runeId, tuning, ClientRuneStatusCache.isSynced(), now, mc.player::getEffect,
                 mc.player.getHealth(), mc.player.getMaxHealth());
         if (entry == null) {
             return;
         }
-        String titleKey;
+        Component title;
         String label;
         int col;
+        double smoothRem = UiAnimMath.smoothRemainingTicks(entry.remainingTicks(), pt, mc.isPaused());
         switch (entry.kind()) {
             case SURGE -> {
-                titleKey = "gui.skylla.inspector.surge";
-                label = entry.remainingTicks() > 0L
-                        ? HudStatusMath.formatSeconds(entry.remainingTicks())
-                        : Component.translatable("gui.skylla.inspector.surge_idle").getString();
+                title = SURGE_TITLE;
+                label = entry.remainingTicks() > 0L ? HudStatusMath.formatSecondsContinuous(smoothRem) : IDLE_PLAIN;
                 col = 0xFFFF7A52;
             }
             case STANCE -> {
-                titleKey = "gui.skylla.inspector.stance";
-                label = Component.translatable(entry.remainingTicks() > 0L
-                        ? "state.skylla.active" : "gui.skylla.inspector.surge_idle").getString();
+                title = STANCE_TITLE;
+                label = entry.remainingTicks() > 0L ? ACTIVE_PLAIN : IDLE_PLAIN;
                 col = entry.remainingTicks() > 0L ? 0xFFFF6B4A : RuneTheme.TEXT_MUTED;
             }
             default -> {
-                titleKey = "gui.skylla.inspector.cooldown";
-                label = entry.ready() ? Component.translatable("gui.skylla.hud.ready").getString()
-                        : HudStatusMath.formatSeconds(entry.remainingTicks());
+                title = COOLDOWN_TITLE;
+                if (entry.kind() == com.hardysaint.skylla.client.RuneLiveStatus.Kind.COOLDOWN) {
+                    double partialRem = ClientRuneStatusCache.remainingCooldownPartial(
+                            entry.familyId(), now + (mc.isPaused() ? 0.0D : pt));
+                    if (entry.remainingTicks() > 0L && partialRem > 0.0D) {
+                        smoothRem = partialRem;
+                    }
+                }
+                label = entry.ready() ? READY_PLAIN : HudStatusMath.formatSecondsContinuous(smoothRem);
                 col = entry.ready() ? RuneTheme.STATUS_ACTIVE : RuneTheme.COIN_GOLD;
             }
         }
-        g.drawString(font, Component.translatable(titleKey), x, y + 2, RuneTheme.TEXT_MUTED, false);
-        g.drawString(font, label, x + w - font.width(label), y + 2, col, false);
-        GuiDraw.progressBar(g, x, y + 14, w, 4, entry.fraction(), col, RuneTheme.PANEL_INNER);
+        double targetFrac = entry.kind() == com.hardysaint.skylla.client.RuneLiveStatus.Kind.STANCE
+                ? entry.fraction()
+                : HudStatusMath.progressFractionContinuous(smoothRem, entry.totalTicks());
+        if (entry.ready()) {
+            targetFrac = 1.0D;
+        }
+        if (!runeId.equals(liveBarRuneId)) {
+            liveBarRuneId = runeId;
+            liveBarFraction = (float) targetFrac;
+        } else {
+            liveBarFraction = UiAnimMath.damp(liveBarFraction, (float) targetFrac, 30.0F, UiClock.rawDt());
+        }
+        int scaledCol = RuneTheme.scaleAlpha(col, alphaScale);
+        g.drawString(font, title, x, y + 2, RuneTheme.scaleAlpha(RuneTheme.TEXT_MUTED, alphaScale), false);
+        g.drawString(font, label, x + w - font.width(label), y + 2, scaledCol, false);
+        GuiDraw.progressBarF(g, x, y + 14, w, 4, liveBarFraction, scaledCol,
+                RuneTheme.scaleAlpha(RuneTheme.PANEL_INNER, alphaScale));
     }
 
     public boolean mouseScrolled(final double mouseX, final double mouseY, final double delta) {
@@ -755,7 +859,10 @@ public final class RuneInspectorPanel {
             return false;
         }
         if (maxScroll > 0.0D) {
-            scroll = Mth.clamp(scroll - delta * 14.0D, 0.0D, maxScroll);
+            scrollTarget = Mth.clamp(scrollTarget - delta * 16.0D, 0.0D, maxScroll);
+            if (SkyllaClientConfig.reducedMotion()) {
+                scroll = scrollTarget;
+            }
         }
         return true;
     }

@@ -2,17 +2,22 @@ package com.hardysaint.skylla.client.gui;
 
 import com.hardysaint.skylla.client.ClientEconomySnapshot;
 import com.hardysaint.skylla.client.ClientRuneSnapshot;
+import com.hardysaint.skylla.economy.CoinFormat;
+import com.hardysaint.skylla.rune.RuneCategories;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneRegistry;
+import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 
+import javax.annotation.Nullable;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
  * Per-revision cache of client rune presentation state so rendering passes never recompute
- * translations, eligibility predicates, or status colors for every node/card on every frame.
+ * translations, eligibility predicates, status colors, or resource lookups on every frame.
  */
 public final class RuneUiStateCache {
     public record RuneVisual(
@@ -28,22 +33,84 @@ public final class RuneUiStateCache {
             ResourceLocation displayIcon) {
     }
 
+    /** Pre-formatted per-revision strings for canvas sub-labels, list rows, and store cards. */
+    public record RowText(
+            String status,
+            Component subline,
+            String priceTag,
+            String categoryPlain,
+            String rarityPlain,
+            int rarityColor) {
+    }
+
+    private static final Map<ResourceLocation, ResourceLocation> ICON_CHECK_CACHE =
+            new LinkedHashMap<>(256, 0.75F, true) {
+                @Override
+                protected boolean removeEldestEntry(final Map.Entry<ResourceLocation, ResourceLocation> eldest) {
+                    return size() > 512;
+                }
+            };
+    private static Map<ResourceLocation, String> categoryNames = Map.of();
+    private static volatile long resourceEpoch;
+
+    /** Cleared by {@link RuneIconAtlas} on resource-pack reload so new addon textures/icons appear. */
+    public static void invalidateResourceCaches() {
+        synchronized (ICON_CHECK_CACHE) {
+            ICON_CHECK_CACHE.clear();
+        }
+        Map<ResourceLocation, String> cats = new HashMap<>();
+        RuneCategories.all().forEach(c -> cats.put(c.id(), Component.translatable(c.translationKey()).getString()));
+        categoryNames = Map.copyOf(cats);
+        resourceEpoch++;
+    }
+
+    public static String categoryPlainName(@Nullable final ResourceLocation categoryId) {
+        if (categoryId == null) {
+            return "";
+        }
+        Map<ResourceLocation, String> cats = categoryNames;
+        if (cats.isEmpty()) {
+            invalidateResourceCaches();
+            cats = categoryNames;
+        }
+        String cached = cats.get(categoryId);
+        if (cached != null) {
+            return cached;
+        }
+        return RuneCategories.get(categoryId)
+                .map(c -> Component.translatable(c.translationKey()).getString())
+                .orElse(categoryId.getPath());
+    }
+
     private long profileRevision = Long.MIN_VALUE;
+    private long builtResourceEpoch = -1L;
     private ClientEconomySnapshot economyRef;
     private boolean requireActivation;
     private final Map<ResourceLocation, RuneVisual> visuals = new HashMap<>();
+    private final Map<ResourceLocation, RowText> rowTexts = new HashMap<>();
 
     public Map<ResourceLocation, RuneVisual> update(
             final ClientRuneSnapshot profile,
             final ClientEconomySnapshot economy) {
         boolean req = economy.requireActivation();
-        if (profile.revision() == profileRevision && economy == economyRef && req == requireActivation) {
+        long epoch = resourceEpoch;
+        if (profile.revision() == profileRevision && economy == economyRef && req == requireActivation
+                && epoch == builtResourceEpoch) {
             return visuals;
         }
+        if (categoryNames.isEmpty()) {
+            invalidateResourceCaches();
+            epoch = resourceEpoch;
+        }
         profileRevision = profile.revision();
+        builtResourceEpoch = epoch;
         economyRef = economy;
         requireActivation = req;
         visuals.clear();
+        rowTexts.clear();
+        boolean storeEnabled = economy.storeEnabled();
+        Component freeText = Component.translatable("gui.skylla.store.free");
+        String freePlain = freeText.getString();
         for (RuneDefinition def : RuneRegistry.all()) {
             boolean discovered = profile.isDiscovered(def.id());
             boolean owned = profile.isOwned(def.id());
@@ -51,6 +118,7 @@ public final class RuneUiStateCache {
             boolean disabled = !economy.isRuneEnabled(def.id());
             boolean purchasable = economy.isPurchasable(def.id());
             long price = economy.storePrice(def.id());
+            int rarityRgb = def.rarity().accentColor();
             int statusColor = disabled ? RuneTheme.STATUS_LOCKED
                     : active ? RuneTheme.STATUS_ACTIVE
                     : owned ? RuneTheme.opaque(def.accentColor())
@@ -59,23 +127,54 @@ public final class RuneUiStateCache {
             Component name = discovered
                     ? Component.translatable(def.translationKey())
                     : Component.translatable("gui.skylla.unknown_name");
-            String searchName = discovered
-                    ? Component.translatable(def.translationKey()).getString() : "???";
+            String searchName = discovered ? name.getString() : "???";
             ResourceLocation displayIcon = checkedIcon(def.icon());
             visuals.put(def.id(), new RuneVisual(
                     discovered, owned, active, disabled, purchasable, price, statusColor, name, searchName,
                     displayIcon));
+
+            String status = Component.translatable(disabled ? "gui.skylla.status.disabled"
+                    : active ? "state.skylla.active"
+                    : owned ? "state.skylla.inactive"
+                    : discovered ? "state.skylla.discovered_only" : "gui.skylla.status.undiscovered").getString();
+            String catPlain = categoryPlainName(def.category().id());
+            String rarityPlain = Component.translatable(def.rarity().translationKey()).getString();
+            String priceCompact = CoinFormat.compact(price) + "c";
+            boolean showBuyPrice = !owned && purchasable;
+            Component subline = Component.literal(showBuyPrice
+                    ? priceCompact + " · " + catPlain
+                    : discovered ? rarityPlain : catPlain);
+            String priceTag = !showBuyPrice || !storeEnabled
+                    ? null
+                    : price == 0L ? freePlain : priceCompact;
+            rowTexts.put(def.id(), new RowText(status, subline, priceTag, catPlain, rarityPlain, rarityRgb));
         }
         return visuals;
     }
 
+    @Nullable
     public RuneVisual get(final ResourceLocation id) {
         return visuals.get(id);
     }
 
-    /** Resource-checked icon path so missing addon textures never draw the magenta/black checkerboard. */
+    @Nullable
+    public RowText rowText(final ResourceLocation id) {
+        return rowTexts.get(id);
+    }
+
+    /** Resource-checked icon path (memoized) so missing addon textures never draw magenta/black. */
     public static ResourceLocation checkedIcon(final ResourceLocation icon) {
-        return net.minecraft.client.Minecraft.getInstance().getResourceManager().getResource(icon).isPresent()
+        synchronized (ICON_CHECK_CACHE) {
+            ResourceLocation cached = ICON_CHECK_CACHE.get(icon);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        ResourceLocation resolved = Minecraft.getInstance().getResourceManager().getResource(icon).isPresent()
                 ? icon : RuneTheme.UNKNOWN_RUNE_ICON;
+        synchronized (ICON_CHECK_CACHE) {
+            ICON_CHECK_CACHE.put(icon, resolved);
+        }
+        return resolved;
     }
 }

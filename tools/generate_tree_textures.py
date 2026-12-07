@@ -252,6 +252,298 @@ def gen_category_emblems() -> None:
         out.save(CAT_DIR / f"{name}.png")
 
 
+def _hash2(ix: int, iy: int, seed: int = 1337) -> float:
+    h = (ix * 0x8DA6B343) ^ (iy * 0xD8163841) ^ (seed * 0xCB1AB31F)
+    h &= 0xFFFFFFFF
+    h ^= h >> 15
+    h = (h * 0x2C1B3C6D) & 0xFFFFFFFF
+    h ^= h >> 12
+    h = (h * 0x297A2D39) & 0xFFFFFFFF
+    h ^= h >> 15
+    return (h & 0xFFFFFF) / float(0x1000000)
+
+
+def _value_noise(x: float, y: float, seed: int) -> float:
+    ix, iy = math.floor(x), math.floor(y)
+    fx, fy = x - ix, y - iy
+    ux = fx * fx * (3.0 - 2.0 * fx)
+    uy = fy * fy * (3.0 - 2.0 * fy)
+    a = _hash2(ix, iy, seed)
+    b = _hash2(ix + 1, iy, seed)
+    c = _hash2(ix, iy + 1, seed)
+    d = _hash2(ix + 1, iy + 1, seed)
+    return (a * (1.0 - ux) + b * ux) * (1.0 - uy) + (c * (1.0 - ux) + d * ux) * uy
+
+
+def _fbm(x: float, y: float, seed: int, octaves: int = 4) -> float:
+    total = 0.0
+    amp = 0.5
+    norm = 0.0
+    freq = 1.0
+    for o in range(octaves):
+        total += amp * _value_noise(x * freq, y * freq, seed + o * 101)
+        norm += amp
+        amp *= 0.5
+        freq *= 2.03
+    return total / norm
+
+
+def gen_nebula_veil() -> None:
+    """256x256 domain-warped cosmic gas veil: wispy filaments, dark voids, guaranteed zero border alpha."""
+    size = 256
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    px = img.load()
+    half = size / 2.0
+    for y in range(size):
+        ny = (y + 0.5 - half) / half
+        for x in range(size):
+            nx = (x + 0.5 - half) / half
+            r = math.hypot(nx, ny)
+            if r >= 0.98:
+                continue
+            # Smooth radial window: 1 inside 0.30, 0 at 0.98 (no visible square boundary ever).
+            t = min(1.0, max(0.0, (0.98 - r) / 0.68))
+            envelope = t * t * (3.0 - 2.0 * t)
+            u = nx * 2.1 + 3.7
+            v = ny * 2.1 + 8.1
+            wx = _fbm(u * 0.85 + 1.3, v * 0.85 + 9.2, 71, 3)
+            wy = _fbm(u * 0.85 + 8.3, v * 0.85 + 2.8, 193, 3)
+            density = _fbm(u + 2.4 * (wx - 0.5), v + 2.4 * (wy - 0.5), 557, 5)
+            # Ridged filament channel gives sharp luminous gas veins between deep pockets of void.
+            ridge = 1.0 - abs(density * 2.0 - 1.0)
+            filament = (ridge ** 2.6) * (0.35 + 0.65 * density)
+            veil = max(0.0, density - 0.30) / 0.70
+            alpha = envelope * min(1.0, 0.28 * veil + 0.95 * filament)
+            if alpha < 0.004:
+                continue
+            lum = int(round(195 + 60 * min(1.0, filament * 1.4)))
+            px[x, y] = (lum, lum, min(255, lum + 3), int(round(min(1.0, alpha) * 255.0)))
+    img.save(TREE_DIR / "nebula_veil.png")
+
+
+def gen_star_dust() -> None:
+    """32x32 luminous star with subtle 4-point diffraction spikes for bright background stars."""
+    def alpha(dx: float, dy: float) -> float:
+        r2 = dx * dx + dy * dy
+        core = math.exp(-r2 / 1.35)
+        halo = 0.22 * math.exp(-r2 / 9.0)
+        ax, ay = abs(dx), abs(dy)
+        reach = 13.5
+        spike_h = 0.0
+        if ax < reach:
+            w = 0.42 * (1.0 - ax / reach) ** 0.8 + 0.06
+            spike_h = max(0.0, 1.0 - ay / w) * (1.0 - ax / reach) ** 1.7
+        spike_v = 0.0
+        if ay < reach:
+            w = 0.42 * (1.0 - ay / reach) ** 0.8 + 0.06
+            spike_v = max(0.0, 1.0 - ax / w) * (1.0 - ay / reach) ** 1.7
+        return min(1.0, core + halo + 0.55 * max(spike_h, spike_v))
+
+    supersample_mask(32, 2, alpha).save(TREE_DIR / "star_dust.png")
+
+
+def _seg_dist(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
+    vx, vy = bx - ax, by - ay
+    wx, wy = px - ax, py - ay
+    vv = vx * vx + vy * vy
+    t = 0.0 if vv <= 1e-9 else max(0.0, min(1.0, (wx * vx + wy * vy) / vv))
+    return math.hypot(px - (ax + vx * t), py - (ay + vy * t))
+
+
+def _stroke_alpha(dist: float, half_width: float) -> float:
+    return max(0.0, min(1.0, half_width - dist + 0.5))
+
+
+def gen_halo_rune() -> None:
+    """256x256 eldritch summoning halo: ticked double ring, segmented arcs, glyph band, {8/3} octagram."""
+    size = 256
+    ss = 2
+    # Precompute static line segments once (world units in [-128, 128]).
+    segments: list[tuple[float, float, float, float, float, float]] = []  # ax, ay, bx, by, half_w, strength
+
+    def add_poly(pts: list[tuple[float, float]], half_w: float, strength: float, closed: bool = True) -> None:
+        n = len(pts)
+        limit = n if closed else n - 1
+        for i in range(limit):
+            ax, ay = pts[i]
+            bx, by = pts[(i + 1) % n]
+            segments.append((ax, ay, bx, by, half_w, strength))
+
+    # Segmented middle arc ring at r=106 (16 arcs, alternating long/short gaps).
+    for k in range(16):
+        a0 = k * math.tau / 16.0 + 0.035
+        span = math.tau / 16.0 - (0.09 if k % 2 == 0 else 0.16)
+        pts = [(math.cos(a0 + span * s / 6.0) * 106.0, math.sin(a0 + span * s / 6.0) * 106.0) for s in range(7)]
+        add_poly(pts, 0.85, 0.95, closed=False)
+
+    # Inner interlocked {8/3} octagram at r=80 + secondary rotated square web at r=68.
+    oct_pts = [(math.cos(k * math.tau / 8.0) * 80.0, math.sin(k * math.tau / 8.0) * 80.0) for k in range(8)]
+    star_order = [(k * 3) % 8 for k in range(8)]
+    add_poly([oct_pts[i] for i in star_order], 0.75, 0.82)
+    sq_a = [(math.cos(k * math.tau / 4.0 + 0.2) * 66.0, math.sin(k * math.tau / 4.0 + 0.2) * 66.0) for k in range(4)]
+    sq_b = [(math.cos(k * math.tau / 4.0 + math.pi / 4.0 - 0.2) * 66.0,
+             math.sin(k * math.tau / 4.0 + math.pi / 4.0 - 0.2) * 66.0) for k in range(4)]
+    add_poly(sq_a, 0.60, 0.55)
+    add_poly(sq_b, 0.60, 0.55)
+
+    # Eight spokes linking r=52 inner ring to octagram tips.
+    for k in range(8):
+        ang = k * math.tau / 8.0
+        segments.append((math.cos(ang) * 52.0, math.sin(ang) * 52.0,
+                         math.cos(ang) * 80.0, math.sin(ang) * 80.0, 0.65, 0.75))
+
+    # 24 procedural runic glyphs in band r=88..99.
+    for g in range(24):
+        ang = (g + 0.5) * math.tau / 24.0
+        ca, sa = math.cos(ang), math.sin(ang)
+
+        def local(rad: float, tan: float) -> tuple[float, float]:
+            return (ca * rad - sa * tan, sa * rad + ca * tan)
+
+        kind = g % 4
+        if kind == 0:
+            pts = [local(88.5, -2.6), local(98.0, 0.0), local(88.5, 2.6)]
+            add_poly(pts, 0.65, 0.9, closed=True)
+        elif kind == 1:
+            add_poly([local(89.0, -2.2), local(97.5, -2.2)], 0.65, 0.85, closed=False)
+            add_poly([local(89.0, 2.2), local(97.5, 2.2)], 0.65, 0.85, closed=False)
+            add_poly([local(93.2, -2.2), local(93.2, 2.2)], 0.65, 0.85, closed=False)
+        elif kind == 2:
+            add_poly([local(89.0, 0.0), local(98.0, 0.0)], 0.7, 0.9, closed=False)
+            add_poly([local(93.5, -2.8), local(98.0, 0.0), local(93.5, 2.8)], 0.65, 0.9, closed=False)
+        else:
+            add_poly([local(90.0, -2.5), local(96.5, 0.0), local(90.0, 2.5), local(93.5, 0.0)], 0.65, 0.85)
+
+    def alpha(dx: float, dy: float) -> float:
+        r = math.hypot(dx, dy)
+        if r < 49.0 or r > 125.5:
+            return 0.0
+        a = 0.0
+        # Outer double ring at r=121.5 and r=115.0.
+        a = max(a, _stroke_alpha(abs(r - 121.5), 0.85))
+        a = max(a, _stroke_alpha(abs(r - 115.0), 0.65) * 0.85)
+        # 48 radial ticks between 115 and 121.5.
+        ang = math.atan2(dy, dx)
+        if 115.0 <= r <= 121.5:
+            sector = (ang % math.tau) / math.tau * 48.0
+            frac = abs(sector - round(sector))
+            k = int(round(sector)) % 48
+            tick_r0 = 115.0 if k % 8 == 0 else (116.4 if k % 4 == 0 else 118.0)
+            if r >= tick_r0 and frac * (math.tau * r / 48.0) < 0.65:
+                a = max(a, 0.95)
+        # Inner hairline ring at r=52 and glyph-band guide at r=85.5.
+        a = max(a, _stroke_alpha(abs(r - 52.0), 0.65) * 0.8)
+        a = max(a, _stroke_alpha(abs(r - 85.5), 0.40) * 0.45)
+        # Bounding-box reject for segment strokes.
+        for ax, ay, bx, by, hw, strength in segments:
+            pad = hw + 1.0
+            if dx < min(ax, bx) - pad or dx > max(ax, bx) + pad or dy < min(ay, by) - pad or dy > max(ay, by) + pad:
+                continue
+            a = max(a, _stroke_alpha(_seg_dist(dx, dy, ax, ay, bx, by), hw) * strength)
+        return a
+
+    supersample_mask(size, ss, alpha).save(TREE_DIR / "halo_rune.png")
+
+
+def gen_corona_spikes() -> None:
+    """128x128 Mythical-V thorned corona: 8 long barbed rays + 8 short needles around an open center."""
+    main_rays = []
+    barb_segs = []
+    for k in range(8):
+        for ang, r1, w0 in ((k * math.tau / 8.0, 61.0, 4.6), ((k + 0.5) * math.tau / 8.0, 50.0, 2.8)):
+            main_rays.append((ang, 38.0, r1, w0))
+            ca, sa = math.cos(ang), math.sin(ang)
+            tx, ty = -sa, ca
+            rb = 38.0 + (r1 - 38.0) * 0.42
+            for sign in (-1.0, 1.0):
+                bx, by = ca * rb + tx * sign * w0 * 0.45, sa * rb + ty * sign * w0 * 0.45
+                ex = ca * (rb + (r1 - 38.0) * 0.24) + tx * sign * w0 * 1.9
+                ey = sa * (rb + (r1 - 38.0) * 0.24) + ty * sign * w0 * 1.9
+                barb_segs.append((bx, by, ex, ey))
+
+    def alpha(dx: float, dy: float) -> float:
+        r = math.hypot(dx, dy)
+        if r < 34.5 or r > 62.5:
+            return 0.0
+        # Serrated crown base ring 37..42 with 16 inner teeth.
+        ang = math.atan2(dy, dx)
+        teeth = 0.5 + 0.5 * math.cos(ang * 16.0)
+        crown_edge = 39.8 + 1.8 * teeth
+        a = 0.0
+        if 37.0 <= r <= crown_edge:
+            edge_fade = min(1.0, (r - 37.0) / 0.8) * min(1.0, (crown_edge - r) / 0.8 + 0.35)
+            a = max(a, min(1.0, edge_fade))
+        a = max(a, _stroke_alpha(abs(r - 37.5), 0.75))
+        for rang, r0, r1, w0 in main_rays:
+            ca, sa = math.cos(rang), math.sin(rang)
+            along = dx * ca + dy * sa
+            if along < r0 or along > r1 + 0.5:
+                continue
+            perp = abs(-dx * sa + dy * ca)
+            t = min(1.0, max(0.0, (along - r0) / (r1 - r0)))
+            width = w0 * ((1.0 - t) ** 1.15)
+            if perp <= width + 0.5:
+                a = max(a, _stroke_alpha(perp - width * 0.5, max(0.25, width * 0.5)) * (1.0 - 0.35 * t))
+        for bx, by, ex, ey in barb_segs:
+            if abs(dx - (bx + ex) * 0.5) > 8 or abs(dy - (by + ey) * 0.5) > 8:
+                continue
+            d = _seg_dist(dx, dy, bx, by, ex, ey)
+            a = max(a, _stroke_alpha(d, 0.75) * 0.85)
+        return min(1.0, a)
+
+    supersample_mask(128, 3, alpha).save(TREE_DIR / "corona_spikes.png")
+
+
+def gen_rune_reticle() -> None:
+    """64x64 precision selection reticle: four octagonal corner brackets + cardinal diamond ticks."""
+    corners: list[tuple[float, float, float, float]] = []
+    for sx in (-1.0, 1.0):
+        for sy in (-1.0, 1.0):
+            # L-bracket with 45-degree chamfered outer corner at (+/-28, +/-28).
+            corners.append((sx * 18.0, sy * 28.5, sx * 24.5, sy * 28.5))
+            corners.append((sx * 24.5, sy * 28.5, sx * 28.5, sy * 24.5))
+            corners.append((sx * 28.5, sy * 24.5, sx * 28.5, sy * 18.0))
+
+    def alpha(dx: float, dy: float) -> float:
+        ax, ay = abs(dx), abs(dy)
+        if max(ax, ay) > 30.5 or (ax < 15.5 and ay < 15.5):
+            # Cardinal ticks live on axes only.
+            if not (ax < 2.0 and 27.0 <= ay <= 30.5) and not (ay < 2.0 and 27.0 <= ax <= 30.5):
+                return 0.0
+        a = 0.0
+        for x0, y0, x1, y1 in corners:
+            if dx < min(x0, x1) - 1.5 or dx > max(x0, x1) + 1.5 or dy < min(y0, y1) - 1.5 or dy > max(y0, y1) + 1.5:
+                continue
+            a = max(a, _stroke_alpha(_seg_dist(dx, dy, x0, y0, x1, y1), 0.85))
+        # Tiny cardinal diamonds at (0, +/-29) and (+/-29, 0).
+        for cx, cy in ((0.0, 29.0), (0.0, -29.0), (29.0, 0.0), (-29.0, 0.0)):
+            if abs(dx - cx) <= 2.5 and abs(dy - cy) <= 2.5:
+                d = abs(dx - cx) + abs(dy - cy)
+                if d <= 2.0:
+                    a = max(a, min(1.0, 2.2 - d))
+        return a
+
+    supersample_mask(64, 4, alpha).save(TREE_DIR / "rune_reticle.png")
+
+
+def gen_vignette() -> None:
+    """128x128 edge-darkening mask (deep void purple-black) with fully transparent center."""
+    size = 128
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    px = img.load()
+    half = size / 2.0
+    for y in range(size):
+        ny = (y + 0.5 - half) / half
+        for x in range(size):
+            nx = (x + 0.5 - half) / half
+            # Aspect-corrected radial falloff relative to inscribed circle (edge midpoint r=1).
+            r = math.hypot(nx, ny)
+            t = min(1.0, max(0.0, (r - 0.58) / 0.48))
+            a = (t * t) * 0.62
+            px[x, y] = (5, 3, 11, int(round(a * 255.0)))
+    img.save(TREE_DIR / "vignette.png")
+
+
 def main() -> None:
     TREE_DIR.mkdir(parents=True, exist_ok=True)
     CAT_DIR.mkdir(parents=True, exist_ok=True)
@@ -261,7 +553,13 @@ def main() -> None:
     gen_sparkle()
     gen_nexus_sigil()
     gen_category_emblems()
-    print("Generated 5 tree sprites + 8 category emblems.")
+    gen_nebula_veil()
+    gen_star_dust()
+    gen_halo_rune()
+    gen_corona_spikes()
+    gen_rune_reticle()
+    gen_vignette()
+    print("Generated 11 tree sprites + 8 category emblems.")
 
 
 if __name__ == "__main__":

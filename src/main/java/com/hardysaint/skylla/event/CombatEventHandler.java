@@ -8,7 +8,6 @@ import com.hardysaint.skylla.discovery.DiscoveryService;
 import com.hardysaint.skylla.rune.RuneCatalog;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneLoadout;
-import com.hardysaint.skylla.rune.RuneMetadataService;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.rune.ability.RuneAbility;
 import com.hardysaint.skylla.rune.ability.RuneCombatContext;
@@ -59,11 +58,9 @@ public final class CombatEventHandler {
             boolean directHit = event.getSource().getDirectEntity() == attacker;
             PlayerRuneProfile profile = PlayerProfileCapability.get(attacker).orElse(null);
             if (profile != null) {
-                List<ResourceLocation> effective = RuneLoadout.forPhase(
-                        RuneLoadout.resolveEffective(
-                                profile.ownedRunes(), profile.activeRunes(), requireActivation,
-                                CombatEventHandler::isRegisteredAndEnabled),
-                        RuneLoadout.Phase.OFFENSIVE_HIT);
+                List<ResourceLocation> effective = RuneLoadout
+                        .forProfile(profile, requireActivation)
+                        .forPhase(RuneLoadout.Phase.OFFENSIVE_HIT);
                 for (ResourceLocation runeId : effective) {
                     if (event.getAmount() <= 0.0F) {
                         break;
@@ -91,11 +88,9 @@ public final class CombatEventHandler {
             RuneCooldowns.markHurt(victim);
             PlayerRuneProfile victimProfile = PlayerProfileCapability.get(victim).orElse(null);
             if (victimProfile != null) {
-                List<ResourceLocation> effective = RuneLoadout.forPhase(
-                        RuneLoadout.resolveEffective(
-                                victimProfile.ownedRunes(), victimProfile.activeRunes(), requireActivation,
-                                CombatEventHandler::isRegisteredAndEnabled),
-                        RuneLoadout.Phase.DEFENSIVE);
+                List<ResourceLocation> effective = RuneLoadout
+                        .forProfile(victimProfile, requireActivation)
+                        .forPhase(RuneLoadout.Phase.DEFENSIVE);
                 RuneCombatContext.beginMitigation(event.getAmount());
                 try {
                     for (ResourceLocation runeId : effective) {
@@ -134,11 +129,9 @@ public final class CombatEventHandler {
         }
 
         boolean directHit = event.getSource().getDirectEntity() == killer;
-        List<ResourceLocation> effective = RuneLoadout.forPhase(
-                RuneLoadout.resolveEffective(
-                        profile.ownedRunes(), profile.activeRunes(), SkyllaConfig.requireActivation(),
-                        CombatEventHandler::isRegisteredAndEnabled),
-                RuneLoadout.Phase.KILL);
+        List<ResourceLocation> effective = RuneLoadout
+                .forProfile(profile, SkyllaConfig.requireActivation())
+                .forPhase(RuneLoadout.Phase.KILL);
         for (ResourceLocation runeId : effective) {
             RuneDefinition def = RuneRegistry.get(runeId).orElse(null);
             if (def == null || def.ability() == null) {
@@ -192,7 +185,4 @@ public final class CombatEventHandler {
         return player;
     }
 
-    private static boolean isRegisteredAndEnabled(final ResourceLocation runeId) {
-        return RuneRegistry.get(runeId).map(RuneMetadataService::isEnabled).orElse(false);
-    }
 }

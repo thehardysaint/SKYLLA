@@ -10,7 +10,7 @@ Hunt bosses, earn advancements, open Rune Chests, and build a permanent arsenal 
 
 **SKYLLA** is a vanilla-friendly rune collection, ability, and progression mod built for singleplayer worlds, SMPs, and modpacks. Every rune you decipher is saved to your player profile forever. Mix chain lightning, lethal-blow saves, armor-piercing spellblades, kill-streak momentum, life-sustaining blows, and heavy-hit barriers — all controlled from one clean interface: press **`L`**.
 
-<!-- SCREENSHOT SLOT: Replace this comment with an uploaded screenshot of the v0.2.1 129-node Astral Constellation Skill Tree (L), e.g.:
+<!-- SCREENSHOT SLOT: Replace this comment with an uploaded screenshot of the v0.2.2 129-node Abyssal Constellation Skill Tree (L), e.g.:
 ![The SKYLLA Rune Menu](https://media.forgecdn.net/attachments/...)
 -->
 
@@ -21,7 +21,8 @@ Hunt bosses, earn advancements, open Rune Chests, and build a permanent arsenal 
 - **120 Runes — 8 Categories × 3 Families × 5 Tiers (I–V):** Vitality, Soul, Fury, Bulwark, **Storm**, **Venom**, **Gale**, and **Astral**, spanning **Uncommon (I) → Rare (II) → Epic (III) → Legendary (IV) → Mythical (V)**.
 - **Family Lineage Progression:** levels I–IV are purchasable in the Store; **level V is discovery-only**. One active rune per family (upgrading swaps in place), shared family cooldowns, and full **downgrade protection** — owning a higher tier blocks lower-tier Store buys, salvages lower-tier tomes, converts lower-tier chest rolls to cashback, and skips superseded tiers in discovery fallbacks. Unlocking tier `N` reveals tier `N+1` on your tree.
 - **Sealed Rune Tomes in World Loot:** find glowing inscribed tablets in 20 vanilla dungeon, bastion, stronghold, End City, and Ancient City chest tables spanning tiers I–V; right-click to unlock or salvage duplicates for coins.
-- **🌌 129-Node Astral Constellation Skill Tree (`L`):** a full-window, infinite-feeling star-chart of your runes — smooth drag & inertia panning, cursor-anchored zoom (`0.30x`–`2.40x`), glowing energy-flow prerequisite paths, search spotlighting, multi-row category chips, an interactive minimap, and a one-click accessible List view.
+- **🌌 129-Node Abyssal Constellation Skill Tree (`L`):** a full-window, infinite-feeling star-chart of your runes — native-refresh-rate drag & inertia panning, cursor-anchored zoom (`0.12x`–`2.40x`), parallax eldritch nebula veils, comet-lit prerequisite paths, counter-rotating Nexus rune halos, Mythical-V coronae & targeting reticles, search spotlighting, multi-row category chips, an interactive minimap, and a one-click accessible List view.
+- **⚡ Buttery-Smooth Batched Renderer (v0.2.2):** a custom batched 2D pipeline and **single-bind 134-icon atlas** draw the entire constellation in ~16 draw calls instead of hundreds of texture binds/flushes, with stall-safe springs, sub-tick HUD cooldowns, and memoized client & server caches that cut per-frame CPU and garbage-collection pressure.
 - **Customizable Live Ability HUD:** surges (Bloodrush, Reaper, Tailwind, Frenzy), cooldowns (Aegis, Undying, Tempest, Soulbolt, Sunder, Wither, Tailwind, Frenzy), and the low-health **Berserker** stance in any screen corner, scalable (`0.75x`–`1.50x`) or compact icon-only with cooldown arcs — event-driven with zero per-tick network traffic.
 - **Multiple Ways to Progress:** earn Runic Coins by selling loot, buy runes directly, test your luck on 5 chest tiers, or complete **52 combat hunts & vanilla advancements** (plus tier-aware undead and boss fallbacks).
 - **Spoiler-Safe Discovery:** locked runes appear as mysterious `???` silhouettes with hints so you always have a lead on your next unlock.
@@ -77,7 +78,7 @@ Press **`L`** in-game *(rebindable under Options → Controls → Key Binds → 
 ### 🌌 Constellation Skill Tree (Collection)
 - **Explore your build like a skill tree:** the central **Runic Nexus** branches into **8 category sigils** and **24 family spokes × 5 outward tier rings** (`129` nodes total), linked by curved prerequisite paths and an outer Ascension keystone ring.
 - **Fluid navigation:** drag with any mouse button to pan (with inertia), scroll to zoom around your cursor, click the **minimap** to jump across the tree, or press **Fit** (`F`) / **Center Active** to reorient.
-- **Live states at a glance:** active runes pulse green with flowing energy along their prerequisite chain; owned runes glow in their accent color; discovered runes show store prices; undiscovered runes stay spoiler-safe `???` silhouettes.
+- **Live states at a glance:** active runes pulse green with tapered comet streams along their prerequisite chain; owned runes glow in their accent color; revealed Mythical V keystones wear spinning spike coronae; hovered/selected nodes snap luminous targeting reticles into place; discovered runes show store prices; undiscovered runes stay spoiler-safe `???` silhouettes.
 - **Search spotlight (`/` or `Ctrl+F`):** matching runes light up while unrelated branches dim; press **Enter** to cycle through matches. Multi-row category chips frame any of the 8 branches instantly.
 - **Keyboard & List accessibility:** Arrow keys hop between nodes, WASD pans, Space activates/deactivates, Tab switches views (`F1`–`F4` jump directly), and the **Tree / List** toggle swaps to a sortable list. A **Reduced Motion** toggle disables inertia and particles.
 
@@ -199,12 +200,13 @@ Tune starting coins (`100`), store/chest toggles, `runePriceOverrides` (`"skylla
 
 ---
 
-## 📦 Installation & Upgrading from v0.2.0
+## 📦 Installation & Upgrading
 
 1. Install **Minecraft 1.20.1**, **Minecraft Forge 47.4.27+**, and **Java 17**.
-2. Drop `skylla-0.2.1-forge-1.20.1.jar` into your `mods/` folder.
-3. **Multiplayer:** install on **both the server and every client**. v0.2.1 uses network protocol `7`, so v0.2.0 and v0.2.1 clients/servers cannot cross-connect.
-4. **Upgrading from v0.2.0:** your player profiles and unopened Sealed Rune tomes migrate automatically to the matching-power tier (Stoneguard → II, Execution → II, Bloodrush → III, Aegis → III, Shura → V, Lifesteal → I). Back up `skylla-server.toml` if you customized v0.2.0 ability values — v0.2.1 regenerates clean `[families.<name>]` sections.
+2. Drop `skylla-0.2.2-forge-1.20.1.jar` into your `mods/` folder.
+3. **Multiplayer:** install on **both the server and every client**. v0.2.2 keeps network protocol `7` (same as v0.2.1; v0.2.0 and older use protocol `6` and cannot cross-connect). Running matching versions on client and server is recommended.
+4. **Upgrading from v0.2.1:** drop-in replacement — profiles, configs, tomes, and datapacks carry over unchanged, with zero balance changes.
+5. **Upgrading from v0.2.0:** your player profiles and unopened Sealed Rune tomes migrate automatically to the matching-power tier (Stoneguard → II, Execution → II, Bloodrush → III, Aegis → III, Shura → V, Lifesteal → I). Back up `skylla-server.toml` if you customized v0.2.0 ability values — v0.2.1+ uses per-family `[families.<name>]` sections.
 
 ---
 
@@ -222,6 +224,6 @@ Have a rune idea or balance feedback? Open an issue on GitHub — community sugg
 
 **Yes — you may include SKYLLA in any CurseForge or Modrinth modpack**, public or private. Credit and a link back to this page are appreciated.
 
-SKYLLA is open-source under the **Apache License 2.0**. Verified against **53 automated Forge dedicated-server integration tests** plus static asset/lang/datapack checks on every release.
+SKYLLA is open-source under the **Apache License 2.0**. Verified against **61 automated Forge dedicated-server integration tests** plus static asset/lang/datapack checks on every release.
 
 [Source Code & Issue Tracker (GitHub)](https://github.com/thehardysaint/SKYLLA)

@@ -32,6 +32,9 @@ public record AbilityTuning(
 ) {
     public static final int MAX_SPECS = 4096;
 
+    private static volatile AbilityTuning serverCache;
+    private static volatile long serverCacheVersion = -1L;
+
     public AbilityTuning {
         specs = specs == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(specs));
         projectileFamilies = projectileFamilies == null
@@ -41,8 +44,20 @@ public record AbilityTuning(
         tomeMinimumSalvageCoins = Math.max(0L, Math.min(1_000_000_000L, tomeMinimumSalvageCoins));
     }
 
-    /** Builds the authoritative snapshot from loaded server config (falls back to defaults pre-load). */
+    public static void invalidateServerCache() {
+        serverCache = null;
+    }
+
+    /**
+     * Authoritative snapshot from loaded server config (falls back to defaults pre-load). Cached against
+     * {@link SkyllaConfig#configVersion()} so combat projectile checks never rebuild all 120 specs per hit.
+     */
     public static AbilityTuning fromServerConfig() {
+        long version = SkyllaConfig.configVersion();
+        AbilityTuning cached = serverCache;
+        if (cached != null && serverCacheVersion == version) {
+            return cached;
+        }
         Map<ResourceLocation, RuneLevelSpec> resolved = new LinkedHashMap<>();
         Set<ResourceLocation> projectiles = new LinkedHashSet<>();
         for (RuneFamily family : RuneCatalog.families()) {
@@ -54,7 +69,7 @@ public record AbilityTuning(
                 resolved.put(id, SkyllaConfig.effectiveSpec(id));
             }
         }
-        return new AbilityTuning(
+        AbilityTuning built = new AbilityTuning(
                 SkyllaConfig.requireActivation(),
                 resolved,
                 projectiles,
@@ -62,22 +77,33 @@ public record AbilityTuning(
                 SkyllaConfig.tomeAllowDuplicateSalvage(),
                 SkyllaConfig.tomeSalvagePercentOfStorePrice(),
                 SkyllaConfig.tomeMinimumSalvageCoins());
+        serverCache = built;
+        serverCacheVersion = version;
+        return built;
     }
 
     /** Pure catalog defaults with zero config reads — safe for unsynced remote clients before login sync. */
     public static AbilityTuning defaults() {
-        Map<ResourceLocation, RuneLevelSpec> resolved = new LinkedHashMap<>();
-        Set<ResourceLocation> projectiles = new LinkedHashSet<>();
-        for (RuneFamily family : RuneCatalog.families()) {
-            if (family.mechanic().defaultAllowProjectiles()) {
-                projectiles.add(family.id());
+        return DefaultsHolder.INSTANCE;
+    }
+
+    private static final class DefaultsHolder {
+        private static final AbilityTuning INSTANCE = buildDefaults();
+
+        private static AbilityTuning buildDefaults() {
+            Map<ResourceLocation, RuneLevelSpec> resolved = new LinkedHashMap<>();
+            Set<ResourceLocation> projectiles = new LinkedHashSet<>();
+            for (RuneFamily family : RuneCatalog.families()) {
+                if (family.mechanic().defaultAllowProjectiles()) {
+                    projectiles.add(family.id());
+                }
+                for (int lvl = 1; lvl <= RuneLevelSpec.MAX_LEVEL; lvl++) {
+                    ResourceLocation id = RuneCatalog.runeId(family.id(), lvl);
+                    resolved.put(id, family.spec(lvl));
+                }
             }
-            for (int lvl = 1; lvl <= RuneLevelSpec.MAX_LEVEL; lvl++) {
-                ResourceLocation id = RuneCatalog.runeId(family.id(), lvl);
-                resolved.put(id, family.spec(lvl));
-            }
+            return new AbilityTuning(false, resolved, projectiles, 80.0D, true, 35, 25L);
         }
-        return new AbilityTuning(false, resolved, projectiles, 80.0D, true, 35, 25L);
     }
 
     public RuneLevelSpec specFor(final ResourceLocation runeId) {

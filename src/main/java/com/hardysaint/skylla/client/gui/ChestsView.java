@@ -4,6 +4,8 @@ import com.hardysaint.skylla.chest.ChestService;
 import com.hardysaint.skylla.client.ClientEconomyCache;
 import com.hardysaint.skylla.client.ClientEconomySnapshot;
 import com.hardysaint.skylla.client.ClientRuneSnapshot;
+import com.hardysaint.skylla.client.UiAnimMath;
+import com.hardysaint.skylla.client.UiClock;
 import com.hardysaint.skylla.config.SkyllaClientConfig;
 import com.hardysaint.skylla.economy.CoinFormat;
 import com.hardysaint.skylla.network.SkyllaNetwork;
@@ -46,6 +48,23 @@ public final class ChestsView implements MenuView {
             boolean owned, @Nullable String rightTag, int rightColor) {
     }
 
+    /** Immutable per-(tier, economy) display data so selector cards allocate nothing per frame. */
+    private record TierCard(
+            S2CSyncEconomyPacket.ChestTierInfo tier,
+            Component name,
+            Component boldName,
+            Component tooltipTitle,
+            Component priceLine,
+            Component description,
+            Component duplicateRule,
+            String oddsOneDecimal,
+            String cardSubline,
+            double runeChance,
+            long totalWeight,
+            ResourceLocation icon,
+            int accentArgb) {
+    }
+
     private final RuneMenuScreen host;
     private Rect area = new Rect(0, 0, 0, 0);
     private Rect selectorRect = new Rect(0, 0, 0, 0);
@@ -61,12 +80,40 @@ public final class ChestsView implements MenuView {
     private int cooldownTicks;
 
     private double tierScroll;
+    private double tierScrollTarget;
     private double oddsScroll;
+    private double oddsScrollTarget;
     private double maxOddsScroll;
     private int oddsTop;
     private int oddsBottom;
     private List<OddsRow> oddsRows = List.of();
-    private String oddsKey = "";
+    @Nullable
+    private ResourceLocation builtOddsTierId;
+    private long builtOddsRevision = Long.MIN_VALUE;
+    @Nullable
+    private ClientEconomySnapshot builtOddsEconomy;
+
+    @Nullable
+    private ClientEconomySnapshot cardEconomy;
+    private List<TierCard> tierCards = List.of();
+    private final UiAnimMath.Spring detailSwitchSpring = new UiAnimMath.Spring(0.0F);
+
+    // Open-button state key (recomputed only when economy/profile/tier/cooldown actually changes)
+    @Nullable
+    private ClientEconomySnapshot btnEconomy;
+    private long btnRevision = Long.MIN_VALUE;
+    private long btnCoins = Long.MIN_VALUE;
+    @Nullable
+    private ResourceLocation btnTierId;
+    private boolean btnCooling;
+    private boolean btnInitialized;
+
+    // Cached detail header balance line
+    @Nullable
+    private TierCard headerCard;
+    private long headerCoins = Long.MIN_VALUE;
+    @Nullable
+    private Component headerBalance;
 
     private final Map<ResourceLocation, ResourceLocation> resolvedIcons = new HashMap<>();
     @Nullable
@@ -100,7 +147,9 @@ public final class ChestsView implements MenuView {
                 detailRect.x() + 8, detailRect.bottom() - 25, Math.max(40, detailRect.w() - 16), 18,
                 Component.empty(), RuneTheme.COIN_GOLD, this::openSelectedChest));
         layoutRevealButton();
-        oddsKey = "";
+        builtOddsTierId = null;
+        btnInitialized = false;
+        detailSwitchSpring.snap(0.0F);
     }
 
     private void layoutRevealButton() {
@@ -128,13 +177,59 @@ public final class ChestsView implements MenuView {
 
     private void refreshTiers() {
         ClientEconomySnapshot economy = host.economy();
+        ResourceLocation prevSelection = selectedTierId;
         tiers = economy.synced() ? economy.chestTiers() : List.of();
         if (tiers.isEmpty()) {
             selectedTierId = null;
         } else if (selectedTierId == null || tiers.stream().noneMatch(t -> t.id().equals(selectedTierId))) {
             selectedTierId = tiers.get(0).id();
         }
-        tierScroll = Mth.clamp(tierScroll, 0.0D, maxTierScroll());
+        if (!java.util.Objects.equals(prevSelection, selectedTierId) && prevSelection != null) {
+            detailSwitchSpring.snap(1.0F);
+        }
+        if (cardEconomy != economy) {
+            cardEconomy = economy;
+            resolvedIcons.clear();
+            List<TierCard> built = new ArrayList<>(tiers.size());
+            for (S2CSyncEconomyPacket.ChestTierInfo t : tiers) {
+                ClientEconomySnapshot.ChestTable table = economy.chestTable(t);
+                double chance = table.runeChancePercent();
+                String chance1 = String.format(Locale.ROOT, "%.1f%%", chance);
+                String sub = CoinFormat.compact(t.price()) + "c · "
+                        + String.format(Locale.ROOT, "%.0f%%", chance);
+                int accent = RuneTheme.opaque(t.accentColor());
+                built.add(new TierCard(
+                        t,
+                        Component.translatable(t.translationKey()),
+                        Component.translatable(t.translationKey()).withStyle(ChatFormatting.BOLD),
+                        Component.translatable(t.translationKey()).withStyle(s -> s.withColor(t.accentColor())),
+                        Component.translatable("gui.skylla.chest.price_line", CoinFormat.exact(t.price())),
+                        Component.translatable(t.descriptionKey()),
+                        Component.translatable("gui.skylla.chest.duplicate_rule",
+                                t.duplicateCashbackPercent(),
+                                CoinFormat.exact(ChestService.percentOf(t.price(), t.duplicateCashbackPercent()))),
+                        chance1,
+                        sub,
+                        chance,
+                        table.totalWeight(),
+                        chestIcon(t),
+                        accent));
+            }
+            tierCards = List.copyOf(built);
+        }
+        tierScrollTarget = Mth.clamp(tierScrollTarget, 0.0D, maxTierScroll());
+        if (SkyllaClientConfig.reducedMotion()) {
+            tierScroll = tierScrollTarget;
+        }
+    }
+
+    @Nullable
+    private TierCard selectedCard() {
+        if (selectedTierId == null) return null;
+        for (TierCard card : tierCards) {
+            if (card.tier().id().equals(selectedTierId)) return card;
+        }
+        return null;
     }
 
     @Nullable
@@ -216,22 +311,36 @@ public final class ChestsView implements MenuView {
     private void updateOpenButton() {
         ClientEconomySnapshot economy = host.economy();
         ClientRuneSnapshot profile = host.profile();
-        S2CSyncEconomyPacket.ChestTierInfo tier = selectedTier();
+        boolean cooling = cooldownTicks > 0;
+        if (btnInitialized && btnEconomy == economy && btnRevision == profile.revision()
+                && btnCoins == profile.runicCoins()
+                && java.util.Objects.equals(btnTierId, selectedTierId) && btnCooling == cooling) {
+            return;
+        }
+        btnInitialized = true;
+        btnEconomy = economy;
+        btnRevision = profile.revision();
+        btnCoins = profile.runicCoins();
+        btnTierId = selectedTierId;
+        btnCooling = cooling;
+
+        TierCard card = selectedCard();
+        S2CSyncEconomyPacket.ChestTierInfo tier = card != null ? card.tier() : null;
         openButton.active = false;
         if (!economy.synced() || profile.revision() < 0L) {
             openButton.setMessage(Component.translatable("gui.skylla.syncing"));
         } else if (!economy.chestsEnabled()) {
             openButton.setMessage(Component.translatable("gui.skylla.chest.disabled"));
-        } else if (tier == null) {
+        } else if (tier == null || card == null) {
             openButton.setMessage(Component.empty());
         } else if (!tier.enabled()) {
             openButton.setMessage(Component.translatable("gui.skylla.status.disabled"));
-        } else if (tier.effectiveTotalWeight(economy::isRuneEligibleForChests) <= 0L) {
+        } else if (card.totalWeight() <= 0L) {
             openButton.setMessage(Component.translatable("gui.skylla.chest.empty_table"));
         } else if (profile.runicCoins() < tier.price()) {
             openButton.setMessage(Component.translatable("gui.skylla.store.need_more",
                     CoinFormat.compact(tier.price() - profile.runicCoins())));
-        } else if (cooldownTicks > 0) {
+        } else if (cooling) {
             openButton.setMessage(Component.translatable("gui.skylla.chest.opening"));
         } else {
             openButton.setMessage(tier.price() == 0L
@@ -253,7 +362,21 @@ public final class ChestsView implements MenuView {
 
     @Override
     public void render(final GuiGraphics g, final int mouseX, final int mouseY, final float partialTick) {
+        refreshTiers();
         updateOpenButton();
+        double dt = UiClock.dt();
+        boolean reduced = SkyllaClientConfig.reducedMotion();
+        if (reduced) {
+            tierScroll = tierScrollTarget;
+            oddsScroll = oddsScrollTarget;
+            detailSwitchSpring.snap(0.0F);
+        } else {
+            tierScroll = UiAnimMath.damp((float) tierScroll, (float) tierScrollTarget, 22.0F, dt);
+            oddsScroll = UiAnimMath.damp((float) oddsScroll, (float) oddsScrollTarget, 22.0F, dt);
+            if (Math.abs(tierScrollTarget - tierScroll) < 0.05D) tierScroll = tierScrollTarget;
+            if (Math.abs(oddsScrollTarget - oddsScroll) < 0.05D) oddsScroll = oddsScrollTarget;
+            detailSwitchSpring.step(0.0F, 16.0F, dt);
+        }
         renderTierSelector(g, mouseX, mouseY);
         renderDetails(g, mouseX, mouseY);
     }
@@ -272,8 +395,9 @@ public final class ChestsView implements MenuView {
                                 ? "gui.skylla.syncing" : "gui.skylla.chest.empty"),
                         selectorRect.x() + 8, selectorRect.y() + 8, selectorRect.w() - 16, RuneTheme.TEXT_MUTED);
             }
-            for (int i = 0; i < tiers.size(); i++) {
-                S2CSyncEconomyPacket.ChestTierInfo tier = tiers.get(i);
+            for (int i = 0; i < tierCards.size(); i++) {
+                TierCard card = tierCards.get(i);
+                S2CSyncEconomyPacket.ChestTierInfo tier = card.tier();
                 int cw = horizontalTiers ? 126 : selectorRect.w() - (maxTierScroll() > 0.0D ? 7 : 4);
                 int cx = horizontalTiers ? selectorRect.x() + 2 + i * 130 - (int) tierScroll : selectorRect.x() + 2;
                 int cy = horizontalTiers ? selectorRect.y() + 2 : selectorRect.y() + 2 + i * 48 - (int) tierScroll;
@@ -285,22 +409,22 @@ public final class ChestsView implements MenuView {
                 boolean sel = tier.id().equals(selectedTierId);
                 boolean hov = GuiDraw.inside(mouseX, mouseY, cx, cy, cw, ch);
                 int bg = sel ? RuneTheme.ROW_SELECTED : hov ? RuneTheme.ROW_HOVER : RuneTheme.ROW_BG;
-                g.fill(cx, cy, cx + cw, cy + ch, sel ? RuneTheme.opaque(tier.accentColor()) : RuneTheme.BORDER_MID);
-                g.fill(cx + 1, cy + 1, cx + cw - 1, cy + ch - 1, bg);
-                RuneTheme.drawRuneIcon32(g, chestIcon(tier), cx + 4, cy + (ch - 32) / 2);
+                GuiDraw.rect(g, cx, cy, cx + cw, cy + ch, sel ? card.accentArgb() : RuneTheme.BORDER_MID);
+                GuiDraw.rect(g, cx + 1, cy + 1, cx + cw - 1, cy + ch - 1, bg);
+                if (sel) {
+                    GuiDraw.rect(g, cx + 1, cy + 2, cx + 3, cy + ch - 2, card.accentArgb());
+                }
+                RuneIconAtlas.draw(g, card.icon(), cx + 4, cy + (ch - 32) / 2, 32.0F);
                 int tx = cx + 40;
                 int tw = Math.max(16, cw - 44);
-                int nameCol = tier.enabled() ? RuneTheme.opaque(tier.accentColor()) : RuneTheme.TEXT_LOCKED;
-                GuiDraw.drawTrimmed(g, font, Component.translatable(tier.translationKey()), tx, cy + 5, tw, nameCol);
+                int nameCol = tier.enabled() ? card.accentArgb() : RuneTheme.TEXT_LOCKED;
+                GuiDraw.drawTrimmed(g, font, card.name(), tx, cy + 5, tw, nameCol);
 
-                double runeChance = tier.effectiveRuneChancePercent(economy::isRuneEligibleForChests);
-                String priceStr = CoinFormat.compact(tier.price()) + "c · "
-                        + String.format(Locale.ROOT, "%.0f%%", runeChance);
                 int priceCol = !tier.enabled() ? RuneTheme.TEXT_LOCKED
                         : profile.runicCoins() >= tier.price() ? RuneTheme.COIN_GOLD : RuneTheme.DANGER;
-                GuiDraw.drawTrimmed(g, font, Component.literal(priceStr), tx, cy + 18, tw, priceCol);
-                GuiDraw.progressBar(g, tx, cy + 31, tw, 3, runeChance / 100.0D,
-                        tier.enabled() ? RuneTheme.opaque(tier.accentColor()) : RuneTheme.STATUS_LOCKED,
+                GuiDraw.drawTrimmed(g, font, card.cardSubline(), tx, cy + 18, tw, priceCol, false);
+                GuiDraw.progressBarF(g, tx, cy + 31, tw, 3, card.runeChance() / 100.0D,
+                        tier.enabled() ? card.accentArgb() : RuneTheme.STATUS_LOCKED,
                         RuneTheme.PANEL_INNER);
             }
         });
@@ -308,26 +432,29 @@ public final class ChestsView implements MenuView {
         if (maxTierScroll() > 0.0D && !horizontalTiers) {
             int barX = selectorRect.right() - 4;
             int contentH = tiers.size() * 48;
-            g.fill(barX, selectorRect.y(), barX + 2, selectorRect.bottom(), RuneTheme.DIVIDER);
+            GuiDraw.rect(g, barX, selectorRect.y(), barX + 2, selectorRect.bottom(), RuneTheme.DIVIDER);
             int thumbH = Math.max(12, (int) ((long) selectorRect.h() * selectorRect.h() / Math.max(1, contentH)));
             int travel = Math.max(1, selectorRect.h() - thumbH);
             int thumbY = selectorRect.y() + (int) Math.round((tierScroll / maxTierScroll()) * travel);
-            g.fill(barX - 1, thumbY, barX + 3, thumbY + thumbH, RuneTheme.BORDER_LIGHT);
+            GuiDraw.rect(g, barX - 1, thumbY, barX + 3, thumbY + thumbH, RuneTheme.BORDER_LIGHT);
         }
     }
 
     private void rebuildOddsIfNeeded(final S2CSyncEconomyPacket.ChestTierInfo tier) {
         ClientEconomySnapshot economy = host.economy();
         ClientRuneSnapshot profile = host.profile();
-        String key = tier.id() + "|" + profile.revision() + "|" + System.identityHashCode(economy);
-        if (key.equals(oddsKey)) {
+        if (tier.id().equals(builtOddsTierId) && profile.revision() == builtOddsRevision
+                && economy == builtOddsEconomy) {
             return;
         }
-        oddsKey = key;
+        builtOddsTierId = tier.id();
+        builtOddsRevision = profile.revision();
+        builtOddsEconomy = economy;
         List<OddsRow> rows = new ArrayList<>();
-        long total = tier.effectiveTotalWeight(economy::isRuneEligibleForChests);
+        ClientEconomySnapshot.ChestTable table = economy.chestTable(tier);
+        long total = table.totalWeight();
         if (total > 0L) {
-            for (var entry : tier.eligibleRuneWeights(economy::isRuneEligibleForChests).entrySet()) {
+            for (var entry : table.weights().entrySet()) {
                 RuneDefinition rune = RuneRegistry.get(entry.getKey()).orElse(null);
                 if (rune == null) continue;
                 boolean owned = profile.ownsEqualOrHigherTier(rune.id());
@@ -373,45 +500,58 @@ public final class ChestsView implements MenuView {
             return;
         }
 
+        TierCard card = selectedCard();
         rebuildOddsIfNeeded(tier);
-        int y = detailRect.y() + 7;
-        RuneTheme.drawRuneIcon32(g, chestIcon(tier), x, y);
-        g.renderOutline(x - 1, y - 1, 34, 34, RuneTheme.opaque(tier.accentColor()));
-        int tx = x + 39;
-        int tw = Math.max(20, w - 39);
-        GuiDraw.drawTrimmed(g, font, Component.translatable(tier.translationKey()).withStyle(ChatFormatting.BOLD),
-                tx, y + 1, tw, tier.enabled() ? RuneTheme.opaque(tier.accentColor()) : RuneTheme.TEXT_LOCKED);
-        GuiDraw.drawTrimmed(g, font, Component.translatable("gui.skylla.chest.price_line", CoinFormat.exact(tier.price())),
-                tx, y + 12, tw, RuneTheme.COIN_GOLD);
-        boolean afford = profile.runicCoins() >= tier.price();
-        Component bal = afford
-                ? Component.translatable("gui.skylla.store.balance_after", CoinFormat.exact(profile.runicCoins() - tier.price()))
-                : Component.translatable("gui.skylla.store.missing", CoinFormat.exact(tier.price() - profile.runicCoins()));
-        GuiDraw.drawTrimmed(g, font, bal, tx, y + 23, tw, afford ? RuneTheme.TEXT_SECONDARY : RuneTheme.DANGER);
+        float switchT = detailSwitchSpring.value();
+        float af = 1.0F - 0.7F * switchT;
+        int y = detailRect.y() + 7 + Math.round(switchT * 5.0F);
+        if (card != null) {
+            RuneIconAtlas.drawTinted(g, card.icon(), x, y, 32.0F, RuneTheme.withAlphaF(0xFFFFFFFF, af));
+            GuiDraw.outline(g, x - 1, y - 1, 34, 34, RuneTheme.scaleAlpha(card.accentArgb(), af));
+            int tx = x + 39;
+            int tw = Math.max(20, w - 39);
+            GuiDraw.drawTrimmed(g, font, card.boldName(), tx, y + 1, tw,
+                    RuneTheme.scaleAlpha(tier.enabled() ? card.accentArgb() : RuneTheme.TEXT_LOCKED, af));
+            GuiDraw.drawTrimmed(g, font, card.priceLine(), tx, y + 12, tw,
+                    RuneTheme.scaleAlpha(RuneTheme.COIN_GOLD, af));
+            boolean afford = profile.runicCoins() >= tier.price();
+            if (headerCard != card || headerCoins != profile.runicCoins() || headerBalance == null) {
+                headerCard = card;
+                headerCoins = profile.runicCoins();
+                headerBalance = afford
+                        ? Component.translatable("gui.skylla.store.balance_after", CoinFormat.exact(profile.runicCoins() - tier.price()))
+                        : Component.translatable("gui.skylla.store.missing", CoinFormat.exact(tier.price() - profile.runicCoins()));
+            }
+            GuiDraw.drawTrimmed(g, font, headerBalance, tx, y + 23, tw,
+                    RuneTheme.scaleAlpha(afford ? RuneTheme.TEXT_SECONDARY : RuneTheme.DANGER, af));
+        }
 
         int divY = y + 37;
-        g.fill(x, divY, x + w, divY + 1, RuneTheme.DIVIDER);
+        GuiDraw.rect(g, x, divY, x + w, divY + 1, RuneTheme.scaleAlpha(RuneTheme.DIVIDER, af));
 
         boolean revealShowing = isRevealAnimating() && animatedReveal != null && detailRect.h() >= 130;
         int reserve = revealShowing ? (inspectRevealButton != null && inspectRevealButton.visible ? 92 : 74) : 0;
         int descBottom = openButton.getY() - 4 - reserve;
-        int cy = GuiDraw.drawWrapped(g, font, Component.translatable(tier.descriptionKey()),
-                x, divY + 4, w, Math.min(divY + 38, descBottom), RuneTheme.TEXT_SECONDARY);
-        if (cy + 12 <= descBottom) {
-            GuiDraw.drawTrimmed(g, font, Component.translatable("gui.skylla.chest.duplicate_rule",
-                            tier.duplicateCashbackPercent(),
-                            CoinFormat.exact(ChestService.percentOf(tier.price(), tier.duplicateCashbackPercent()))),
-                    x, cy, w, RuneTheme.TEXT_MUTED);
-            cy += 12;
+        int cy = divY + 4;
+        if (card != null) {
+            cy = GuiDraw.drawWrapped(g, font, card.description(),
+                    x, divY + 4, w, Math.min(divY + 38, descBottom), RuneTheme.scaleAlpha(RuneTheme.TEXT_SECONDARY, af));
+            if (cy + 12 <= descBottom) {
+                GuiDraw.drawTrimmed(g, font, card.duplicateRule(), x, cy, w,
+                        RuneTheme.scaleAlpha(RuneTheme.TEXT_MUTED, af));
+                cy += 12;
+            }
         }
 
         oddsTop = Math.max(divY + 4, cy);
         oddsBottom = Math.max(oddsTop, descBottom);
         int contentH = oddsRows.size() * ODDS_ROW_STEP;
         maxOddsScroll = Math.max(0.0D, contentH - (oddsBottom - oddsTop));
+        oddsScrollTarget = Mth.clamp(oddsScrollTarget, 0.0D, maxOddsScroll);
         oddsScroll = Mth.clamp(oddsScroll, 0.0D, maxOddsScroll);
 
         boolean needsScroll = maxOddsScroll > 0.0D;
+        float finalAf = af;
         GuiDraw.withScissor(g, detailRect.x() + 2, oddsTop, detailRect.right() - 2, oddsBottom, () -> {
             for (int i = 0; i < oddsRows.size(); i++) {
                 int ry = oddsTop + i * ODDS_ROW_STEP - (int) oddsScroll;
@@ -419,29 +559,31 @@ public final class ChestsView implements MenuView {
                 OddsRow row = oddsRows.get(i);
                 int ox = x;
                 if (row.icon() != null) {
-                    RuneTheme.drawRuneIcon16(g, row.icon(), x, ry - 2);
+                    RuneIconAtlas.drawTinted(g, row.icon(), x, ry - 2, 16.0F, RuneTheme.withAlphaF(0xFFFFFFFF, finalAf));
                     ox = x + 19;
                 }
                 int rightW = row.rightTag() != null ? font.width(row.rightTag()) + 4 : 0;
                 GuiDraw.drawTrimmed(g, font, row.text(), ox, ry + 1,
-                        Math.max(12, w - (ox - x) - rightW - (needsScroll ? 34 : 24) + 18), row.color());
+                        Math.max(12, w - (ox - x) - rightW - (needsScroll ? 34 : 24) + 18),
+                        RuneTheme.scaleAlpha(row.color(), finalAf));
                 if (row.owned()) {
-                    g.drawString(font, "✔", x + w - rightW - (needsScroll ? 14 : 10), ry + 1, RuneTheme.STATUS_OWNED, false);
+                    g.drawString(font, "✔", x + w - rightW - (needsScroll ? 14 : 10), ry + 1,
+                            RuneTheme.scaleAlpha(RuneTheme.STATUS_OWNED, finalAf), false);
                 }
                 if (row.rightTag() != null) {
                     g.drawString(font, row.rightTag(), x + w - (needsScroll ? 8 : 2) - font.width(row.rightTag()),
-                            ry + 1, row.rightColor(), false);
+                            ry + 1, RuneTheme.scaleAlpha(row.rightColor(), finalAf), false);
                 }
             }
         });
         if (needsScroll && oddsBottom > oddsTop) {
             int barX = detailRect.right() - 4;
             int trackH = oddsBottom - oddsTop;
-            g.fill(barX, oddsTop, barX + 2, oddsBottom, RuneTheme.DIVIDER);
+            GuiDraw.rect(g, barX, oddsTop, barX + 2, oddsBottom, RuneTheme.DIVIDER);
             int thumbH = Math.max(10, (int) ((long) trackH * trackH / Math.max(1, contentH)));
             int travel = Math.max(1, trackH - thumbH);
             int thumbY = oddsTop + (int) Math.round((oddsScroll / maxOddsScroll) * travel);
-            g.fill(barX - 1, thumbY, barX + 3, thumbY + thumbH, RuneTheme.BORDER_LIGHT);
+            GuiDraw.rect(g, barX - 1, thumbY, barX + 3, thumbY + thumbH, RuneTheme.BORDER_LIGHT);
         }
 
         if (revealShowing) {
@@ -470,8 +612,8 @@ public final class ChestsView implements MenuView {
         int cx = detailRect.centerX();
         int cy = topY + h / 2 - (inspectRevealButton != null && inspectRevealButton.visible ? 6 : 0);
 
-        g.fill(x, topY, x + w, topY + h, 0xF0100C1A);
-        g.renderOutline(x, topY, w, h, RuneTheme.withAlpha(accent, 200));
+        GuiDraw.rect(g, x, topY, x + w, topY + h, 0xF0100C1A);
+        GuiDraw.outline(g, x, topY, w, h, RuneTheme.withAlpha(accent, 200));
 
         GuiDraw.withScissor(g, x + 1, topY + 1, x + w - 1, topY + h - 1, () -> {
             GuiDraw.softGlow(g, cx, cy - 4, Math.max(w, h) * 1.1F * ease, RuneTheme.withAlpha(accent, 70));
@@ -521,21 +663,18 @@ public final class ChestsView implements MenuView {
         if (!selectorRect.contains(mouseX, mouseY)) {
             return;
         }
-        for (int i = 0; i < tiers.size(); i++) {
-            S2CSyncEconomyPacket.ChestTierInfo tier = tiers.get(i);
+        for (int i = 0; i < tierCards.size(); i++) {
+            TierCard card = tierCards.get(i);
             int cw = horizontalTiers ? 126 : selectorRect.w() - 4;
             int cx = horizontalTiers ? selectorRect.x() + 2 + i * 130 - (int) tierScroll : selectorRect.x() + 2;
             int cy = horizontalTiers ? selectorRect.y() + 2 : selectorRect.y() + 2 + i * 48 - (int) tierScroll;
             int ch = horizontalTiers ? selectorRect.h() - 4 : 45;
             if (!GuiDraw.inside(mouseX, mouseY, cx, cy, cw, ch)) continue;
-            List<Component> lines = new ArrayList<>();
-            lines.add(Component.translatable(tier.translationKey()).withStyle(s -> s.withColor(tier.accentColor())));
-            lines.add(Component.translatable("gui.skylla.chest.tooltip_odds",
-                    String.format(Locale.ROOT, "%.1f%%",
-                            tier.effectiveRuneChancePercent(host.economy()::isRuneEligibleForChests)))
+            List<Component> lines = new ArrayList<>(3);
+            lines.add(card.tooltipTitle());
+            lines.add(Component.translatable("gui.skylla.chest.tooltip_odds", card.oddsOneDecimal())
                     .withStyle(ChatFormatting.GRAY));
-            lines.add(Component.translatable("gui.skylla.chest.price_line", CoinFormat.exact(tier.price()))
-                    .withStyle(ChatFormatting.GOLD));
+            lines.add(card.priceLine().copy().withStyle(ChatFormatting.GOLD));
             g.renderComponentTooltip(host.uiFont(), lines, mouseX, mouseY);
             return;
         }
@@ -570,7 +709,9 @@ public final class ChestsView implements MenuView {
                 if (GuiDraw.inside(mouseX, mouseY, cx, cy, cw, ch)) {
                     if (!tier.id().equals(selectedTierId)) {
                         selectedTierId = tier.id();
-                        oddsScroll = 0.0D;
+                        oddsScrollTarget = 0.0D;
+                        detailSwitchSpring.snap(1.0F);
+                        headerCard = null;
                         dismissReveal();
                         host.playUiClick(0.8F);
                     }
@@ -586,11 +727,11 @@ public final class ChestsView implements MenuView {
     public boolean mouseScrolled(final double mouseX, final double mouseY, final double delta) {
         if (GuiDraw.inside(mouseX, mouseY, detailRect.x(), oddsTop, detailRect.w(), oddsBottom - oddsTop)
                 && maxOddsScroll > 0.0D) {
-            oddsScroll = Mth.clamp(oddsScroll - delta * ODDS_ROW_STEP, 0.0D, maxOddsScroll);
+            oddsScrollTarget = Mth.clamp(oddsScrollTarget - delta * ODDS_ROW_STEP, 0.0D, maxOddsScroll);
             return true;
         }
         if (selectorRect.contains(mouseX, mouseY)) {
-            tierScroll = Mth.clamp(tierScroll - delta * 20.0D, 0.0D, maxTierScroll());
+            tierScrollTarget = Mth.clamp(tierScrollTarget - delta * 20.0D, 0.0D, maxTierScroll());
             return true;
         }
         return false;
@@ -616,7 +757,9 @@ public final class ChestsView implements MenuView {
         int next = Mth.clamp(cur + (keyCode == nextKey ? 1 : -1), 0, tiers.size() - 1);
         if (next != cur) {
             selectedTierId = tiers.get(next).id();
-            oddsScroll = 0.0D;
+            oddsScrollTarget = 0.0D;
+            detailSwitchSpring.snap(1.0F);
+            headerCard = null;
             dismissReveal();
             host.playUiClick(0.8F);
         }

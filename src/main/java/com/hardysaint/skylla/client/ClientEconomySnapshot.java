@@ -11,6 +11,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.registries.ForgeRegistries;
 
+import net.minecraft.world.item.Item;
+
+import javax.annotation.Nullable;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -110,6 +115,12 @@ public record ClientEconomySnapshot(
         return Optional.ofNullable(listings.get(runeId));
     }
 
+    /** Zero-allocation lookup for per-frame UI paths. */
+    @Nullable
+    public Listing listingOrNull(final ResourceLocation runeId) {
+        return listings.get(runeId);
+    }
+
     public long storePrice(final ResourceLocation runeId) {
         Listing listing = listings.get(runeId);
         return listing == null ? 0L : listing.price();
@@ -121,6 +132,55 @@ public record ClientEconomySnapshot(
             return listing.enabled();
         }
         return !synced;
+    }
+
+    /** Precomputed enabled-rune chest odds for one synced snapshot (avoids per-frame map rebuilds). */
+    public record ChestTable(
+            Map<ResourceLocation, Integer> weights,
+            long totalWeight,
+            long runeWeight) {
+        public double runeChancePercent() {
+            return totalWeight <= 0L ? 0.0D : runeWeight * 100.0D / totalWeight;
+        }
+    }
+
+    // Only one server snapshot is active on the client thread at a time; invalidated on logout.
+    @Nullable
+    private static ClientEconomySnapshot chestMemoOwner;
+    private static Map<ResourceLocation, ChestTable> chestMemo = new HashMap<>();
+    @Nullable
+    private static Set<ResourceLocation> blacklistMemoOwner;
+    private static Map<Item, Boolean> blacklistMemo = new HashMap<>();
+
+    public static synchronized void clearDerivedCaches() {
+        chestMemoOwner = null;
+        chestMemo = new HashMap<>();
+        blacklistMemoOwner = null;
+        blacklistMemo = new HashMap<>();
+    }
+
+    public synchronized ChestTable chestTable(final S2CSyncEconomyPacket.ChestTierInfo tier) {
+        if (chestMemoOwner != this) {
+            chestMemoOwner = this;
+            chestMemo = new HashMap<>();
+        }
+        ChestTable cached = chestMemo.get(tier.id());
+        if (cached != null) {
+            return cached;
+        }
+        Map<ResourceLocation, Integer> weights = new LinkedHashMap<>();
+        long runeSum = 0L;
+        for (Map.Entry<ResourceLocation, Integer> e : tier.runeWeights().entrySet()) {
+            if (e.getValue() > 0 && isRuneEligibleForChests(e.getKey())) {
+                weights.put(e.getKey(), e.getValue());
+                runeSum += e.getValue();
+            }
+        }
+        long total = runeSum + (long) tier.cashback0Weight() + tier.cashback20Weight() + tier.cashback50Weight();
+        ChestTable built = new ChestTable(
+                Collections.unmodifiableMap(weights), Math.max(0L, total), Math.max(0L, runeSum));
+        chestMemo.put(tier.id(), built);
+        return built;
     }
 
     /** Mirrors server ChestService eligibility: currently registered in RuneRegistry and enabled. */
@@ -166,16 +226,37 @@ public record ClientEconomySnapshot(
         if (stack.isEmpty()) {
             return false;
         }
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        Item item = stack.getItem();
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
         if (id != null && blacklistedItems.contains(id)) {
             return true;
         }
-        for (ResourceLocation tag : blacklistedTags) {
-            if (ItemValueService.matchesTag(stack, tag)) {
-                return true;
+        if (blacklistedTags.isEmpty()) {
+            return false;
+        }
+        synchronized (ClientEconomySnapshot.class) {
+            if (blacklistMemoOwner != blacklistedTags) {
+                blacklistMemoOwner = blacklistedTags;
+                blacklistMemo = new HashMap<>();
+            }
+            Boolean cached = blacklistMemo.get(item);
+            if (cached != null) {
+                return cached;
             }
         }
-        return false;
+        boolean matched = false;
+        for (ResourceLocation tag : blacklistedTags) {
+            if (ItemValueService.matchesTag(stack, tag)) {
+                matched = true;
+                break;
+            }
+        }
+        synchronized (ClientEconomySnapshot.class) {
+            if (blacklistMemoOwner == blacklistedTags) {
+                blacklistMemo.put(item, matched);
+            }
+        }
+        return matched;
     }
 
     public SaleQuote quote(final ItemStack stack, final int requestedCount) {

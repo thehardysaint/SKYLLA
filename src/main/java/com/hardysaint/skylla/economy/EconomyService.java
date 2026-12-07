@@ -308,7 +308,51 @@ public final class EconomyService {
 
     // ------------------------------------------------------------------ Economy sync
 
+    private static long syncCacheConfigVersion = Long.MIN_VALUE;
+    private static long syncCacheOverridesVersion = Long.MIN_VALUE;
+    @javax.annotation.Nullable
+    private static List<ChestTier> syncCacheTiers;
+    @javax.annotation.Nullable
+    private static Object syncCacheValueTables;
+    @javax.annotation.Nullable
+    private static S2CSyncEconomyPacket cachedSyncPacket;
+
+    public static synchronized void invalidateSyncPacketCache() {
+        syncCacheConfigVersion = Long.MIN_VALUE;
+        cachedSyncPacket = null;
+    }
+
+    /**
+     * Builds (or reuses) the server-authoritative economy sync packet. Rebuilt only when server config,
+     * rune metadata overrides, chest datapack tiers, or item-value datapack tables actually change —
+     * so 50 players joining simultaneously never rebuild 120 listings + value tables per login.
+     */
     public static S2CSyncEconomyPacket createEconomySyncPacket() {
+        long cfgVer = SkyllaConfig.configVersion();
+        long metaVer = RuneMetadataService.overridesVersion();
+        List<ChestTier> tiersNow = ChestService.allTiers();
+        Object tablesNow = ItemValueService.currentTables();
+        synchronized (EconomyService.class) {
+            if (cachedSyncPacket != null
+                    && syncCacheConfigVersion == cfgVer
+                    && syncCacheOverridesVersion == metaVer
+                    && syncCacheTiers == tiersNow
+                    && syncCacheValueTables == tablesNow) {
+                return cachedSyncPacket;
+            }
+        }
+        S2CSyncEconomyPacket built = buildEconomySyncPacket(tiersNow);
+        synchronized (EconomyService.class) {
+            syncCacheConfigVersion = cfgVer;
+            syncCacheOverridesVersion = metaVer;
+            syncCacheTiers = tiersNow;
+            syncCacheValueTables = tablesNow;
+            cachedSyncPacket = built;
+            return built;
+        }
+    }
+
+    private static S2CSyncEconomyPacket buildEconomySyncPacket(final List<ChestTier> tiersNow) {
         List<S2CSyncEconomyPacket.StoreListing> listings = new ArrayList<>();
         for (RuneDefinition def : RuneRegistry.all()) {
             com.hardysaint.skylla.rune.tree.SkillTreeGraph.TreeOverride tree =
@@ -325,7 +369,7 @@ public final class EconomyService {
                     tree.parents()));
         }
         List<S2CSyncEconomyPacket.ChestTierInfo> chests = new ArrayList<>();
-        for (ChestTier tier : ChestService.allTiers()) {
+        for (ChestTier tier : tiersNow) {
             chests.add(S2CSyncEconomyPacket.ChestTierInfo.fromTier(tier));
         }
         return S2CSyncEconomyPacket.fromServer(

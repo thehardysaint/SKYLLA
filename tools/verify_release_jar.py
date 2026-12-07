@@ -56,9 +56,19 @@ def main() -> None:
             "com/hardysaint/skylla/client/gui/ChestsView.class",
             "com/hardysaint/skylla/client/gui/SellView.class",
             "com/hardysaint/skylla/client/gui/SettingsPopover.class",
+            "com/hardysaint/skylla/client/gui/GuiDraw.class",
+            "com/hardysaint/skylla/client/gui/RuneTheme.class",
+            "com/hardysaint/skylla/client/gui/SkyllaRenderTypes.class",
+            "com/hardysaint/skylla/client/gui/RuneIconAtlas.class",
             "com/hardysaint/skylla/client/HudLayoutMath.class",
+            "com/hardysaint/skylla/client/HudStatusMath.class",
+            "com/hardysaint/skylla/client/ClientRuneStatusCache.class",
+            "com/hardysaint/skylla/client/UiAnimMath.class",
+            "com/hardysaint/skylla/client/UiClock.class",
+            "com/hardysaint/skylla/client/RuneAtlasMath.class",
             "com/hardysaint/skylla/client/RuneLiveStatus.class",
             "com/hardysaint/skylla/client/SkyllaHudOverlay.class",
+            "com/hardysaint/skylla/rune/tree/AtmosphereMath.class",
             "com/hardysaint/skylla/rune/tree/SkillTreeGraph.class",
             "com/hardysaint/skylla/rune/tree/SkillTreeNode.class",
             "com/hardysaint/skylla/rune/tree/SkillTreeEdge.class",
@@ -115,10 +125,62 @@ def main() -> None:
             assert f"rune_family.skylla.{fam}" in lang, f"Missing family lang {fam}"
             assert f"message.skylla.proc.{fam}" in lang, f"Missing proc lang {fam}"
 
-        for sprite in ("soft_glow", "oct_ring", "oct_disc", "sparkle", "nexus_sigil"):
-            assert f"assets/skylla/textures/gui/tree/{sprite}.png" in names, f"Missing tree sprite: {sprite}"
+        tree_sprites = {
+            "soft_glow": (64, 64),
+            "oct_ring": (64, 64),
+            "oct_disc": (64, 64),
+            "sparkle": (16, 16),
+            "nexus_sigil": (64, 64),
+            "nebula_veil": (256, 256),
+            "star_dust": (32, 32),
+            "halo_rune": (256, 256),
+            "corona_spikes": (128, 128),
+            "rune_reticle": (64, 64),
+            "vignette": (128, 128),
+        }
+        for sprite, dims in tree_sprites.items():
+            path = f"assets/skylla/textures/gui/tree/{sprite}.png"
+            assert path in names, f"Missing tree sprite: {sprite}"
+            assert png_size(z.read(path)) == dims, f"{sprite} must be {dims}"
         for cat in categories:
             assert f"assets/skylla/textures/gui/categories/{cat}.png" in names, f"Missing category emblem: {cat}"
+
+        # v0.2.2: single-bind rune icon atlas must match its index header & cover all 134 GUI icons.
+        atlas_dims = png_size(z.read("assets/skylla/textures/gui/runes_atlas.png"))
+        index_lines = z.read("assets/skylla/textures/gui/runes_atlas.index").decode("utf-8").splitlines()
+        header: dict[str, int] = {}
+        atlas_ids: list[str] = []
+        for line in index_lines:
+            s = line.strip()
+            if not s:
+                continue
+            if s.startswith("#"):
+                for tok in s[1:].split():
+                    if "=" in tok:
+                        k, v = tok.split("=", 1)
+                        header[k] = int(v)
+            else:
+                atlas_ids.append(s)
+        assert atlas_dims == (header["width"], header["height"]), "Atlas PNG size != index header"
+        cell, pad, icon_sz = header["cell"], header["pad"], header["icon"]
+        assert pad * 2 < cell and pad + icon_sz <= cell, "Atlas pad/icon exceed cell"
+        cols, rows = header["width"] // cell, header["height"] // cell
+        assert len(atlas_ids) == len(set(atlas_ids)), "Duplicate atlas texture IDs"
+        assert len(atlas_ids) <= cols * rows, "Atlas index overflows texture grid"
+        expected_atlas = (
+            {f"skylla:textures/gui/runes/{r.split(':', 1)[1]}.png" for r in rune_ids}
+            | {"skylla:textures/gui/runes/rune_unknown.png"}
+            | {f"skylla:textures/gui/categories/{c}.png" for c in categories}
+            | {f"skylla:textures/gui/chests/{t}.png" for t in ("worn", "runic", "arcane", "exalted", "mythical")}
+        )
+        assert expected_atlas.issubset(set(atlas_ids)), (
+            f"Atlas index missing: {sorted(expected_atlas - set(atlas_ids))[:5]}"
+        )
+        for i in range(len(atlas_ids)):
+            col, row = i % cols, i // cols
+            u1 = (col * cell + pad + icon_sz) / header["width"]
+            v1 = (row * cell + pad + icon_sz) / header["height"]
+            assert u1 <= 1.0 and v1 <= 1.0, f"Atlas slot {i} ({atlas_ids[i]}) out of bounds"
 
         loot_rules = [n for n in names if n.startswith("data/skylla/skylla/loot/") and n.endswith(".json")]
         assert len(loot_rules) == 5, f"Expected 5 built-in world-loot rules, got {len(loot_rules)}"

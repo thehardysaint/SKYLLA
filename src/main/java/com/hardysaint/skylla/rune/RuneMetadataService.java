@@ -11,12 +11,19 @@ import java.util.Map;
  */
 public final class RuneMetadataService {
     private static volatile Map<ResourceLocation, RuneMetadataOverride> overrides = Map.of();
+    private static volatile long overridesVersion = 1L;
 
     private RuneMetadataService() {
     }
 
     static void applyOverrides(final Map<ResourceLocation, RuneMetadataOverride> newOverrides) {
         overrides = Map.copyOf(newOverrides);
+        overridesVersion++;
+    }
+
+    /** Monotonic version of datapack metadata overrides (for O(1) derived-cache validation). */
+    public static long overridesVersion() {
+        return overridesVersion;
     }
 
     public static RuneMetadataOverride overrideFor(final ResourceLocation runeId) {

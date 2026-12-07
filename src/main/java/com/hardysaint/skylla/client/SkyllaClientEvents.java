@@ -5,6 +5,8 @@ import com.hardysaint.skylla.client.gui.SkillTreeView;
 import com.hardysaint.skylla.client.keybind.SkyllaKeyBindings;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.RenderGuiEvent;
+import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
@@ -37,10 +39,23 @@ public final class SkyllaClientEvents {
     }
 
     @SubscribeEvent
+    public static void onRenderGuiPre(final RenderGuiEvent.Pre event) {
+        UiClock.onFrameStart();
+    }
+
+    @SubscribeEvent
+    public static void onScreenRenderPre(final ScreenEvent.Render.Pre event) {
+        UiClock.onFrameStart();
+    }
+
+    @SubscribeEvent
     public static void onClientLoggingOut(final ClientPlayerNetworkEvent.LoggingOut event) {
         ClientProfileCache.clear();
         ClientEconomyCache.clear();
+        ClientEconomySnapshot.clearDerivedCaches();
         ClientRuneStatusCache.clear();
         SkillTreeView.clearSessionCamera();
+        SkyllaHudOverlay.resetAnimations();
+        UiClock.reset();
     }
 }

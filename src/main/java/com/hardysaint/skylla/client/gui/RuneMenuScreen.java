@@ -4,6 +4,8 @@ import com.hardysaint.skylla.client.ClientEconomyCache;
 import com.hardysaint.skylla.client.ClientEconomySnapshot;
 import com.hardysaint.skylla.client.ClientProfileCache;
 import com.hardysaint.skylla.client.ClientRuneSnapshot;
+import com.hardysaint.skylla.client.UiAnimMath;
+import com.hardysaint.skylla.client.UiClock;
 import com.hardysaint.skylla.config.SkyllaClientConfig;
 import com.hardysaint.skylla.economy.CoinFormat;
 import com.hardysaint.skylla.network.SkyllaNetwork;
@@ -11,6 +13,7 @@ import com.hardysaint.skylla.network.packet.C2SPurchaseRunePacket;
 import com.hardysaint.skylla.network.packet.C2SSetRuneActivePacket;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneListFilter;
+import com.hardysaint.skylla.rune.RuneLoadout;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.rune.tree.SkillTreeGraph;
 import net.minecraft.ChatFormatting;
@@ -18,6 +21,7 @@ import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Renderable;
 import net.minecraft.client.gui.components.events.GuiEventListener;
@@ -27,6 +31,7 @@ import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
@@ -79,6 +84,18 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
 
     private static final long TOAST_DURATION_MS = 2_800L;
     private static final long COIN_DELTA_MS = 2_400L;
+    private static final Component TITLE_BOLD = Component.translatable("gui.skylla.title").withStyle(ChatFormatting.BOLD);
+    private static final String ACTIVE_PLAIN = Component.translatable("state.skylla.active").getString();
+
+    private static final MenuView EMPTY_VIEW = new MenuView() {
+        @Override
+        public void init(final RuneMenuScreen host, final Rect area) {
+        }
+
+        @Override
+        public void render(final GuiGraphics g, final int mouseX, final int mouseY, final float partialTick) {
+        }
+    };
 
     private final RuneUiStateCache uiState = new RuneUiStateCache();
     private final Map<View, MenuView> viewCache = new EnumMap<>(View.class);
@@ -119,6 +136,34 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
     private long lastSeenCoins = Long.MIN_VALUE;
     private long coinDelta;
     private long coinDeltaAtMs;
+    private double displayedCoins;
+    private String cachedBalance = "0";
+    private long cachedBalanceValue = Long.MIN_VALUE;
+    private String cachedDeltaStr = "";
+
+    private Component cachedSubtitle = Component.empty();
+    private View subtitleView;
+    private long subtitleRevision = Long.MIN_VALUE;
+    private String cachedFooterLine = "";
+    private boolean cachedFooterNarrow;
+
+    private int cachedActiveCount = -1;
+    private boolean cachedActiveCompact;
+    private String cachedActiveLabel = "";
+
+    private long tipCoins = Long.MIN_VALUE;
+    private long tipEarned = Long.MIN_VALUE;
+    private long tipSpent = Long.MIN_VALUE;
+    private List<Component> cachedCoinTip = List.of();
+    private long tipActiveRevision = Long.MIN_VALUE;
+    private int tipActiveSize = -1;
+    private List<Component> cachedActiveTip = List.of();
+
+    private int previousAccent = RuneTheme.ACCENT_PURPLE;
+    private final UiAnimMath.Spring viewSwitchSpring = new UiAnimMath.Spring(0.0F);
+    private final UiAnimMath.Spring toastSpring = new UiAnimMath.Spring(0.0F);
+    private final Map<AbstractWidget, Integer> viewWidgetBaseY = new java.util.IdentityHashMap<>();
+    private int lastContentDy;
 
     @Nullable
     private Component toastText;
@@ -222,6 +267,8 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         super.init();
         clearWidgets();
         viewWidgets.clear();
+        viewWidgetBaseY.clear();
+        lastContentDy = 0;
         navButtons.clear();
         needsViewRebuild = false;
 
@@ -244,6 +291,9 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
                 shellRect.w() - 12,
                 shellRect.h() - headerH - 3 - navH - footerH - 3);
 
+        previousAccent = activeView.accent();
+        viewSwitchSpring.snap(1.0F);
+        displayedCoins = profile().runicCoins();
         buildShellWidgets(headerH, navH);
         rebuildActiveViewNow(false);
         trackCoinDelta();
@@ -338,6 +388,8 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         if (!keepSearch) {
             searchQuery = "";
         }
+        previousAccent = activeView.accent();
+        viewSwitchSpring.snap(SkyllaClientConfig.reducedMotion() ? 1.0F : 0.0F);
         activeView = target;
         updateNavSelection();
         playUiClick(0.8F);
@@ -369,6 +421,23 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         }
         pendingFocusBox = null;
         uiState.update(profile(), economy());
+        cachedSubtitle = view.headerSubtitle();
+        subtitleView = activeView;
+        subtitleRevision = profile().revision();
+        cachedFooterNarrow = this.width < 380;
+        cachedFooterLine = buildFooterLine(view.footerHints(), cachedFooterNarrow);
+    }
+
+    private static String buildFooterLine(final List<Component> hints, final boolean narrow) {
+        if (narrow) {
+            return hints.isEmpty() ? "" : hints.get(0).getString();
+        }
+        StringBuilder sb = new StringBuilder();
+        for (Component h : hints) {
+            if (sb.length() > 0) sb.append("  ·  ");
+            sb.append(h.getString());
+        }
+        return sb.toString();
     }
 
     private void removeViewWidgets() {
@@ -384,6 +453,8 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             removeWidget(widget);
         }
         viewWidgets.clear();
+        viewWidgetBaseY.clear();
+        lastContentDy = 0;
     }
 
     @Override
@@ -401,15 +472,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
 
     private MenuView activeMenuView() {
         MenuView v = viewCache.get(activeView);
-        return v != null ? v : new MenuView() {
-            @Override
-            public void init(final RuneMenuScreen host, final Rect area) {
-            }
-
-            @Override
-            public void render(final GuiGraphics g, final int mouseX, final int mouseY, final float partialTick) {
-            }
-        };
+        return v != null ? v : EMPTY_VIEW;
     }
 
     private void trackCoinDelta() {
@@ -425,6 +488,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
                 diff = coins > lastSeenCoins ? Long.MAX_VALUE : Long.MIN_VALUE;
             }
             coinDelta = diff;
+            cachedDeltaStr = CoinFormat.signedDelta(diff);
             coinDeltaAtMs = Util.getMillis();
             lastSeenCoins = coins;
             if (diff != 0L) {
@@ -524,7 +588,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             showToast(Component.translatable("gui.skylla.store.already_in_collection"), RuneTheme.TEXT_SECONDARY);
             return;
         }
-        var listing = economy.listing(def.id()).orElse(null);
+        var listing = economy.listingOrNull(def.id());
         if (listing == null || !listing.purchasable()) {
             showToast(Component.translatable("message.skylla.store.not_purchasable", name), RuneTheme.WARNING);
             return;
@@ -548,6 +612,10 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             selectedRuneId = nodeId;
         }
         searchQuery = "";
+        if (activeView != View.COLLECTION) {
+            previousAccent = activeView.accent();
+            viewSwitchSpring.snap(SkyllaClientConfig.reducedMotion() ? 1.0F : 0.0F);
+        }
         activeView = View.COLLECTION;
         updateNavSelection();
         rebuildActiveViewNow(false);
@@ -570,6 +638,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         this.toastText = message;
         this.toastColor = color;
         this.toastAtMs = Util.getMillis();
+        this.toastSpring.snap(SkyllaClientConfig.reducedMotion() ? 1.0F : 0.0F);
     }
 
     @Override
@@ -585,11 +654,28 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             rebuildActiveViewNow(true);
         }
         uiState.update(profile(), economy());
+        trackCoinDelta();
         boolean reduced = SkyllaClientConfig.reducedMotion();
-        float t = reduced ? 0.0F : (Util.getMillis() % 100_000L) / 1000.0F;
+        double dt = UiClock.dt();
+        float t = UiClock.timeSec();
+        if (reduced) {
+            viewSwitchSpring.snap(1.0F);
+            displayedCoins = profile().runicCoins();
+        } else {
+            viewSwitchSpring.step(1.0F, 14.0F, dt);
+            displayedCoins = UiAnimMath.damp(displayedCoins, profile().runicCoins(), 12.0F, UiClock.rawDt());
+            if (Math.abs(displayedCoins - profile().runicCoins()) < 0.5D) {
+                displayedCoins = profile().runicCoins();
+            }
+        }
 
-        g.fillGradient(0, 0, this.width, this.height, 0xFF07060D, 0xFF0D0A16);
+        GuiDraw.verticalGradient(g, 0, 0, this.width, this.height, 0xFF07060D, 0xFF0D0A16);
         renderOuterAmbient(g, t);
+        if (subtitleView != activeView || subtitleRevision != profile().revision()) {
+            cachedSubtitle = activeMenuView().headerSubtitle();
+            subtitleView = activeView;
+            subtitleRevision = profile().revision();
+        }
         renderShell(g);
         renderHeader(g, mouseX, mouseY);
 
@@ -602,12 +688,34 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             effMouseY = -1;
         }
 
-        activeMenuView().render(g, effMouseX, effMouseY, partialTick);
+        // View-switch settle: content & its widgets rise together by <=5px; hitboxes track exact drawn Y.
+        int contentDy = viewSwitchSpring.isSettled() ? 0
+                : Math.round((1.0F - UiAnimMath.easeOutCubic(Mth.clamp(viewSwitchSpring.value(), 0.0F, 1.0F))) * 5.0F);
+        if (contentDy != 0 || lastContentDy != 0) {
+            for (GuiEventListener w : viewWidgets) {
+                if (w instanceof AbstractWidget aw) {
+                    Integer baseY = viewWidgetBaseY.computeIfAbsent(aw, k -> k.getY() - lastContentDy);
+                    aw.setY(baseY + contentDy);
+                }
+            }
+            lastContentDy = contentDy;
+        }
+        if (contentDy != 0) {
+            g.pose().pushPose();
+            g.pose().translate(0.0F, contentDy, 0.0F);
+            try {
+                activeMenuView().render(g, effMouseX, effMouseY - contentDy, partialTick);
+            } finally {
+                g.pose().popPose();
+            }
+        } else {
+            activeMenuView().render(g, effMouseX, effMouseY, partialTick);
+        }
         renderFooter(g);
 
         // Draw popover surface BEFORE vanilla widgets so its toggle buttons render naturally on top.
         if (settingsOpen && settingsPopover != null) {
-            g.fill(shellRect.x() + 1, shellRect.y() + 22, shellRect.right() - 1, shellRect.bottom() - 1, 0x4405040B);
+            GuiDraw.rect(g, shellRect.x() + 1, shellRect.y() + 22, shellRect.right() - 1, shellRect.bottom() - 1, 0x4405040B);
             settingsPopover.render(g, mouseX, mouseY);
         }
 
@@ -638,23 +746,32 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         if (this.width < 80 || this.height < 80) {
             return;
         }
-        GuiDraw.softGlow(g, this.width * 0.22F, this.height * 0.18F, this.width * 0.7F, 0x18291B4D);
-        GuiDraw.softGlow(g, this.width * 0.84F, this.height * 0.82F, this.width * 0.6F, 0x14332A1E);
+        float driftX = GuiDraw.fastSin(t * 0.21D) * this.width * 0.03F;
+        float driftY = GuiDraw.fastCos(t * 0.17D) * this.height * 0.03F;
+        GuiDraw.softGlowAdditive(g, this.width * 0.22F + driftX, this.height * 0.18F + driftY,
+                this.width * 0.7F, 0x1A291B4D);
+        GuiDraw.softGlowAdditive(g, this.width * 0.84F - driftX, this.height * 0.82F - driftY,
+                this.width * 0.6F, 0x16332A1E);
     }
 
     private void renderShell(final GuiGraphics g) {
         RuneTheme.drawPanel(g, shellRect.x(), shellRect.y(), shellRect.w(), shellRect.h());
         int headerBottom = contentRect.y() - 2;
-        g.fill(shellRect.x() + 1, shellRect.y() + 1, shellRect.right() - 1, headerBottom, RuneTheme.HEADER_BG);
-        g.fill(shellRect.x() + 1, headerBottom - 1, shellRect.right() - 1, headerBottom, RuneTheme.DIVIDER);
+        GuiDraw.rect(g, shellRect.x() + 1, shellRect.y() + 1, shellRect.right() - 1, headerBottom, RuneTheme.HEADER_BG);
+        GuiDraw.rect(g, shellRect.x() + 1, headerBottom - 1, shellRect.right() - 1, headerBottom, RuneTheme.DIVIDER);
+        float switchT = UiAnimMath.easeOutCubic(Math.max(0.0F, Math.min(1.0F, viewSwitchSpring.value())));
+        int accent = RuneTheme.mixRgb(previousAccent, activeView.accent(), switchT);
         if (!bottomNav) {
-            g.fill(shellRect.x() + 2, headerBottom - 2, shellRect.right() - 2, headerBottom - 1,
-                    RuneTheme.opaque(activeView.accent()));
+            GuiDraw.rect(g, shellRect.x() + 2, headerBottom - 2, shellRect.right() - 2, headerBottom - 1,
+                    RuneTheme.withAlpha(accent, 90));
+            // Luminous accent sweep glides across the header seam on each view switch.
+            float sweepW = (shellRect.w() - 4) * switchT;
+            GuiDraw.rect(g, shellRect.x() + 2, headerBottom - 2, shellRect.x() + 2 + sweepW, headerBottom - 1, accent);
         }
         if (bottomNav && this.height >= 175) {
             int navTop = shellRect.bottom() - 36;
-            g.fill(shellRect.x() + 1, navTop, shellRect.right() - 1, shellRect.bottom() - 1, RuneTheme.FOOTER_BG);
-            g.fill(shellRect.x() + 1, navTop, shellRect.right() - 1, navTop + 1, RuneTheme.DIVIDER);
+            GuiDraw.rect(g, shellRect.x() + 1, navTop, shellRect.right() - 1, shellRect.bottom() - 1, RuneTheme.FOOTER_BG);
+            GuiDraw.rect(g, shellRect.x() + 1, navTop, shellRect.right() - 1, navTop + 1, accent);
         }
     }
 
@@ -666,13 +783,12 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             // Astral diamond crest.
             int cx = x + 6;
             int cy = y + 7;
-            g.fill(cx - 1, cy - 6, cx + 1, cy + 6, RuneTheme.ACCENT_PURPLE);
-            g.fill(cx - 6, cy - 1, cx + 6, cy + 1, RuneTheme.ACCENT_PURPLE);
-            g.fill(cx - 2, cy - 2, cx + 2, cy + 2, RuneTheme.TEXT_PRIMARY);
-            Component title = Component.translatable("gui.skylla.title").withStyle(ChatFormatting.BOLD);
-            g.drawString(font, title, x + 16, y + 2, RuneTheme.TEXT_PRIMARY, false);
-            int titleEnd = x + 16 + font.width(title) + 8;
-            Component sub = activeMenuView().headerSubtitle();
+            GuiDraw.rect(g, cx - 1, cy - 6, cx + 1, cy + 6, RuneTheme.ACCENT_PURPLE);
+            GuiDraw.rect(g, cx - 6, cy - 1, cx + 6, cy + 1, RuneTheme.ACCENT_PURPLE);
+            GuiDraw.rect(g, cx - 2, cy - 2, cx + 2, cy + 2, RuneTheme.TEXT_PRIMARY);
+            g.drawString(font, TITLE_BOLD, x + 16, y + 2, RuneTheme.TEXT_PRIMARY, false);
+            int titleEnd = x + 16 + font.width(TITLE_BOLD) + 8;
+            Component sub = cachedSubtitle;
             int maxSub = Math.max(0, (activePillRect.isEmpty() ? settingsButton.getX() : activePillRect.x()) - titleEnd - 8);
             if (maxSub > 30 && !sub.getString().isEmpty()) {
                 GuiDraw.drawTrimmed(g, font, sub, titleEnd, y + 2, maxSub, RuneTheme.TEXT_MUTED);
@@ -682,74 +798,105 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         ClientRuneSnapshot profile = profile();
         if (!coinPillRect.isEmpty()) {
             boolean hovered = coinPillRect.contains(mouseX, mouseY);
-            g.fill(coinPillRect.x(), coinPillRect.y(), coinPillRect.right(), coinPillRect.bottom(),
+            GuiDraw.rect(g, coinPillRect.x(), coinPillRect.y(), coinPillRect.right(), coinPillRect.bottom(),
                     hovered ? 0xFF2B2231 : 0xFF211A2B);
-            g.renderOutline(coinPillRect.x(), coinPillRect.y(), coinPillRect.w(), coinPillRect.h(),
+            GuiDraw.outline(g, coinPillRect.x(), coinPillRect.y(), coinPillRect.w(), coinPillRect.h(),
                     hovered ? RuneTheme.COIN_GOLD : 0xFF5A452A);
             // Gold octagonal coin pip.
             int py = coinPillRect.y() + 7;
-            g.fill(coinPillRect.x() + 5, py - 2, coinPillRect.x() + 9, py + 2, RuneTheme.COIN_GOLD);
-            g.fill(coinPillRect.x() + 6, py - 3, coinPillRect.x() + 8, py + 3, RuneTheme.COIN_BRIGHT);
+            GuiDraw.rect(g, coinPillRect.x() + 5, py - 2, coinPillRect.x() + 9, py + 2, RuneTheme.COIN_GOLD);
+            GuiDraw.rect(g, coinPillRect.x() + 6, py - 3, coinPillRect.x() + 8, py + 3, RuneTheme.COIN_BRIGHT);
 
-            String balance = CoinFormat.compact(profile.runicCoins());
-            int textX = coinPillRect.x() + 12;
-            int textW = coinPillRect.w() - 14;
+            long shownCoins = Math.round(displayedCoins);
+            if (shownCoins == profile.runicCoins()) {
+                shownCoins = profile.runicCoins();
+            }
+            if (cachedBalanceValue != shownCoins) {
+                cachedBalanceValue = shownCoins;
+                cachedBalance = CoinFormat.compact(shownCoins);
+            }
+            String balance = cachedBalance;
             long deltaAge = Util.getMillis() - coinDeltaAtMs;
             boolean showDelta = coinDelta != 0L && deltaAge >= 0L && deltaAge <= COIN_DELTA_MS;
+            if (showDelta) {
+                // Soft gold/crimson pulse behind the pill on coin gain/spend.
+                float pulse = 1.0F - (float) deltaAge / (float) COIN_DELTA_MS;
+                GuiDraw.softGlowAdditive(g, coinPillRect.centerX(), coinPillRect.centerY(),
+                        coinPillRect.w() * 1.6F,
+                        RuneTheme.withAlphaF(coinDelta > 0L ? RuneTheme.COIN_GOLD : RuneTheme.DANGER,
+                                SkyllaClientConfig.reducedMotion() ? 0.0F : 0.25F * pulse));
+            }
+            int textX = coinPillRect.x() + 12;
+            int textW = coinPillRect.w() - 14;
             if (showDelta && coinPillRect.w() >= 82) {
-                String deltaStr = CoinFormat.signedDelta(coinDelta);
+                String deltaStr = cachedDeltaStr;
                 int dw = Math.min(textW / 2, font.width(deltaStr) + 2);
-                GuiDraw.drawTrimmed(g, font, Component.literal(balance), textX, py - 4, textW - dw - 2, RuneTheme.TEXT_PRIMARY);
-                GuiDraw.drawTrimmed(g, font, Component.literal(deltaStr), coinPillRect.right() - 2 - dw, py - 4,
-                        dw, coinDelta > 0L ? RuneTheme.STATUS_ACTIVE : RuneTheme.DANGER);
+                float fade = deltaAge > COIN_DELTA_MS - 500L ? (COIN_DELTA_MS - deltaAge) / 500.0F : 1.0F;
+                GuiDraw.drawTrimmed(g, font, balance, textX, py - 4, textW - dw - 2, RuneTheme.TEXT_PRIMARY, false);
+                GuiDraw.drawTrimmed(g, font, deltaStr, coinPillRect.right() - 2 - dw, py - 4,
+                        dw, RuneTheme.withAlphaF(coinDelta > 0L ? RuneTheme.STATUS_ACTIVE : RuneTheme.DANGER, fade), false);
             } else {
-                GuiDraw.drawTrimmed(g, font, Component.literal(balance), textX, py - 4, textW, RuneTheme.TEXT_PRIMARY);
+                GuiDraw.drawTrimmed(g, font, balance, textX, py - 4, textW, RuneTheme.TEXT_PRIMARY, false);
             }
         }
 
         if (!activePillRect.isEmpty()) {
             int activeCount = profile.activeRunes().size();
-            String label = compactHeader
-                    ? activeCount + " " + Component.translatable("state.skylla.active").getString()
-                    : Component.translatable("gui.skylla.header.active_pill", activeCount).getString();
+            if (activeCount != cachedActiveCount || compactHeader != cachedActiveCompact) {
+                cachedActiveCount = activeCount;
+                cachedActiveCompact = compactHeader;
+                cachedActiveLabel = compactHeader
+                        ? activeCount + " " + ACTIVE_PLAIN
+                        : Component.translatable("gui.skylla.header.active_pill", activeCount).getString();
+            }
             boolean hovered = activePillRect.contains(mouseX, mouseY);
-            g.fill(activePillRect.x(), activePillRect.y(), activePillRect.right(), activePillRect.bottom(),
+            GuiDraw.rect(g, activePillRect.x(), activePillRect.y(), activePillRect.right(), activePillRect.bottom(),
                     hovered ? RuneTheme.ROW_HOVER : 0xFF1A2024);
-            g.renderOutline(activePillRect.x(), activePillRect.y(), activePillRect.w(), activePillRect.h(),
+            GuiDraw.outline(g, activePillRect.x(), activePillRect.y(), activePillRect.w(), activePillRect.h(),
                     activeCount > 0 ? 0xFF335A40 : RuneTheme.BORDER_MID);
-            g.fill(activePillRect.x() + 5, activePillRect.y() + 6, activePillRect.x() + 8, activePillRect.y() + 9,
+            GuiDraw.rect(g, activePillRect.x() + 5, activePillRect.y() + 6, activePillRect.x() + 8, activePillRect.y() + 9,
                     activeCount > 0 ? RuneTheme.STATUS_ACTIVE : RuneTheme.TEXT_LOCKED);
-            GuiDraw.drawTrimmed(g, font, Component.literal(label), activePillRect.x() + 11,
+            GuiDraw.drawTrimmed(g, font, cachedActiveLabel, activePillRect.x() + 11,
                     activePillRect.y() + 4, activePillRect.w() - 13,
-                    activeCount > 0 ? RuneTheme.STATUS_ACTIVE : RuneTheme.TEXT_MUTED);
+                    activeCount > 0 ? RuneTheme.STATUS_ACTIVE : RuneTheme.TEXT_MUTED, false);
         }
     }
 
     private void renderHeaderTooltips(final GuiGraphics g, final int mouseX, final int mouseY) {
         if (coinPillRect.contains(mouseX, mouseY)) {
             ClientRuneSnapshot p = profile();
-            g.renderComponentTooltip(font, List.of(
-                    Component.translatable("gui.skylla.tooltip.coins", CoinFormat.exact(p.runicCoins()))
-                            .withStyle(ChatFormatting.GOLD),
-                    Component.translatable("gui.skylla.tooltip.coins_earned", CoinFormat.exact(p.totalCoinsEarned()))
-                            .withStyle(ChatFormatting.GRAY),
-                    Component.translatable("gui.skylla.tooltip.coins_spent", CoinFormat.exact(p.totalCoinsSpent()))
-                            .withStyle(ChatFormatting.GRAY)
-            ), mouseX, mouseY);
+            if (p.runicCoins() != tipCoins || p.totalCoinsEarned() != tipEarned || p.totalCoinsSpent() != tipSpent) {
+                tipCoins = p.runicCoins();
+                tipEarned = p.totalCoinsEarned();
+                tipSpent = p.totalCoinsSpent();
+                cachedCoinTip = List.of(
+                        Component.translatable("gui.skylla.tooltip.coins", CoinFormat.exact(tipCoins))
+                                .withStyle(ChatFormatting.GOLD),
+                        Component.translatable("gui.skylla.tooltip.coins_earned", CoinFormat.exact(tipEarned))
+                                .withStyle(ChatFormatting.GRAY),
+                        Component.translatable("gui.skylla.tooltip.coins_spent", CoinFormat.exact(tipSpent))
+                                .withStyle(ChatFormatting.GRAY));
+            }
+            g.renderComponentTooltip(font, cachedCoinTip, mouseX, mouseY);
         } else if (activePillRect.contains(mouseX, mouseY)) {
             ClientRuneSnapshot p = profile();
-            List<Component> lines = new ArrayList<>();
-            lines.add(Component.translatable("gui.skylla.tooltip.active_header", p.activeRunes().size())
-                    .withStyle(ChatFormatting.GREEN));
-            p.activeRunes().stream()
-                    .sorted((a, b) -> a.toString().compareTo(b.toString()))
-                    .forEach(id -> RuneRegistry.get(id).ifPresent(def -> lines.add(
-                            Component.literal("• ").append(Component.translatable(def.translationKey()))
-                                    .withStyle(ChatFormatting.GRAY))));
-            if (p.activeRunes().isEmpty()) {
-                lines.add(Component.translatable("gui.skylla.tooltip.no_active").withStyle(ChatFormatting.DARK_GRAY));
+            if (p.revision() != tipActiveRevision || p.activeRunes().size() != tipActiveSize) {
+                tipActiveRevision = p.revision();
+                tipActiveSize = p.activeRunes().size();
+                List<Component> lines = new ArrayList<>();
+                lines.add(Component.translatable("gui.skylla.tooltip.active_header", tipActiveSize)
+                        .withStyle(ChatFormatting.GREEN));
+                p.activeRunes().stream()
+                        .sorted(RuneLoadout::compareIds)
+                        .forEach(id -> RuneRegistry.get(id).ifPresent(def -> lines.add(
+                                Component.literal("• ").append(Component.translatable(def.translationKey()))
+                                        .withStyle(ChatFormatting.GRAY))));
+                if (p.activeRunes().isEmpty()) {
+                    lines.add(Component.translatable("gui.skylla.tooltip.no_active").withStyle(ChatFormatting.DARK_GRAY));
+                }
+                cachedActiveTip = List.copyOf(lines);
             }
-            g.renderComponentTooltip(font, lines, mouseX, mouseY);
+            g.renderComponentTooltip(font, cachedActiveTip, mouseX, mouseY);
         }
     }
 
@@ -758,21 +905,14 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             return;
         }
         int y = shellRect.bottom() - 11;
-        g.fill(shellRect.x() + 2, y - 3, shellRect.right() - 2, shellRect.bottom() - 1, RuneTheme.FOOTER_BG);
-        List<Component> hints = activeMenuView().footerHints();
-        String joined;
-        if (this.width < 380) {
-            joined = hints.isEmpty() ? "" : hints.get(0).getString();
-        } else {
-            StringBuilder sb = new StringBuilder();
-            for (Component h : hints) {
-                if (sb.length() > 0) sb.append("  ·  ");
-                sb.append(h.getString());
-            }
-            joined = sb.toString();
+        GuiDraw.rect(g, shellRect.x() + 2, y - 3, shellRect.right() - 2, shellRect.bottom() - 1, RuneTheme.FOOTER_BG);
+        boolean narrow = this.width < 380;
+        if (narrow != cachedFooterNarrow) {
+            cachedFooterNarrow = narrow;
+            cachedFooterLine = buildFooterLine(activeMenuView().footerHints(), narrow);
         }
-        GuiDraw.drawTrimmed(g, font, Component.literal(joined), shellRect.x() + 7, y,
-                shellRect.w() - 14, RuneTheme.TEXT_MUTED);
+        GuiDraw.drawTrimmed(g, font, cachedFooterLine, shellRect.x() + 7, y,
+                shellRect.w() - 14, RuneTheme.TEXT_MUTED, false);
     }
 
     private void renderToast(final GuiGraphics g) {
@@ -788,13 +928,19 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         if (tw < 40) {
             return;
         }
-        int tx = shellRect.centerX() - tw / 2;
-        int ty = contentRect.y() + 3;
-        int alpha = age > TOAST_DURATION_MS - 400L
-                ? (int) (235.0D * (TOAST_DURATION_MS - age) / 400.0D) : 235;
-        g.fill(tx, ty, tx + tw, ty + 16, RuneTheme.withAlpha(0x161120, alpha));
-        g.renderOutline(tx, ty, tw, 16, RuneTheme.withAlpha(toastColor, alpha));
-        GuiDraw.drawTrimmed(g, font, toastText, tx + 8, ty + 4, tw - 16, RuneTheme.withAlpha(toastColor, 255));
+        float enter = toastSpring.step(1.0F, 18.0F, UiClock.dt());
+        float exit = age > TOAST_DURATION_MS - 400L ? (TOAST_DURATION_MS - age) / 400.0F : 1.0F;
+        float af = Math.max(0.0F, Math.min(1.0F, enter)) * exit;
+        float ty = contentRect.y() + 3.0F - (1.0F - UiAnimMath.easeOutCubic(enter)) * 8.0F;
+        float tx = shellRect.centerX() - tw * 0.5F;
+
+        GuiDraw.softGlow(g, tx + tw * 0.5F, ty + 8.0F, tw * 1.35F,
+                RuneTheme.withAlphaF(toastColor, 0.16F * af));
+        GuiDraw.rect(g, tx, ty, tx + tw, ty + 16, RuneTheme.withAlphaF(0x161120, 0.94F * af));
+        GuiDraw.outline(g, tx, ty, tw, 16, RuneTheme.withAlphaF(toastColor, 0.92F * af));
+        GuiDraw.rect(g, tx + 1, ty + 2, tx + 3, ty + 14, RuneTheme.withAlphaF(toastColor, af));
+        GuiDraw.drawTrimmed(g, font, toastText, (int) tx + 8, Math.round(ty) + 4, tw - 16,
+                RuneTheme.withAlphaF(toastColor, af));
     }
 
     // --------------------------------------------------------------- Input & focus
