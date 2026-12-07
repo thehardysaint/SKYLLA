@@ -66,6 +66,7 @@ import com.hardysaint.skylla.rune.tree.AtmosphereMath;
 import com.hardysaint.skylla.rune.tree.MinimapMath;
 import com.hardysaint.skylla.rune.tree.SkillTreeEdge;
 import com.hardysaint.skylla.rune.tree.SkillTreeGraph;
+import com.hardysaint.skylla.rune.tree.SkillTreeGraphCache;
 import com.hardysaint.skylla.rune.tree.SkillTreeNode;
 import com.hardysaint.skylla.rune.tree.StarfieldMath;
 import com.hardysaint.skylla.rune.tree.TreeCamera;
@@ -3257,6 +3258,165 @@ public final class SkyllaGameTests {
         zoomCam.step(0.016D, false);
         helper.assertTrue(Math.hypot(zoomCam.targetX(), zoomCam.targetY()) <= TreeCamera.HARD_RADIUS + 1.0E-6D,
                 "Extreme zoom-out must clamp target inside HARD_RADIUS on the first step");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v23_menu_graph_cache_reuses_relaxed_dag_per_rules_snapshot(final GameTestHelper helper) {
+        SkillTreeGraphCache.clear();
+        try {
+            int runeCount = RuneRegistry.size();
+            helper.assertTrue(runeCount == 120, "Built-in catalog must be bootstrapped before graph cache test");
+            long before = SkillTreeGraphCache.buildCount();
+            int[] supplierCalls = {0, 0};
+            java.util.function.Supplier<java.util.List<RuneCategory>> cats = () -> {
+                supplierCalls[0]++;
+                return RuneCategories.all();
+            };
+            java.util.function.Supplier<java.util.List<RuneDefinition>> runes = () -> {
+                supplierCalls[1]++;
+                return RuneRegistry.all();
+            };
+
+            ClientEconomySnapshot snapA = ClientEconomySnapshot.unsynced();
+            SkillTreeGraph g1 = SkillTreeGraphCache.getOrBuild(
+                    snapA, runeCount, 1L, cats, runes, snapA::treeOverride);
+            helper.assertTrue(SkillTreeGraphCache.buildCount() == before + 1L
+                            && supplierCalls[0] == 1 && supplierCalls[1] == 1,
+                    "First open must relax the graph exactly once");
+            SkillTreeNode nexus = g1.node(SkillTreeGraph.NEXUS_ID).orElse(null);
+            helper.assertTrue(nexus != null && nexus.x() == 0.0D && nexus.y() == 0.0D
+                            && g1.runeNodes().size() == runeCount && g1.edges().size() >= runeCount,
+                    "Cached graph must contain the pinned Nexus, all 120 runes, and prerequisite edges");
+            helper.assertTrue(g1.signature().equals(SkillTreeGraph.buildDefault().signature()),
+                    "Unsynced cached layout must be identical to a direct deterministic buildDefault()");
+
+            // Simulate 64 menu opens / window resizes against unchanged rules: zero rebuilds, zero supplier calls.
+            for (int open = 0; open < 64; open++) {
+                SkillTreeGraph again = SkillTreeGraphCache.getOrBuild(
+                        snapA, runeCount, 1L, cats, runes, snapA::treeOverride);
+                helper.assertTrue(again == g1, "Reopening with the same rules snapshot must reuse the graph instance");
+            }
+            helper.assertTrue(SkillTreeGraphCache.buildCount() == before + 1L
+                            && supplierCalls[0] == 1 && supplierCalls[1] == 1,
+                    "Cache hits must skip relaxation AND category/rune suppliers (no registry re-sort)");
+
+            // Uncacheable null rules token builds fresh graphs without evicting or poisoning the memoized entry.
+            SkillTreeGraph uncached = SkillTreeGraphCache.getOrBuild(
+                    null, runeCount, 1L, cats, runes, snapA::treeOverride);
+            helper.assertTrue(uncached != g1 && SkillTreeGraphCache.buildCount() == before + 2L,
+                    "Null rules identity must build uncached");
+            helper.assertTrue(SkillTreeGraphCache.getOrBuild(snapA, runeCount, 1L, cats, runes, snapA::treeOverride) == g1
+                            && SkillTreeGraphCache.buildCount() == before + 2L,
+                    "Uncached build must not evict the memoized rules snapshot");
+
+            // Equal-content but distinct economy snapshot (e.g. login sync) rebuilds once, then stabilizes.
+            ClientEconomySnapshot snapB = ClientEconomySnapshot.unsynced();
+            SkillTreeGraph g2 = SkillTreeGraphCache.getOrBuild(
+                    snapB, runeCount, 1L, cats, runes, snapB::treeOverride);
+            helper.assertTrue(g2 != g1 && g2.signature().equals(g1.signature())
+                            && SkillTreeGraphCache.buildCount() == before + 3L,
+                    "Distinct rules snapshot identity must rebuild once with identical layout for equal rules");
+            helper.assertTrue(SkillTreeGraphCache.getOrBuild(snapB, runeCount, 1L, cats, runes, snapB::treeOverride) == g2
+                            && SkillTreeGraphCache.buildCount() == before + 3L,
+                    "Replacement snapshot must become the new single-entry memo owner");
+
+            // Datapack tree overrides actually change coordinates through the cache (no stale layout reuse).
+            ResourceLocation aegis1 = SkyllaRunes.id("aegis", 1);
+            SkillTreeGraph.TreeOverride moved = new SkillTreeGraph.TreeOverride(1234, -876, java.util.List.of());
+            SkillTreeGraph g3 = SkillTreeGraphCache.getOrBuild(
+                    snapB, runeCount, 2L, cats, runes,
+                    id -> id.equals(aegis1) ? moved : SkillTreeGraph.TreeOverride.NONE);
+            SkillTreeNode movedNode = g3.node(aegis1).orElse(null);
+            helper.assertTrue(SkillTreeGraphCache.buildCount() == before + 4L && movedNode != null
+                            && !g3.signature().equals(g2.signature()),
+                    "Rules-version bump must rebuild when datapack tree overrides change");
+            helper.assertTrue(movedNode != null
+                            && Double.isFinite(movedNode.x()) && Double.isFinite(movedNode.y())
+                            && Math.hypot(movedNode.x(), movedNode.y()) <= SkillTreeGraph.MAX_WORLD_RADIUS + 1.0E-6D,
+                    "Relaxed moved node must remain finite and inside MAX_WORLD_RADIUS");
+
+            // Registry-size key change and explicit clear() both invalidate.
+            SkillTreeGraphCache.getOrBuild(snapB, runeCount + 1, 2L, cats, runes, snapB::treeOverride);
+            helper.assertTrue(SkillTreeGraphCache.buildCount() == before + 5L,
+                    "Rune-count change must invalidate the cached layout");
+            SkillTreeGraphCache.clear();
+            SkillTreeGraphCache.getOrBuild(snapB, runeCount + 1, 2L, cats, runes, snapB::treeOverride);
+            helper.assertTrue(SkillTreeGraphCache.buildCount() == before + 6L,
+                    "clear() (logout) must force a fresh layout on next open");
+        } finally {
+            SkillTreeGraphCache.clear();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v23_menu_overdraw_culling_lattice_cap_and_ambient_gate(final GameTestHelper helper) {
+        // Nebula lattice span: tight for normal viewports, hard-capped for extreme windows / tiny cells, NaN-safe.
+        helper.assertTrue(AtmosphereMath.latticeCellSpan(0.0D, 645.0D, 4) == 0
+                        && AtmosphereMath.latticeCellSpan(-20.0D, 645.0D, 4) == 0
+                        && AtmosphereMath.latticeCellSpan(Double.NaN, 645.0D, 4) == 0,
+                "Empty/NaN viewport needs zero spare lattice cells");
+        helper.assertTrue(AtmosphereMath.latticeCellSpan(800.0D, 645.0D, 4) == 3
+                        && AtmosphereMath.latticeCellSpan(450.0D, 645.0D, 4) == 2,
+                "Typical 800x450 canvas at far zoom checks only 4x3 lattice cells per layer");
+        helper.assertTrue(AtmosphereMath.latticeCellSpan(100_000.0D, 1.0D, 4) == 4
+                        && AtmosphereMath.latticeCellSpan(800.0D, Double.NaN, 4) == 4
+                        && AtmosphereMath.latticeCellSpan(800.0D, 0.0D, 4) == 4
+                        && AtmosphereMath.latticeCellSpan(800.0D, 645.0D, -2) == 0,
+                "Lattice span must clamp degenerate pitches and hard caps without overflowing");
+        int prevSpan = 0;
+        for (int w = 0; w <= 12_000; w += 37) {
+            int span = AtmosphereMath.latticeCellSpan(w, 645.0D, 4);
+            helper.assertTrue(span >= prevSpan && span <= 4, "Lattice span must be monotonic within [0, cap]");
+            prevSpan = span;
+        }
+
+        // Conservative glow culling: fully off-screen halos/pulse waves skip; rotated corners are never culled.
+        helper.assertTrue(!AtmosphereMath.glowIntersectsRect(-2400.0F, -1800.0F, 1000.0F, true,
+                        0.0F, 0.0F, 900.0F, 500.0F),
+                "Off-screen Nexus pulse wave must be skipped before vertex emission");
+        helper.assertTrue(AtmosphereMath.glowIntersectsRect(400.0F, 225.0F, 300.0F, true,
+                        0.0F, 0.0F, 900.0F, 500.0F)
+                        && AtmosphereMath.glowIntersectsRect(-24.0F, 100.0F, 50.0F, false,
+                        0.0F, 0.0F, 900.0F, 500.0F)
+                        && !AtmosphereMath.glowIntersectsRect(-26.0F, 100.0F, 50.0F, false,
+                        0.0F, 0.0F, 900.0F, 500.0F),
+                "Unrotated glow edge overlap uses exact half-diameter bounds");
+        // At 45 degrees a 50px square centered 30px left of the viewport reaches +5.36px inside via its corner:
+        // half-side (25px) would falsely cull it; circumscribed radius (d/sqrt(2) = 35.36px) must keep it.
+        helper.assertTrue(!AtmosphereMath.circleIntersectsRect(-30.0F, 225.0F, 25.0F, 0.0F, 0.0F, 900.0F, 500.0F)
+                        && AtmosphereMath.glowIntersectsRect(-30.0F, 225.0F, 50.0F, true,
+                        0.0F, 0.0F, 900.0F, 500.0F),
+                "Rotated glow culling must use circumscribed corner radius so visible corners are never dropped");
+        helper.assertTrue(AtmosphereMath.glowIntersectsRect(905.0F, 505.0F, 20.0F, false,
+                        900.0F, 500.0F, 0.0F, 0.0F)
+                        && !AtmosphereMath.glowIntersectsRect(Float.NaN, 10.0F, 20.0F, true, 0.0F, 0.0F, 10.0F, 10.0F)
+                        && !AtmosphereMath.glowIntersectsRect(5.0F, 5.0F, 0.0F, false, 0.0F, 0.0F, 10.0F, 10.0F),
+                "Inverted rects normalize like GuiDraw.rect; NaN centers and zero diameters are rejected");
+
+        // Full-window outer ambient pass gating (2 full-screen additive quads saved under Solid / >=90% panels).
+        for (int opaquePct : new int[]{90, 92, 96, 100, 500}) {
+            helper.assertTrue(!HudLayoutMath.outerGlowVisible(false, opaquePct),
+                    "Outer ambient must be skipped under >=90% shell over opaque void (pct=" + opaquePct + ")");
+            helper.assertTrue(HudLayoutMath.outerGlowVisible(true, opaquePct),
+                    "Live-world backdrop keeps outer ambient visible at any panel opacity");
+        }
+        for (int glassPct : new int[]{-50, 35, 62, 89}) {
+            helper.assertTrue(HudLayoutMath.outerGlowVisible(false, glassPct),
+                    "Translucent glass panels (<90% after clamp) keep outer ambient visible (pct=" + glassPct + ")");
+        }
+
+        // Settings preview PREVIEW_IDS[3] invariant: bitCount(kindMask) always equals enabled-kind count <= 3.
+        for (int bits = 0; bits < 8; bits++) {
+            boolean s = (bits & 1) != 0;
+            boolean c = (bits & 2) != 0;
+            boolean t = (bits & 4) != 0;
+            int mask = HudLayoutMath.kindMask(s, c, t);
+            int enabled = (s ? 1 : 0) + (c ? 1 : 0) + (t ? 1 : 0);
+            helper.assertTrue(mask == bits && Integer.bitCount(mask) == enabled && enabled <= 3,
+                    "kindMask popcount must equal preview ID fill count for bits=" + bits);
+        }
         helper.succeed();
     }
 }

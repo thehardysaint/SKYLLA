@@ -62,6 +62,64 @@ public final class AtmosphereMath {
         return (int) Math.min(Integer.MAX_VALUE, last);
     }
 
+    /**
+     * Cells past {@code firstCell} needed to cover {@code viewportPx} with screen-space pitch
+     * {@code cellPx} (one spare cell covers fractional origin + drift overhang), hard-capped so
+     * extreme window sizes or tiny zoom never emit large batches of fully clipped glow quads.
+     */
+    public static int latticeCellSpan(
+            final double viewportPx, final double cellPx, final int hardMaxCellsPastFirst) {
+        int cap = Math.max(0, hardMaxCellsPastFirst);
+        if (!(viewportPx > 0.0D) || Double.isNaN(viewportPx)) {
+            return 0;
+        }
+        double pitch = Double.isNaN(cellPx) ? 1.0D : Math.max(1.0D, cellPx);
+        double needed = Math.ceil(viewportPx / pitch) + 1.0D;
+        if (needed >= cap) {
+            return cap;
+        }
+        return Math.max(0, (int) needed);
+    }
+
+    /** True when a screen-space circle can contribute at least one pixel inside {@code [x0,x1]x[y0,y1]}. */
+    public static boolean circleIntersectsRect(
+            final float cx, final float cy, final float radius,
+            final float x0, final float y0, final float x1, final float y1) {
+        if (!(radius > 0.0F) || Float.isNaN(cx) || Float.isNaN(cy)
+                || Float.isNaN(x0) || Float.isNaN(y0) || Float.isNaN(x1) || Float.isNaN(y1)) {
+            return false;
+        }
+        float minX = Math.min(x0, x1);
+        float maxX = Math.max(x0, x1);
+        float minY = Math.min(y0, y1);
+        float maxY = Math.max(y0, y1);
+        if (maxX < minX || maxY < minY) {
+            return false;
+        }
+        double nearestX = Math.max(minX, Math.min(maxX, cx));
+        double nearestY = Math.max(minY, Math.min(maxY, cy));
+        double dx = cx - nearestX;
+        double dy = cy - nearestY;
+        return dx * dx + dy * dy < (double) radius * (double) radius;
+    }
+
+    /**
+     * Conservative visibility test for centered glow quads without rescaling texture UVs: unrotated
+     * squares use half-diameter; rotated squares use the circumscribed corner radius ({@code d / sqrt(2)})
+     * so a visible corner is never culled regardless of rotation angle, while fully off-screen halos,
+     * pulse waves, and veils are skipped before vertex emission.
+     */
+    public static boolean glowIntersectsRect(
+            final float cx, final float cy, final float diameter, final boolean rotated,
+            final float x0, final float y0, final float x1, final float y1) {
+        if (!(diameter > 0.0F)) {
+            return false;
+        }
+        // +0.5 px guard band absorbs float rounding on d/sqrt(2) without keeping off-screen quads alive.
+        float radius = (rotated ? diameter * 0.7071068F : diameter * 0.5F) + 0.5F;
+        return circleIntersectsRect(cx, cy, radius, x0, y0, x1, y1);
+    }
+
     /** Drifting nebula center on screen from its integer lattice coordinate (stable + slow drift). */
     public static float nebulaCenter(
             final int cell, final double offset, final float unitPos,

@@ -469,6 +469,9 @@ public final class SettingsPopover {
             openSpring.snap(SkyllaClientConfig.reducedMotion() ? 1.0F : 0.0F);
         }
         if (!value) {
+            if (draggingPreview || visible) {
+                SkyllaClientConfig.flushPendingSave();
+            }
             draggingPreview = false;
         }
         this.visible = value;
@@ -847,6 +850,7 @@ public final class SettingsPopover {
     public boolean mouseReleased(final double mouseX, final double mouseY, final int button) {
         if (draggingPreview && button == 0) {
             draggingPreview = false;
+            SkyllaClientConfig.flushPendingSave();
             return true;
         }
         return false;

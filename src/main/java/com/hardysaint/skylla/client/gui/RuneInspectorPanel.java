@@ -152,6 +152,22 @@ public final class RuneInspectorPanel {
     private static final Component STANCE_TITLE = Component.translatable("gui.skylla.inspector.stance");
     private static final Component COOLDOWN_TITLE = Component.translatable("gui.skylla.inspector.cooldown");
 
+    private static final Component LBL_FOCUS = Component.translatable("gui.skylla.inspector.focus");
+    private static final Component LBL_SYNCING = Component.translatable("gui.skylla.syncing");
+    private static final Component LBL_FOCUS_BRANCH = Component.translatable("gui.skylla.inspector.focus_branch");
+    private static final Component LBL_DISABLED = Component.translatable("gui.skylla.status.disabled");
+    private static final Component LBL_ALWAYS_ACTIVE = Component.translatable("gui.skylla.status.always_active");
+    private static final Component LBL_DEACTIVATE = Component.translatable("gui.skylla.action.deactivate");
+    private static final Component LBL_ACTIVATE = Component.translatable("gui.skylla.action.activate");
+    private static final Component LBL_UNDISCOVERED = Component.translatable("gui.skylla.status.undiscovered");
+    private static final Component LBL_STORE_DISABLED = Component.translatable("gui.skylla.store.disabled");
+    private static final Component LBL_OWNED = Component.translatable("gui.skylla.store.owned");
+    private static final Component LBL_SUPERSEDED = Component.translatable("gui.skylla.store.superseded");
+    private static final Component LBL_UNAVAILABLE = Component.translatable("gui.skylla.store.unavailable");
+    private static final Component LBL_NOT_OWNED = Component.translatable("gui.skylla.status.not_owned");
+    private static final Component LBL_VIEW_IN_STORE = Component.translatable("gui.skylla.inspector.view_in_store");
+    private static final Component LBL_CLAIM_FREE = Component.translatable("gui.skylla.store.claim_free");
+
     private List<Block> blocks = List.of();
     private final List<Integer> blockY = new ArrayList<>();
     private double scroll;
@@ -174,6 +190,20 @@ public final class RuneInspectorPanel {
     private ResourceLocation builtSelection;
     private int builtWidth = -1;
     private boolean builtStoreMode;
+
+    // Action-button memo: avoids recreating Components & invalidating RuneMenuButton text caches every frame.
+    private long actionRevision = Long.MIN_VALUE;
+    @Nullable
+    private ClientEconomySnapshot actionEconomy;
+    private long actionCoins = Long.MIN_VALUE;
+    private boolean actionEnabled;
+    private long needMorePrice = Long.MIN_VALUE;
+    private long needMoreCoins = Long.MIN_VALUE;
+    @Nullable
+    private Component cachedNeedMore;
+    private long buyForPrice = Long.MIN_VALUE;
+    @Nullable
+    private Component cachedBuyFor;
 
     public RuneInspectorPanel(final Host host) {
         this.host = host;
@@ -287,6 +317,8 @@ public final class RuneInspectorPanel {
         builtSelection = selectionId;
         builtWidth = contentW;
         builtStoreMode = storeMode;
+        actionRevision = Long.MIN_VALUE;
+        actionEconomy = null;
 
         List<Block> next = new ArrayList<>();
         Font font = host.uiFont();
@@ -519,7 +551,8 @@ public final class RuneInspectorPanel {
         List<RuneDefinition> branch = RuneRegistry.byCategory(cat.id());
         long owned = branch.stream().filter(d -> profile.isOwned(d.id())).count();
         ResourceLocation emblem = RuneTheme.categoryIcon(cat.id());
-        boolean hasEmblem = Minecraft.getInstance().getResourceManager().getResource(emblem).isPresent();
+        boolean hasEmblem = RuneIconAtlas.contains(emblem)
+                || Minecraft.getInstance().getResourceManager().getResource(emblem).isPresent();
         out.add(new HeaderBlock(hasEmblem ? emblem : null, false,
                 Component.translatable(cat.translationKey()).getString(),
                 RuneTheme.opaque(cat.accentColor()),
@@ -550,6 +583,16 @@ public final class RuneInspectorPanel {
     }
 
     private void updateActionButtons(final ClientRuneSnapshot profile, final ClientEconomySnapshot economy) {
+        long rev = profile.revision();
+        long coins = profile.runicCoins();
+        if (rev == actionRevision && economy == actionEconomy && coins == actionCoins && enabled == actionEnabled) {
+            return;
+        }
+        actionRevision = rev;
+        actionEconomy = economy;
+        actionCoins = coins;
+        actionEnabled = enabled;
+
         if (!enabled) {
             closeButton.visible = false;
             primaryButton.visible = false;
@@ -559,7 +602,6 @@ public final class RuneInspectorPanel {
             return;
         }
         primaryButton.active = false;
-        primaryButton.setMessage(Component.empty());
         primaryButton.visible = runeDef != null || selectionId != null;
         boolean buying = runeDef != null && !profile.isOwned(runeDef.id());
         primaryButton.setAccent(buying ? RuneTheme.COIN_GOLD
@@ -567,15 +609,15 @@ public final class RuneInspectorPanel {
 
         if (secondaryButton != null && secondaryButton.visible) {
             secondaryButton.active = true;
-            secondaryButton.setMessage(Component.translatable("gui.skylla.inspector.focus"));
+            secondaryButton.setMessage(LBL_FOCUS);
         }
 
-        if (profile.revision() < 0L) {
-            primaryButton.setMessage(Component.translatable("gui.skylla.syncing"));
+        if (rev < 0L) {
+            setPrimaryLabel(LBL_SYNCING);
             return;
         }
         if (runeDef == null) {
-            primaryButton.setMessage(Component.translatable("gui.skylla.inspector.focus_branch"));
+            setPrimaryLabel(LBL_FOCUS_BRANCH);
             primaryButton.active = selectionId != null;
             return;
         }
@@ -586,50 +628,68 @@ public final class RuneInspectorPanel {
 
         if (owned && !storeMode) {
             if (disabled) {
-                primaryButton.setMessage(Component.translatable("gui.skylla.status.disabled"));
+                setPrimaryLabel(LBL_DISABLED);
             } else if (!economy.requireActivation()) {
-                primaryButton.setMessage(Component.translatable("gui.skylla.status.always_active"));
+                setPrimaryLabel(LBL_ALWAYS_ACTIVE);
             } else if (profile.isExplicitlyActive(runeDef.id())) {
-                primaryButton.setMessage(Component.translatable("gui.skylla.action.deactivate"));
+                setPrimaryLabel(LBL_DEACTIVATE);
                 primaryButton.active = true;
             } else {
-                primaryButton.setMessage(Component.translatable("gui.skylla.action.activate"));
+                setPrimaryLabel(LBL_ACTIVATE);
                 primaryButton.active = true;
             }
             return;
         }
 
         if (!economy.synced()) {
-            primaryButton.setMessage(Component.translatable("gui.skylla.syncing"));
+            setPrimaryLabel(LBL_SYNCING);
         } else if (!economy.storeEnabled()) {
-            primaryButton.setMessage(Component.translatable(!profile.isDiscovered(runeDef.id()) && !storeMode
-                    ? "gui.skylla.status.undiscovered" : "gui.skylla.store.disabled"));
+            setPrimaryLabel(!profile.isDiscovered(runeDef.id()) && !storeMode
+                    ? LBL_UNDISCOVERED : LBL_STORE_DISABLED);
         } else if (owned) {
-            primaryButton.setMessage(Component.translatable("gui.skylla.store.owned"));
+            setPrimaryLabel(LBL_OWNED);
         } else if (profile.ownsEqualOrHigherTier(runeDef.id())) {
-            primaryButton.setMessage(Component.translatable("gui.skylla.store.superseded"));
+            setPrimaryLabel(LBL_SUPERSEDED);
         } else if (storeMode && disabled) {
-            primaryButton.setMessage(Component.translatable("gui.skylla.status.disabled"));
+            setPrimaryLabel(LBL_DISABLED);
         } else {
-            var listing = economy.listing(runeDef.id()).orElse(null);
+            var listing = economy.listingOrNull(runeDef.id());
             if (listing == null || !listing.purchasable()) {
-                primaryButton.setMessage(Component.translatable(storeMode
-                        ? "gui.skylla.store.unavailable" : "gui.skylla.status.not_owned"));
+                setPrimaryLabel(storeMode ? LBL_UNAVAILABLE : LBL_NOT_OWNED);
             } else if (!listing.enabled()) {
-                primaryButton.setMessage(Component.translatable("gui.skylla.status.disabled"));
+                setPrimaryLabel(LBL_DISABLED);
             } else if (!storeMode && !profile.isDiscovered(runeDef.id())) {
                 // Spoiler-safe: inspect full name & stats in the Store before buying an undiscovered rune.
-                primaryButton.setMessage(Component.translatable("gui.skylla.inspector.view_in_store"));
+                setPrimaryLabel(LBL_VIEW_IN_STORE);
                 primaryButton.active = true;
-            } else if (profile.runicCoins() < listing.price()) {
-                primaryButton.setMessage(Component.translatable("gui.skylla.store.need_more",
-                        CoinFormat.compact(listing.price() - profile.runicCoins())));
+            } else if (coins < listing.price()) {
+                long price = listing.price();
+                if (cachedNeedMore == null || needMorePrice != price || needMoreCoins != coins) {
+                    needMorePrice = price;
+                    needMoreCoins = coins;
+                    cachedNeedMore = Component.translatable("gui.skylla.store.need_more",
+                            CoinFormat.compact(price - coins));
+                }
+                setPrimaryLabel(cachedNeedMore);
             } else {
-                primaryButton.setMessage(listing.price() == 0L
-                        ? Component.translatable("gui.skylla.store.claim_free")
-                        : Component.translatable("gui.skylla.store.buy_for", CoinFormat.exact(listing.price())));
+                long price = listing.price();
+                if (price == 0L) {
+                    setPrimaryLabel(LBL_CLAIM_FREE);
+                } else {
+                    if (cachedBuyFor == null || buyForPrice != price) {
+                        buyForPrice = price;
+                        cachedBuyFor = Component.translatable("gui.skylla.store.buy_for", CoinFormat.exact(price));
+                    }
+                    setPrimaryLabel(cachedBuyFor);
+                }
                 primaryButton.active = true;
             }
+        }
+    }
+
+    private void setPrimaryLabel(final Component label) {
+        if (primaryButton.getMessage() != label) {
+            primaryButton.setMessage(label);
         }
     }
 

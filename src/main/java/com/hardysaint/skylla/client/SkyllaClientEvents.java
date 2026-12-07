@@ -1,8 +1,11 @@
 package com.hardysaint.skylla.client;
 
 import com.hardysaint.skylla.client.gui.RuneMenuScreen;
+import com.hardysaint.skylla.client.gui.RuneUiStateCache;
 import com.hardysaint.skylla.client.gui.SkillTreeView;
 import com.hardysaint.skylla.client.keybind.SkyllaKeyBindings;
+import com.hardysaint.skylla.config.SkyllaClientConfig;
+import com.hardysaint.skylla.rune.tree.SkillTreeGraphCache;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
@@ -21,6 +24,7 @@ public final class SkyllaClientEvents {
         if (event.phase != TickEvent.Phase.END) {
             return;
         }
+        SkyllaClientConfig.tickPendingSave();
         Minecraft mc = Minecraft.getInstance();
         while (SkyllaKeyBindings.OPEN_MENU.consumeClick()) {
             if (mc.player == null) {
@@ -51,6 +55,9 @@ public final class SkyllaClientEvents {
         ClientEconomySnapshot.clearDerivedCaches();
         ClientRuneStatusCache.clear();
         SkillTreeView.clearSessionCamera();
+        SkillTreeGraphCache.clear();
+        RuneUiStateCache.clearSessionCache();
+        SkyllaClientConfig.flushPendingSave();
         SkyllaHudOverlay.resetAnimations();
         UiClock.reset();
         ClientLang.clear();

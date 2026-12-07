@@ -157,6 +157,20 @@ public final class HudLayoutMath {
         return Math.max(MIN_MENU_OPACITY_PERCENT, Math.min(MAX_MENU_OPACITY_PERCENT, percent));
     }
 
+    /**
+     * Full-window outer ambient glows (alpha &lt;= 26/255) are visually lost beneath a near-opaque shell
+     * over an opaque void backdrop (&lt; 2/255 surviving contribution at 90%+), so skip those two
+     * full-screen additive passes unless the live world or translucent glass panels can show them.
+     */
+    public static boolean outerGlowVisible(final boolean liveBackdrop, final int menuOpacityPercent) {
+        return liveBackdrop || clampMenuOpacityPercent(menuOpacityPercent) < 90;
+    }
+
+    /** Per-kind HUD visibility bitmask (bit 0 = SURGE, bit 1 = COOLDOWN, bit 2 = STANCE). */
+    public static int kindMask(final boolean surges, final boolean cooldowns, final boolean stances) {
+        return (surges ? 1 : 0) | (cooldowns ? 2 : 0) | (stances ? 4 : 0);
+    }
+
     /** Opacity fraction in [0, 1] from a percentage; NaN-safe. */
     public static float opacityFactor(final int percent) {
         return Math.max(0, Math.min(100, percent)) / 100.0F;

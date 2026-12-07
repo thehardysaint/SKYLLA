@@ -7,6 +7,7 @@ import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModContainer;
+import net.minecraftforge.fml.event.config.ModConfigEvent;
 
 /**
  * Client-only bootstrap, invoked exclusively from {@code Dist.CLIENT} via {@code DistExecutor}.
@@ -18,6 +19,9 @@ public final class SkyllaClient {
 
     public static void init(final IEventBus modBus, final ModContainer container) {
         SkyllaClientConfig.register(container);
+        modBus.addListener((ModConfigEvent.Loading event) -> SkyllaClientConfig.onConfigEvent(event));
+        modBus.addListener((ModConfigEvent.Reloading event) -> SkyllaClientConfig.onConfigEvent(event));
+        modBus.addListener((ModConfigEvent.Unloading event) -> SkyllaClientConfig.onConfigEvent(event));
         modBus.addListener(SkyllaKeyBindings::register);
         modBus.addListener((RegisterClientReloadListenersEvent event) ->
                 event.registerReloadListener(RuneIconAtlas.reloadListener()));

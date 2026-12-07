@@ -949,3 +949,49 @@ works without weakening any server-authoritative gameplay/economy rule.
 - `release.yml` now stages `skylla-v<version>-constellation.png` automatically on every future release;
   `release-art-backfill.yml` (`workflow_dispatch`) uploads & embeds posters across all existing releases and
   verifies `state == uploaded` + embedded body link for every tag.
+
+### Post-v0.2.3 Hotfix — Rune Menu / HUD Open Freeze & Frame-Time Churn (Unreleased)
+- **Symptom:** pressing `L` (Rune Menu, default Constellation view) caused a multi-hundred-ms render-thread
+  stall on open and heavy frame drops / apparent whole-screen freezes while the menu or ⚙ Preferences stayed open.
+  Diagnosis found no infinite loop; the stall was cumulative open-time work + per-frame CPU/GPU/disk churn
+  introduced across the v0.2.2 batching rewrite and v0.2.3 glass/preferences UI.
+- **Open-time spike removed:**
+  - `SkillTreeView` no longer eagerly builds a throwaway `SkillTreeGraph.buildDefault()` in its field initializer
+    before `ensureGraph()` immediately rebuilds it; new client-import-free `SkillTreeGraphCache` memoizes the
+    relaxed 129-node DAG across menu opens/resizes keyed by `(economy identity, runeCount, overridesVersion)`
+    with lazy category/rune suppliers (cleared on logout).
+  - `rebuildToolbar()` uses O(1) graph hub lookups for active categories instead of 8 full `RuneRegistry.byCategory`
+    sorts; built-in rune/category icons present in the validated `RuneIconAtlas` skip ~128 `ResourceManager` pack scans.
+  - `RuneUiStateCache` publishes immutable cross-screen tables keyed by `(profile identity, economy identity,
+    resourceEpoch)` so reopening against unchanged snapshots does not re-translate ~500 strings; `update()` warms
+    lazy atlas load before sampling `resourceEpoch`.
+  - `init()` now lays out `viewport`/`minimap` **before** first-open `fitAll(true)` (previously fitted against an
+    empty viewport and silently returned).
+- **Per-frame CPU churn removed:**
+  - `SkyllaClientConfig` getters now read an immutable volatile `ReadCache` (including `hudKindMask`) invalidated on
+    register, `ModConfigEvent` Loading/Reloading/Unloading, loaded-state transition, and every setter — eliminating
+    ~100–300 NightConfig map walks per frame from `RuneTheme.surfaceAlpha()`, camera, and FX toggles.
+  - `RuneMenuButton.setMessage` no-ops on identical `Component` references (preserving measured text caches);
+    `RuneInspectorPanel` memoizes action-button state and reuses stable `Component` constants instead of resetting
+    to `Component.empty()` and allocating fresh translatables every frame; `RuneMenuScreen` caches subtitle emptiness
+    and refreshes keybind hint text on init/key events rather than every frame; `ClientLang.prefixed` avoids
+    composite-key string concatenation on cache hits; redundant `builtEconomy` filter invalidation removed
+    (`graphEpoch` already tracks economy/rules changes).
+- **GPU depth pollution & hidden overdraw removed:**
+  - All three custom 2D `RenderType`s (`SOLID`, `texturedLinear`, `additiveLinear`) now set `COLOR_WRITE`
+    (`WriteMaskStateShard(true, false)`), matching vanilla GUI/text types so 2D quads test `LEQUAL` depth without
+    writing into the depth buffer.
+  - Two full-window outer additive glows are skipped (`HudLayoutMath.outerGlowVisible`) when a >=90%-opaque shell
+    over the opaque void hides them; 8 `620×zoom` category hub veils now respect the Atmosphere FX toggle;
+    nebula lattice iteration is capped by actual screen-space cell pitch (`AtmosphereMath.latticeCellSpan`, max
+    5×5 cells/layer); off-screen Nexus halos, ley pulse waves (up to 10,000 px quads), and hub veils are
+    conservatively culled via `AtmosphereMath.glowIntersectsRect` (circumscribed radius + 0.5 px guard for rotated
+    squares, preserving exact size/UVs for every visible sprite).
+- **Disk I/O coalesced:** continuous preference edits (steppers/scroll wheel, scale, opacities, max chips, HUD
+  offset drag/nudge) update memory immediately and coalesce TOML writes behind a 250 ms quiet window, with no-op
+  clamp guards and immediate flush on drag release, popover close, menu `onClose()`, client tick after quiet, and
+  logout; external config reloads cancel stale pending writes.
+- **Tests & gates:** 65 → **67** GameTests (`v23_menu_graph_cache_reuses_relaxed_dag_per_rules_snapshot`,
+  `v23_menu_overdraw_culling_lattice_cap_and_ambient_gate`); `build.yml`/`release.yml` `--expected 67`;
+  `verify_release_jar.py` requires `SkillTreeGraphCache.class` + `RuneUiStateCache.class`. Protocol `"7"` and
+  profile schema `2` unchanged; zero balance changes.
