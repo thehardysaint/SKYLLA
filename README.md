@@ -11,34 +11,40 @@ combat, advancements, **Sealed Rune Tomes** hidden in structure chests, and ques
 **Rune Chests**. All progression is per-player, persistent, and server-authoritative for multiplayer and
 dedicated servers.
 
-## Current Release — v0.2.2 (Abyssal Constellation Renderer & Performance Overhaul)
+## Current Release — v0.2.3 (Transparent HUD & Glass Interface, QoL Presets & Bug-Fix Pass)
 
-Artifact: **[`skylla-0.2.2-forge-1.20.1.jar`](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.2)**
+Artifact: **[`skylla-0.2.3-forge-1.20.1.jar`](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.3)**
 (+ `.sha256`; install on both client and server for multiplayer;
-network protocol **`7`** — drop-in compatible with v0.2.1 saves, configs, tomes, and datapacks; v0.2.0 and
+network protocol **`7`** — drop-in compatible with v0.2.1/v0.2.2 saves, configs, tomes, and datapacks; v0.2.0 and
 older use protocol `6` and cannot cross-connect). Existing v0.2.0 profiles and Sealed Rune tomes still
 migrate automatically to the matching leveled tier (schema `2`): Stoneguard → II, Execution → II,
 Bloodrush → III, Aegis → III, Shura → V, Lifesteal → I.
 
-**What v0.2.2 adds** (no gameplay balance changes):
-- **Batched 2D render pipeline** (`SkyllaRenderTypes` + `GuiDraw`): per-vertex ARGB `POSITION_COLOR` /
-  `POSITION_COLOR_TEX` (translucent + additive bilinear, no cull) replaces per-call unmanaged
-  `GuiGraphics.fill`/`blit` flushes across the entire Rune Menu and HUD. Nest-safe scissor flushes at both
-  boundaries and restores parent scissors (minimap inside canvas).
+**What v0.2.3 adds** (no gameplay balance changes):
+- **Transparent, fully adjustable Ability HUD:** chip background/border opacity from **0%–100%** (0% =
+  chromeless floating icons & text), optional **text shadow**, **Vertical or corner-pinned Horizontal flow**,
+  **1–8 chip cap** with a **`+N` overflow chip**, timer-text toggle (collapses full chips to minimal 30px
+  icon+bar chips, or pure icons when progress is off too), progress bar/radial-ring toggle, per-kind filters
+  (**Surges / Cooldowns / Ready Cooldowns / Rage Stance**), **Hide in F3 Debug**, and 4px/16px arrow nudging.
+- **Transparent Rune Menu ("glass mode"):** adjustable **panel/canvas/inset opacity (35%–100%)** with crisp
+  glass rims and full-opacity text/icons, **Live World Backdrop** (see your world under a soft violet tint
+  instead of the opaque void), and **Constellation FX** & **Canvas Vignette** toggles for low-end GPUs.
+- **Tabbed ⚙ Preferences (HUD / Interface)** with a **1:1 live draggable HUD preview** over split bright-sky /
+  dark-cave mock terrain (drag to move, Shift for fine, double-click to reset), wheel-adjustable steppers,
+  one-click presets (**HUD: Classic / Glass / Minimal**, **UI: Solid / Glass / Lite**), and **Reset All**.
+- **10 bug fixes:** live language switching across HUD/Menu/Tree/Store (no restart needed), same-tick cooldown
+  sync invalidation, translucent progress-bar highlight alpha, tree-camera hard-wall target clamping & outward
+  fling cancellation (no more stuck-at-edge camera), menu keybind now closes the menu again, rebound key/inventory
+  key support in header & close handling, Settings buttons survive window resize / GUI-scale changes, no
+  `0.0s` flash on Inspector cooldown expiry, single-frame `UiClock` advance, and tiny-window HUD clamping.
+
+**Foundation from v0.2.2** (retained in full):
+- **Batched 2D render pipeline** (`SkyllaRenderTypes` + `GuiDraw`) with nest-safe scissor flushes.
 - **Single-bind rune icon atlas** (`RuneIconAtlas` + `RuneAtlasMath`): all **134** built-in icons (120 runes
-  + `rune_unknown` + 8 category sigils + 5 chest tiers) pack into one 576×324 atlas with 2px gutters — one
-  texture bind for every icon on screen; addon icons fall back automatically.
-- **Abyssal Constellation rewrite**: ~16 draw calls for all 129 nodes + edges via painter's-order passes;
-  parallax eldritch nebula veils, LOD starfield, foreground star-dust motes, tapered comet trails on
-  owned/active branches, twin counter-rotating Nexus rune halos & ley-line pulse waves, Mythical-V spike
-  coronae, spring-snapped targeting reticles, selection shockwave, and cinematic vignette.
-- **Native-refresh-rate motion** (`UiClock` + `UiAnimMath`): render-dt camera & stall-safe critically damped
-  springs, exact 64-bit coin/payout roll-ups (>16.7M coins), sub-tick HUD/Inspector cooldowns & bars, and
-  hitbox-aligned view/popover/toast transitions — all honoring **Reduced Motion**.
-- **Client & server hot-path hygiene**: hovering the tree updates only ancestor-path edge alphas (never
-  re-sorts 120 runes); memoized minimap projection, Store cards, Sell slot quotes, Chest odds, and tooltips;
-  versioned `SkyllaConfig`/`AbilityTuning` snapshots; memoized `S2CSyncEconomyPacket` on mass logins; and a
-  canonical `RuneLoadout.forProfile` cache + `firstOfMechanic` fixing Colossus ticking alongside Renewal.
+  + `rune_unknown` + 8 category sigils + 5 chest tiers) in one 576×324 atlas with 2px gutters.
+- **Abyssal Constellation renderer**: ~16 draw calls for all 129 nodes + edges via painter's-order passes
+  (nebula veils, LOD starfield, comet trails, twin Nexus rune halos, Mythical-V coronae, targeting reticles).
+- **Native-refresh-rate motion** (`UiClock` + `UiAnimMath`) and memoized client & server hot paths.
 
 SKYLLA ships **120 collectible runes — 8 categories × 3 rune families × 5 tiers (I–V)** — arranged in a
 full-window **129-node Astral Constellation skill tree** (`L`), **Sealed Rune Tomes** in 20 vanilla
@@ -159,12 +165,20 @@ event-driven family syncs; surges read exact local potion amplifiers):
   optional ready chips (defensive ready chips lead offensive ones; optionally hidden while ready).
 - **Stance:** Berserker appears while your health is at/below its rage threshold.
 
-Open **⚙ Preferences** inside the Rune Menu (saved immediately to `config/skylla-client.toml`):
-- `[hud]`: `enabled`, `anchor` (`BOTTOM_RIGHT` / `BOTTOM_LEFT` / `TOP_LEFT` / `TOP_RIGHT`),
-  `scale` (`0.75`–`1.50`, `0.25` steps), `compact` (icon-only square chips with cooldown arcs),
-  `showReadyCooldowns`, `offsetX`, `offsetY` (+ **Reset Pos** button).
-- `[ui]`: `reducedMotion` (disables inertia, pulsing, twinkle, and energy particles),
-  `rememberCamera` (restores tree pan/zoom between menu openings until logout), `treeLabels`.
+Open **⚙ Preferences** inside the Rune Menu (saved immediately to `config/skylla-client.toml`; **Esc** or the
+menu key closes Preferences first, then the menu). The popover has **HUD** and **Interface** tabs:
+- **HUD tab — live preview & layout:** drag chips inside the split bright-sky / dark-cave preview box to
+  reposition (Shift = fine, double-click = reset); presets **Classic / Glass / Minimal**; `enabled`;
+  `anchor` (`BOTTOM_RIGHT` / `BOTTOM_LEFT` / `TOP_LEFT` / `TOP_RIGHT`); `orientation` (`VERTICAL` /
+  `HORIZONTAL`, corner-pinned so slot 0 never shifts as chips appear); `scale` (`0.75`–`1.50`, `0.25` steps);
+  `backgroundOpacity` (`0`–`100%`, 0% = floating icons/text); `maxChips` (`1`–`8`, extra statuses collapse
+  into a `+N` chip); `offsetX` / `offsetY` via ◀ ▶ ▲ ▼ (4px, Shift 16px) + **Reset Pos**; `compact` (24px
+  square icon chips with radial sweep); `showTimers` (off = minimal 30px icon+bar chips); `showProgress`;
+  `textShadow`; `showReadyCooldowns`; `showSurges`; `showCooldowns`; `showStances`; `hideInDebug` (F3).
+- **Interface tab — live menu glass & accessibility:** presets **Solid / Glass / Lite**; `menuOpacity`
+  (`35`–`100%` on shell, panels, constellation floor & insets; text/icons stay crisp); `transparentBackdrop`
+  (live world under a soft violet tint); `atmosphereFx` (nebulae, Nexus waves, dust/comets, Mythical coronae —
+  disable to save GPU frames); `treeVignette`; `reducedMotion`; `rememberCamera`; `treeLabels`; **Reset All**.
 
 ### Sealed Rune Tomes (world loot)
 **Sealed Rune** tablets (`skylla:sealed_rune`, max stack 16, enchant glint when bound) can appear as bonus
@@ -255,7 +269,7 @@ protection) so invalid edits cannot corrupt balances or crash gameplay. Live edi
 `world/serverconfig/skylla-server.toml` (both `Loading` and `Reloading`) re-sync economy/tuning and ability
 status to all online players and immediately re-normalize active rune loadouts if `maxActiveRunes` shrinks.
 
-Client-only HUD & UI preferences live in `config/skylla-client.toml` (`[hud]`: `enabled`, `anchor`, `scale`, `compact`, `showReadyCooldowns`, `offsetX`, `offsetY`; `[ui]`: `reducedMotion`, `rememberCamera`, `treeLabels`) and can be edited live via the Rune Menu's **⚙ Preferences** popover. Clients never read `SkyllaConfig`: all displayed stats/odds come from synced `AbilityTuning` / `S2CSyncEconomyPacket` (with pure `RuneCatalog` defaults before login sync).
+Client-only HUD & UI preferences live in `config/skylla-client.toml` (`[hud]`: `enabled`, `anchor`, `orientation`, `scale`, `compact`, `backgroundOpacity`, `textShadow`, `showTimers`, `showProgress`, `maxChips`, `showReadyCooldowns`, `showSurges`, `showCooldowns`, `showStances`, `hideInDebug`, `offsetX`, `offsetY`; `[ui]`: `menuOpacity`, `transparentBackdrop`, `atmosphereFx`, `treeVignette`, `reducedMotion`, `rememberCamera`, `treeLabels`) and can be edited live via the Rune Menu's tabbed **⚙ Preferences** popover (v0.2.2 TOML files upgrade in place with new keys defaulted). Clients never read `SkyllaConfig`: all displayed stats/odds come from synced `AbilityTuning` / `S2CSyncEconomyPacket` (with pure `RuneCatalog` defaults before login sync).
 
 ## Datapack Extensibility
 
@@ -368,8 +382,8 @@ Requires JDK 17 and internet access to Gradle, Forge Maven, and Mojang servers:
 
 ```bash
 python3 tools/check_static.py  # JSON/PNG/atlas/package/import/client-leak/client-config-desync, lang args, item/chest/loot/GLM assets
-./gradlew build                # compiles & reobfuscates build/libs/skylla-0.2.2-forge-1.20.1.jar
-./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 61 SkyllaGameTests
+./gradlew build                # compiles & reobfuscates build/libs/skylla-0.2.3-forge-1.20.1.jar
+./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 65 SkyllaGameTests
 ./gradlew runClient            # launches a dev client
 ./gradlew runServer            # launches a dev dedicated server (accept EULA in run/server)
 ```

@@ -23,7 +23,8 @@ Hunt bosses, earn advancements, open Rune Chests, and build a permanent arsenal 
 - **Sealed Rune Tomes in World Loot:** find glowing inscribed tablets in 20 vanilla dungeon, bastion, stronghold, End City, and Ancient City chest tables spanning tiers I–V; right-click to unlock or salvage duplicates for coins.
 - **🌌 129-Node Abyssal Constellation Skill Tree (`L`):** a full-window, infinite-feeling star-chart of your runes — native-refresh-rate drag & inertia panning, cursor-anchored zoom (`0.12x`–`2.40x`), parallax eldritch nebula veils, comet-lit prerequisite paths, counter-rotating Nexus rune halos, Mythical-V coronae & targeting reticles, search spotlighting, multi-row category chips, an interactive minimap, and a one-click accessible List view.
 - **⚡ Buttery-Smooth Batched Renderer (v0.2.2):** a custom batched 2D pipeline and **single-bind 134-icon atlas** draw the entire constellation in ~16 draw calls instead of hundreds of texture binds/flushes, with stall-safe springs, sub-tick HUD cooldowns, and memoized client & server caches that cut per-frame CPU and garbage-collection pressure.
-- **Customizable Live Ability HUD:** surges (Bloodrush, Reaper, Tailwind, Frenzy), cooldowns (Aegis, Undying, Tempest, Soulbolt, Sunder, Wither, Tailwind, Frenzy), and the low-health **Berserker** stance in any screen corner, scalable (`0.75x`–`1.50x`) or compact icon-only with cooldown arcs — event-driven with zero per-tick network traffic.
+- **Transparent & Customizable Live Ability HUD (v0.2.3):** surges (Bloodrush, Reaper, Tailwind, Frenzy), cooldowns (Aegis, Undying, Tempest, Soulbolt, Sunder, Wither, Tailwind, Frenzy), and the low-health **Berserker** stance in any corner — vertical or horizontal, `0.75x`–`1.50x` scale, full/minimal/compact chips, **0%–100% background opacity** (fully transparent floating icons supported), optional text shadow, 1–8 chips with `+N` overflow, F3 auto-hide, and drag-to-position preview — event-driven with zero per-tick network traffic.
+- **Glass Rune Menu (v0.2.3):** adjustable **35%–100% panel opacity**, optional **Live World Backdrop** so you can see your surroundings under a soft violet tint, and **Constellation FX / Vignette** toggles for low-end GPUs — plus one-click **Classic / Glass / Minimal** HUD and **Solid / Glass / Lite** UI presets.
 - **Multiple Ways to Progress:** earn Runic Coins by selling loot, buy runes directly, test your luck on 5 chest tiers, or complete **52 combat hunts & vanilla advancements** (plus tier-aware undead and boss fallbacks).
 - **Spoiler-Safe Discovery:** locked runes appear as mysterious `???` silhouettes with hints so you always have a lead on your next unlock.
 - **Multiplayer & SMP Safe:** per-player persistent profiles survive death and relogging; every purchase, chest roll, tome decipher, activation, cooldown, and sale is validated on the server. Pets, teammates, and Armor Stands cannot be farmed.
@@ -88,7 +89,11 @@ Press **`L`** in-game *(rebindable under Options → Controls → Key Binds → 
 - **Activate / Deactivate** owned runes, **Center** a node, inspect undiscovered store runes safely in the Store, or buy directly.
 
 ### ⚙️ In-Menu Preferences
-Click **⚙** to move and scale your HUD (**4 corners**, `0.75x`–`1.50x`), toggle **compact icon-only chips**, toggle **Show Ready Cooldowns**, enable **Reduced Motion**, or toggle **Remember Tree Camera** and **Node Labels**. Changes save immediately to `skylla-client.toml`.
+Click **⚙** to open the tabbed **HUD / Interface** preferences sheet:
+- **HUD tab:** drag chips directly in the **live preview** (bright sky on the left, dark cave on the right; double-click to reset), pick **Classic / Glass / Minimal** presets, choose any of **4 corners** and **Vertical / Horizontal** flow, scale `0.75x`–`1.50x`, set **HUD Opacity `0%–100%`** (0% = floating icons & text), set **Max Chips `1–8`** (`+N` overflow chip for extras), nudge by 4 px (Shift: 16 px), and toggle **Compact Mode**, **Timer Text**, **Progress Bars**, **Text Shadow**, **Ready Cooldowns**, **Surges**, **Cooldowns**, **Rage Stance**, and **Hide in F3 Debug**.
+- **Interface tab:** pick **Solid / Glass / Lite** presets, adjust **Panel Opacity `35%–100%`**, toggle **Live World Backdrop**, **Constellation FX**, **Canvas Vignette**, **Reduced Motion**, **Remember Tree Camera**, and **Node Labels**, or **Reset All**.
+
+Changes preview live and save immediately to `skylla-client.toml`. Pressing your menu key again (default **L**, fully respected if rebound) closes the menu.
 
 ### 🏪 Rune Store
 - Buy levels **I–IV** of all 24 families directly with Runic Coins at **exact server-synced prices** (base price × `1 / 2.2 / 4.5 / 9`, plus any config or datapack overrides).
@@ -180,7 +185,7 @@ Tune starting coins (`100`), store/chest toggles, `runePriceOverrides` (`"skylla
 - `[discovery]`: `entityKillDiscoveryEnabled` (`true`), `advancementDiscoveryEnabled` (`true`), `lifestealKillChancePercent` (`0.5`), `shuraKillChancePercent` (`4.0`).
 - `[discovery.tomes]`: `worldLootEnabled` (`true`), `globalChanceMultiplier` (`1.0`, up to `5.0`), `allowDuplicateSalvage` (`true`), `salvagePercentOfStorePrice` (`35`), `minimumSalvageCoins` (`25`).
 
-**Client config:** `config/skylla-client.toml` — HUD position, scale, compact mode, ready-cooldown visibility, reduced motion, camera memory, and node labels. Clients never read server config files directly.
+**Client config:** `config/skylla-client.toml` — HUD anchor, flow, scale, opacity (0–100%), text shadow, timers, progress bars, max chips & per-kind filters, F3 hiding, position offsets, menu glass opacity (35–100%), live world backdrop, constellation FX & vignette, reduced motion, camera memory, and node labels. Clients never read server config files directly.
 
 **Commands:**
 - `/skylla profile` — view your balance and collection summary
@@ -203,9 +208,9 @@ Tune starting coins (`100`), store/chest toggles, `runePriceOverrides` (`"skylla
 ## 📦 Installation & Upgrading
 
 1. Install **Minecraft 1.20.1**, **Minecraft Forge 47.4.27+**, and **Java 17**.
-2. Drop `skylla-0.2.2-forge-1.20.1.jar` into your `mods/` folder.
-3. **Multiplayer:** install on **both the server and every client**. v0.2.2 keeps network protocol `7` (same as v0.2.1; v0.2.0 and older use protocol `6` and cannot cross-connect). Running matching versions on client and server is recommended.
-4. **Upgrading from v0.2.1:** drop-in replacement — profiles, configs, tomes, and datapacks carry over unchanged, with zero balance changes.
+2. Drop `skylla-0.2.3-forge-1.20.1.jar` into your `mods/` folder.
+3. **Multiplayer:** install on **both the server and every client**. v0.2.3 keeps network protocol `7` (same as v0.2.1/v0.2.2; v0.2.0 and older use protocol `6` and cannot cross-connect). Running matching versions on client and server is recommended.
+4. **Upgrading from v0.2.1 / v0.2.2:** drop-in replacement — profiles, configs, tomes, and datapacks carry over unchanged, with zero balance changes. Existing `skylla-client.toml` files keep your settings and gain the new v0.2.3 keys automatically.
 5. **Upgrading from v0.2.0:** your player profiles and unopened Sealed Rune tomes migrate automatically to the matching-power tier (Stoneguard → II, Execution → II, Bloodrush → III, Aegis → III, Shura → V, Lifesteal → I). Back up `skylla-server.toml` if you customized v0.2.0 ability values — v0.2.1+ uses per-family `[families.<name>]` sections.
 
 ---
@@ -214,7 +219,7 @@ Tune starting coins (`100`), store/chest toggles, `runePriceOverrides` (`"skylla
 
 - **Final Categories:** expanding from 8 categories / 120 runes toward **10 categories**.
 - **More Acquisition Paths:** archaeology, fishing, villager/wandering-trader exchanges, and optional quest/mod integrations.
-- **Deeper UX & Accessibility:** more localizations, additional HUD layouts, and advancement/quest progression tracking.
+- **Deeper UX & Accessibility:** more localizations, customizable per-rune HUD pin/favorite slots, and advancement/quest progression tracking.
 
 Have a rune idea or balance feedback? Open an issue on GitHub — community suggestions shape the next categories!
 
@@ -224,6 +229,6 @@ Have a rune idea or balance feedback? Open an issue on GitHub — community sugg
 
 **Yes — you may include SKYLLA in any CurseForge or Modrinth modpack**, public or private. Credit and a link back to this page are appreciated.
 
-SKYLLA is open-source under the **Apache License 2.0**. Verified against **61 automated Forge dedicated-server integration tests** plus static asset/lang/datapack checks on every release.
+SKYLLA is open-source under the **Apache License 2.0**. Verified against **65 automated Forge dedicated-server integration tests** plus static asset/lang/datapack checks on every release.
 
 [Source Code & Issue Tracker (GitHub)](https://github.com/thehardysaint/SKYLLA)

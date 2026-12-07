@@ -676,7 +676,7 @@ public final class SettingsPopover {
                 footerText = cachedOffsetText;
             }
             GuiDraw.drawTrimmed(g, font, footerText, listX, bounds.bottom() - 12,
-                    resetAllButton.getX() - listX - 5, RuneTheme.scaleAlpha(RuneTheme.TEXT_MUTED, af));
+                    resetAllButton.getX() - listX - 5, RuneTheme.scaleAlpha(RuneTheme.TEXT_MUTED, af), false);
         } finally {
             g.pose().popPose();
         }
