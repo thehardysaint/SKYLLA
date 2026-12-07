@@ -345,17 +345,26 @@ def main() -> int:
             if imp.startswith(CLIENT_PREFIXES):
                 errors.append(f"{pure}: pure-math module must not import client-only {imp}")
 
-    # Unique GameTest method names across the test suite.
+    # Unique GameTest method names across the test suite, and CI --expected must match the exact count.
+    total_tests = 0
     for test_file in pathlib.Path("src/test/java").rglob("*.java"):
         names = re.findall(
             r"@GameTest\([^)]*\)\s*public\s+static\s+void\s+(\w+)\s*\(",
             test_file.read_text(encoding="utf-8"),
         )
+        total_tests += len(names)
         seen_names: set[str] = set()
         for name in names:
             if name in seen_names:
                 errors.append(f"{test_file}: duplicate @GameTest method '{name}'")
             seen_names.add(name)
+    for wf in (pathlib.Path(".github/workflows/build.yml"), pathlib.Path(".github/workflows/release.yml")):
+        if wf.is_file():
+            m = re.search(r"verify_gametest_log\.py\s+\S+\s+--expected\s+(\d+)", wf.read_text(encoding="utf-8"))
+            if not m:
+                errors.append(f"{wf}: missing verify_gametest_log.py --expected gate")
+            elif total_tests > 0 and int(m.group(1)) != total_tests:
+                errors.append(f"{wf}: --expected {m.group(1)} != {total_tests} @GameTest methods")
 
     if errors:
         print("\n".join(errors))

@@ -691,7 +691,9 @@ public final class SkyllaGameTests {
             helper.assertTrue(decoded.itemValues().getOrDefault(
                     ResourceLocation.fromNamespaceAndPath("minecraft", "diamond"), 0L) == 25L,
                     "Diamond value lost on wire");
-            helper.assertTrue(decoded.storeListings().size() == 96, "Expected 96 store listings (24 families x I-IV)");
+            helper.assertTrue(decoded.storeListings().size() == 120, "Expected all 120 rune listings on wire");
+            helper.assertTrue(decoded.storeListings().stream().filter(S2CSyncEconomyPacket.StoreListing::purchasable).count() == 96L,
+                    "Expected 96 store-purchasable listings (24 families x I-IV)");
 
             C2SPurchaseRunePacket buy = new C2SPurchaseRunePacket(SkyllaRunes.LIFESTEAL_ID);
             buy.encode(buf);
@@ -2528,6 +2530,7 @@ public final class SkyllaGameTests {
             CombatEventHandler.onLivingDamage(new LivingDamageEvent(player, mobHit, 10.0F));
             helper.assertTrue(Math.abs(zombie.getHealth() - 97.0F) < EPS,
                     "Thorns III must reflect 3.0 on a 10.0 hit, hp=" + zombie.getHealth());
+            zombie.invulnerableTime = 0; // separate synthetic hit; vanilla i-frames otherwise reduce 8.0 by prior 3.0
             CombatEventHandler.onLivingDamage(new LivingDamageEvent(player, mobHit, 100.0F));
             helper.assertTrue(Math.abs(zombie.getHealth() - 89.0F) < EPS,
                     "Thorns III reflect must cap at 8.0, hp=" + zombie.getHealth());

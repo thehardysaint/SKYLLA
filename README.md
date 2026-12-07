@@ -344,7 +344,7 @@ Requires JDK 17 and internet access to Gradle, Forge Maven, and Mojang servers:
 ```bash
 python3 tools/check_static.py  # JSON/PNG/package/import/client-leak/client-config-desync checks, lang args, item/chest/loot/GLM assets
 ./gradlew build                # compiles & reobfuscates build/libs/skylla-0.2.1-forge-1.20.1.jar
-./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 52 SkyllaGameTests
+./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 53 SkyllaGameTests
 ./gradlew runClient            # launches a dev client
 ./gradlew runServer            # launches a dev dedicated server (accept EULA in run/server)
 ```

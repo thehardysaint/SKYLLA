@@ -222,6 +222,6 @@ Have a rune idea or balance feedback? Open an issue on GitHub — community sugg
 
 **Yes — you may include SKYLLA in any CurseForge or Modrinth modpack**, public or private. Credit and a link back to this page are appreciated.
 
-SKYLLA is open-source under the **Apache License 2.0**. Verified against **52 automated Forge dedicated-server integration tests** plus static asset/lang/datapack checks on every release.
+SKYLLA is open-source under the **Apache License 2.0**. Verified against **53 automated Forge dedicated-server integration tests** plus static asset/lang/datapack checks on every release.
 
 [Source Code & Issue Tracker (GitHub)](https://github.com/thehardysaint/SKYLLA)

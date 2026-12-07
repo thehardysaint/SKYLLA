@@ -88,8 +88,11 @@ public final class RuneLiveStatus {
             }
             if (live.hasCooldown() && statusSynced) {
                 long rem = ClientRuneStatusCache.remainingCooldownTicks(family.id(), nowGameTime);
-                long total = Math.max(spec.cooldownTicks(),
-                        Math.max(rem, ClientRuneStatusCache.totalCooldownTicks(family.id())));
+                long syncedTotal = ClientRuneStatusCache.totalCooldownTicks(family.id());
+                // While a cooldown is ticking, the server's started duration is authoritative even if the
+                // player swapped to a different tier of the same family mid-cooldown.
+                long baseTotal = rem > 0L && syncedTotal > 0L ? syncedTotal : spec.cooldownTicks();
+                long total = Math.max(1L, Math.max(baseTotal, rem));
                 if (rem > 0L) {
                     out.add(new Entry(runeId, family.id(), Kind.COOLDOWN, rem, Math.max(1L, total), false, 1));
                 } else if (includeReadyCooldowns) {
@@ -133,9 +136,10 @@ public final class RuneLiveStatus {
         }
         if (live.hasCooldown() && statusSynced) {
             long rem = ClientRuneStatusCache.remainingCooldownTicks(family.id(), nowGameTime);
-            long total = Math.max(spec.cooldownTicks(),
-                    Math.max(rem, ClientRuneStatusCache.totalCooldownTicks(family.id())));
-            return new Entry(runeId, family.id(), Kind.COOLDOWN, rem, Math.max(1L, total), rem <= 0L, 1);
+            long syncedTotal = ClientRuneStatusCache.totalCooldownTicks(family.id());
+            long baseTotal = rem > 0L && syncedTotal > 0L ? syncedTotal : spec.cooldownTicks();
+            long total = Math.max(1L, Math.max(baseTotal, rem));
+            return new Entry(runeId, family.id(), Kind.COOLDOWN, rem, total, rem <= 0L, 1);
         }
         if (live == RuneMechanic.LiveKind.STANCE) {
             boolean raging = health > 0.0F && maxHealth > 0.0F

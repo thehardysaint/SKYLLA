@@ -114,6 +114,6 @@ Highlights across tiers:
 - Static checker (`tools/check_static.py`) now validates all 120 expanded runes, all 889 `en_us.json`
   translation keys, 120 icons + 8 sigils + 256×256 logo/pack images, zero `SkyllaConfig` usage anywhere in
   `client/`, and every discovery/chest/loot JSON reference.
-- **52 headless Forge GameTests** cover v1→v2 migration, same-family swaps, downgrade protection, the 80%
+- **53 headless Forge GameTests** cover v1→v2 migration, same-family swaps, downgrade protection, the 80%
   DR cap, Undying lethal saves, exact cooldown totals across tier swaps, all new offensive/AoE/retaliation
   mechanics, Renewal/Colossus ticking, the 129-node DAG, and rule-free boss fallback filtering.
