@@ -2562,10 +2562,12 @@ public final class SkyllaGameTests {
             ResourceLocation tailwind3 = SkyllaRunes.id("tailwind", 3);
             ProfileService.unlockRune(player, tailwind3, DiscoverySource.COMMAND);
             ProfileService.setRuneActive(player, tailwind3, true);
-            zombie.hurtMarked = false;
+            zombie.hasImpulse = false;
+            zombie.setDeltaMovement(0.0D, 0.0D, 0.0D);
             CombatEventHandler.onLivingDamage(new LivingDamageEvent(player, mobHit, 2.0F));
-            helper.assertTrue(RuneCooldowns.remaining(player, Skylla.id("tailwind")) == 160L && zombie.hurtMarked,
-                    "Tailwind III must knock back attacker and start 160t CD");
+            helper.assertTrue(RuneCooldowns.remaining(player, Skylla.id("tailwind")) == 160L
+                            && zombie.hasImpulse && zombie.getDeltaMovement().horizontalDistanceSqr() > 1.0E-4D,
+                    "Tailwind III must knock back attacker (hasImpulse + velocity) and start 160t CD");
         } finally {
             arrow.discard();
             zombie.discard();
