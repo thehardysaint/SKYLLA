@@ -1004,4 +1004,13 @@ works without weakening any server-authoritative gameplay/economy rule.
 - **v0.2.4 release prep:** `gradle.properties` `mod_version=0.2.4`, `releases/v0.2.4/release-notes.md` +
   pre-inspected `constellation.png`, `v0.2.4` poster metadata in `tools/render_release_trees.py`, `v0.2.4` added to
   `tools/sync_release_art.py` `DEFAULT_TAGS` and `release-art-backfill.yml` defaults, README current-release &
-  67-GameTest references updated. Release run / jar & poster sizes recorded below once `release.yml` publishes.
+  67-GameTest references updated.
+- **v0.2.4 published:** PR #16 (`c7ceda9` + `c42a3c4`) Build **`47846040357`** **SUCCESS** (**`All 67 required tests passed :)`**),
+  merged into `main` @ **`33134cd733b7ebf416fa5842f77f7f18f161d8b8`** (main Build **`47846502556`** **SUCCESS**).
+  Annotated tag **`v0.2.4`** pushed on `33134cd`: tag Build **`47846554771`** **SUCCESS**; Release **`47846554962`**
+  **SUCCESS** — version/metadata gate (`0.2.4` == `mod_version`), static checks, clean build,
+  **`All 67 required tests passed :)`**, `verify_release_jar.py` hard gate, and all three assets **`uploaded`**:
+  **`skylla-0.2.4-forge-1.20.1.jar` (1,023,868 B)**, **`skylla-0.2.4-forge-1.20.1.jar.sha256` (100 B)**, and
+  **`skylla-v0.2.4-constellation.png` (1,379,085 B)**. Live release body matches
+  `releases/v0.2.4/release-notes.md` with the versioned poster embed at
+  `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.4`.
