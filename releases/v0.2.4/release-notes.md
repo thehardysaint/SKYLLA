@@ -1,5 +1,7 @@
 # SKYLLA v0.2.4 — Zero-Freeze Rune Menu & HUD Performance Hotfix
 
+![SKYLLA v0.2.4 — Rune Constellation & Skill Tree](https://github.com/thehardysaint/SKYLLA/releases/download/v0.2.4/skylla-v0.2.4-constellation.png)
+
 *Discover. Collect. Empower. Transcend.*
 
 SKYLLA **0.2.4** is a client-performance hotfix for **Minecraft 1.20.1 (Forge 47.4.27+, Java 17)**. It eliminates the render-thread stall and apparent whole-screen freeze when opening the Rune Menu (`L`) — especially on the default 129-node Constellation view — and cuts heavy per-frame CPU, GPU, and disk-I/O churn while the menu, Inspector, Ability HUD, or ⚙ Preferences are active. Every v0.2.3 glass-interface, transparent-HUD, preset, and localization feature is retained.
