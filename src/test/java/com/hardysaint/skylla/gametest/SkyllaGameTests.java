@@ -1270,6 +1270,10 @@ public final class SkyllaGameTests {
 
         // Death clone: Alice's runes, activations, coins, and lifetime stats persist; Aegis CD resets on death.
         aliceProfile.setCoins(777L);
+        // Bob's own Worn Chest roll above may legitimately award any tier-I rune (including Aegis I, 4/155),
+        // so isolation must compare against Bob's owned set BEFORE Alice unlocks Aegis III — not assert Bob
+        // never rolled Aegis I from his own chest (pre-existing ~2.58% flake).
+        java.util.Set<ResourceLocation> bobOwnedBeforeAliceAegis = java.util.Set.copyOf(bobProfile.ownedRunes());
         ProfileService.unlockRune(alice, aegis3, DiscoverySource.CHEST);
         ProfileService.setRuneActive(alice, aegis3, true);
         LivingDamageEvent heavyOnAlice = new LivingDamageEvent(
@@ -1286,8 +1290,10 @@ public final class SkyllaGameTests {
                 && clonedAlice.isExplicitlyActive(aegis3), "Alice's runes/activations lost on death");
         helper.assertTrue(AegisAbility.remainingCooldownTicks(respawnedAlice) == 0L,
                 "Aegis cooldown must reset on death");
-        helper.assertTrue(bobProfile.runicCoins() == bobCoinsBeforeSale && !bobProfile.isOwned(SkyllaRunes.AEGIS_ID),
-                "Bob's profile must remain completely isolated after Alice's death");
+        helper.assertTrue(bobProfile.runicCoins() == bobCoinsBeforeSale
+                        && !bobProfile.isOwned(aegis3)
+                        && bobProfile.ownedRunes().equals(bobOwnedBeforeAliceAegis),
+                "Bob's profile must remain completely isolated after Alice's Aegis unlock & death");
         ChestService.clearAll();
         EconomyService.clearAll();
         AegisAbility.clearAll();

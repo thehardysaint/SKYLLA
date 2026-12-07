@@ -813,4 +813,9 @@ works without weakening any server-authoritative gameplay/economy rule.
   `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.2`.
 - Manual in-client OpenGL visual QA (pan/zoom across `0.12x`–`2.40x`, resource-pack reloads, GUI scales
   1–4, Reduced Motion toggle, and high-refresh monitors) remains recommended before CurseForge featuring.
+- **Post-release CI flake fixed (test-only, no jar change):** PR #10 docs run `47751283870` exposed a
+  pre-existing ~2.58% flake in `multiplayer_pvp_isolation_and_death_clone_after_chests`: Bob opens his own
+  Worn Chest (`skylla:aegis` weight `4/155`), and the final assertion required
+  `!bobProfile.isOwned(AEGIS_ID)`. Now snapshots `bobOwnedBeforeAliceAegis` right before Alice's Aegis III
+  unlock and asserts Bob's owned set is unchanged and lacks `aegis3` — strictly stronger and deterministic.
 
