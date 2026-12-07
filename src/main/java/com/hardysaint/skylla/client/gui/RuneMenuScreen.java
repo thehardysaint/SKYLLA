@@ -4,6 +4,7 @@ import com.hardysaint.skylla.client.ClientEconomyCache;
 import com.hardysaint.skylla.client.ClientEconomySnapshot;
 import com.hardysaint.skylla.client.ClientProfileCache;
 import com.hardysaint.skylla.client.ClientRuneSnapshot;
+import com.hardysaint.skylla.client.HudLayoutMath;
 import com.hardysaint.skylla.client.UiAnimMath;
 import com.hardysaint.skylla.client.UiClock;
 import com.hardysaint.skylla.client.keybind.SkyllaKeyBindings;
@@ -144,6 +145,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
     private String cachedDeltaStr = "";
 
     private Component cachedSubtitle = Component.empty();
+    private boolean cachedSubtitleEmpty = true;
     private View subtitleView;
     private long subtitleRevision = Long.MIN_VALUE;
     private String cachedFooterLine = "";
@@ -428,6 +430,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         pendingFocusBox = null;
         uiState.update(profile(), economy());
         cachedSubtitle = view.headerSubtitle();
+        cachedSubtitleEmpty = cachedSubtitle.getString().isEmpty();
         subtitleView = activeView;
         subtitleRevision = profile().revision();
         cachedFooterNarrow = this.width < 380;
@@ -675,18 +678,22 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             }
         }
 
-        if (SkyllaClientConfig.transparentBackdrop() && this.minecraft != null && this.minecraft.level != null) {
+        boolean liveBackdrop = SkyllaClientConfig.transparentBackdrop()
+                && this.minecraft != null && this.minecraft.level != null;
+        if (liveBackdrop) {
             // Live world stays visible behind the menu under a light abyssal-violet tint.
             GuiDraw.verticalGradient(g, 0, 0, this.width, this.height, 0x4606040D, 0x780A0716);
         } else {
             GuiDraw.verticalGradient(g, 0, 0, this.width, this.height, 0xFF07060D, 0xFF0D0A16);
         }
-        if (SkyllaClientConfig.atmosphereFx()) {
+        // Skip two full-window additive passes when a near-opaque shell over the void hides them completely.
+        if (SkyllaClientConfig.atmosphereFx()
+                && HudLayoutMath.outerGlowVisible(liveBackdrop, SkyllaClientConfig.menuOpacity())) {
             renderOuterAmbient(g, t);
         }
-        syncShortcutButton();
         if (subtitleView != activeView || subtitleRevision != profile().revision()) {
             cachedSubtitle = activeMenuView().headerSubtitle();
+            cachedSubtitleEmpty = cachedSubtitle.getString().isEmpty();
             subtitleView = activeView;
             subtitleRevision = profile().revision();
         }
@@ -804,7 +811,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             int titleEnd = x + 16 + font.width(TITLE_BOLD) + 8;
             Component sub = cachedSubtitle;
             int maxSub = Math.max(0, (activePillRect.isEmpty() ? settingsButton.getX() : activePillRect.x()) - titleEnd - 8);
-            if (maxSub > 30 && !sub.getString().isEmpty()) {
+            if (maxSub > 30 && !cachedSubtitleEmpty) {
                 GuiDraw.drawTrimmed(g, font, sub, titleEnd, y + 2, maxSub, RuneTheme.TEXT_MUTED);
             }
         }
@@ -1130,7 +1137,15 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         if (!settingsOpen && activeMenuView().keyPressed(keyCode, scanCode, modifiers)) {
             return true;
         }
+        syncShortcutButton();
         return super.keyPressed(keyCode, scanCode, modifiers);
+    }
+
+    @Override
+    public void onClose() {
+        // Commit any coalesced wheel / HUD-preview drag edits before returning to gameplay.
+        SkyllaClientConfig.flushPendingSave();
+        super.onClose();
     }
 
     private void syncShortcutButton() {

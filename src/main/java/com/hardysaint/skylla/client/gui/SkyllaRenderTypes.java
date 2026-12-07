@@ -56,6 +56,9 @@ public final class SkyllaRenderTypes {
             new RenderStateShard.DepthTestStateShard("lequal", GL11.GL_LEQUAL);
     private static final RenderStateShard.CullStateShard NO_CULL_SHARD =
             new RenderStateShard.CullStateShard(false);
+    /** Match vanilla RenderType.gui()/text(): 2D GUI layers test depth but must never write into the depth buffer. */
+    private static final RenderStateShard.WriteMaskStateShard COLOR_WRITE =
+            new RenderStateShard.WriteMaskStateShard(true, false);
 
     private static final RenderStateShard.ShaderStateShard POSITION_COLOR_TEX_SHADER =
             new RenderStateShard.ShaderStateShard(GameRenderer::getPositionColorTexShader);
@@ -76,6 +79,7 @@ public final class SkyllaRenderTypes {
                     .setShaderState(new RenderStateShard.ShaderStateShard(GameRenderer::getPositionColorShader))
                     .setTransparencyState(TRANSLUCENT)
                     .setDepthTestState(LEQUAL_DEPTH)
+                    .setWriteMaskState(COLOR_WRITE)
                     .setCullState(NO_CULL_SHARD)
                     .createCompositeState(false));
 
@@ -99,6 +103,7 @@ public final class SkyllaRenderTypes {
                         .setTextureState(new RenderStateShard.TextureStateShard(loc, true, false))
                         .setTransparencyState(TRANSLUCENT)
                         .setDepthTestState(LEQUAL_DEPTH)
+                        .setWriteMaskState(COLOR_WRITE)
                         .setCullState(NO_CULL_SHARD)
                         .createCompositeState(false)));
     }
@@ -120,6 +125,7 @@ public final class SkyllaRenderTypes {
                         .setTextureState(new RenderStateShard.TextureStateShard(loc, true, false))
                         .setTransparencyState(ADDITIVE)
                         .setDepthTestState(LEQUAL_DEPTH)
+                        .setWriteMaskState(COLOR_WRITE)
                         .setCullState(NO_CULL_SHARD)
                         .createCompositeState(false)));
     }

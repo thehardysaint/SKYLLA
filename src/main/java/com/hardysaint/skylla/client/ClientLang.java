@@ -16,7 +16,8 @@ import java.util.Map;
 public final class ClientLang {
     private static String activeLanguage = "";
     private static final Map<String, String> PLAIN_CACHE = new HashMap<>();
-    private static final Map<String, String> PREFIXED_CACHE = new HashMap<>();
+    /** translationKey -> (prefix -> rendered): avoids concatenating a composite cache key on every hit. */
+    private static final Map<String, Map<String, String>> PREFIXED_CACHE = new HashMap<>();
 
     private ClientLang() {
     }
@@ -42,13 +43,20 @@ public final class ClientLang {
 
     public static String prefixed(final String prefix, final String translationKey) {
         syncLanguage();
-        String cacheKey = prefix + '\u0000' + translationKey;
-        String cached = PREFIXED_CACHE.get(cacheKey);
-        if (cached == null) {
-            cached = prefix + Component.translatable(translationKey).getString();
-            PREFIXED_CACHE.put(cacheKey, cached);
+        Map<String, String> byPrefix = PREFIXED_CACHE.get(translationKey);
+        if (byPrefix != null) {
+            String cached = byPrefix.get(prefix);
+            if (cached != null) {
+                return cached;
+            }
         }
-        return cached;
+        String built = prefix + Component.translatable(translationKey).getString();
+        if (byPrefix == null) {
+            byPrefix = new HashMap<>(2);
+            PREFIXED_CACHE.put(translationKey, byPrefix);
+        }
+        byPrefix.put(prefix, built);
+        return built;
     }
 
     public static void clear() {

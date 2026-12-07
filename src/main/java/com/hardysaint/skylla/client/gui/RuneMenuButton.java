@@ -89,6 +89,11 @@ public class RuneMenuButton extends AbstractWidget {
 
     @Override
     public void setMessage(final Component message) {
+        // Per-frame layout sync (settings toggles, inspector actions) re-applies static labels;
+        // keep measured plain/trimmed text caches intact when the Component instance is unchanged.
+        if (message == getMessage()) {
+            return;
+        }
         super.setMessage(message);
         this.cachedMessage = null;
         this.cachedTrimmed = null;

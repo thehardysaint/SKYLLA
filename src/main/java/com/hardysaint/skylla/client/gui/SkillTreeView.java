@@ -12,11 +12,13 @@ import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneLevelSpec;
 import com.hardysaint.skylla.rune.RuneListFilter;
 import com.hardysaint.skylla.rune.RuneLoadout;
+import com.hardysaint.skylla.rune.RuneMetadataService;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.rune.tree.AtmosphereMath;
 import com.hardysaint.skylla.rune.tree.MinimapMath;
 import com.hardysaint.skylla.rune.tree.SkillTreeEdge;
 import com.hardysaint.skylla.rune.tree.SkillTreeGraph;
+import com.hardysaint.skylla.rune.tree.SkillTreeGraphCache;
 import com.hardysaint.skylla.rune.tree.SkillTreeNode;
 import com.hardysaint.skylla.rune.tree.StarfieldMath;
 import com.hardysaint.skylla.rune.tree.TreeCamera;
@@ -65,6 +67,10 @@ public final class SkillTreeView implements MenuView {
     private static final int ROW_H = 24;
     private static final double CLICK_DRAG_THRESHOLD_SQ = 16.0D;
     private static final long DOUBLE_CLICK_MS = 320L;
+    private static final int[] STAR_CELL_SIZES = {110, 72};
+    private static final int[] STAR_ALPHAS = {95, 155};
+    /** At most (span+1)^2 = 25 nebula cells per parallax layer even on extreme windows / far zoom. */
+    private static final int NEBULA_MAX_CELL_SPAN = 4;
 
     // Visible-node flag bits
     private static final int F_HOVERED = 1;
@@ -94,10 +100,12 @@ public final class SkillTreeView implements MenuView {
     private boolean listMode;
     private int toolbarH = 22;
 
-    private SkillTreeGraph graph = SkillTreeGraph.buildDefault();
+    // Populated by ensureGraph() at the start of init(); never eagerly built-then-discarded in a field init.
+    private SkillTreeGraph graph;
     @Nullable
     private ClientEconomySnapshot graphEconomy;
     private int graphRegistrySize = -1;
+    private long graphRulesVersion = Long.MIN_VALUE;
     private long graphEpoch;
     private boolean cameraInitialized;
     private final Set<ResourceLocation> knownCategoryIcons = new LinkedHashSet<>();
@@ -129,8 +137,7 @@ public final class SkillTreeView implements MenuView {
     @Nullable
     private RuneListFilter.SortMode builtSort;
     private long builtRevision = Long.MIN_VALUE;
-    @Nullable
-    private ClientEconomySnapshot builtEconomy;
+    // Economy/rules changes are already covered by builtGraphEpoch (ensureGraph() runs first).
     private long builtGraphEpoch = -1L;
     private boolean builtListMode;
 
@@ -258,6 +265,9 @@ public final class SkillTreeView implements MenuView {
 
         ensureGraph();
         rebuildToolbar();
+        // Viewport & minimap rects must exist before initial fit: previously fitAll(true) ran against an
+        // empty viewport and silently returned, opening frame 1 unfitted and caching that as the session camera.
+        layoutContent();
 
         if (!cameraInitialized) {
             cameraInitialized = true;
@@ -267,7 +277,6 @@ public final class SkillTreeView implements MenuView {
                 fitAll(true);
             }
         }
-        layoutContent();
     }
 
     private void rebuildToolbar() {
@@ -336,8 +345,9 @@ public final class SkillTreeView implements MenuView {
         int chipY = twoRows ? y0 + 21 : y0;
         int chipX = twoRows ? area.x() : searchX + searchW + nextW + (listMode ? 66 : 2);
         int chipRight = twoRows ? area.right() : modeX - 4;
+        // Active categories already have hubs in the built graph — O(1) lookup instead of sorting all runes per chip.
         List<RuneCategory> cats = RuneCategories.all().stream()
-                .filter(c -> !RuneRegistry.byCategory(c.id()).isEmpty())
+                .filter(c -> graph.node(SkillTreeGraph.hubId(c.id())).isPresent())
                 .toList();
         int count = cats.size() + 1;
         int avail = Math.max(40, chipRight - chipX);
@@ -457,22 +467,27 @@ public final class SkillTreeView implements MenuView {
         });
     }
 
-    /** Graph layout depends ONLY on the immutable economy snapshot & registry contents — O(1) check. */
+    /** Graph layout depends ONLY on the immutable economy snapshot & registry/metadata versions — O(1) check. */
     private void ensureGraph() {
         ClientEconomySnapshot economy = host.economy();
         int regSize = RuneRegistry.size();
-        if (economy == graphEconomy && regSize == graphRegistrySize) {
+        long rulesVersion = RuneMetadataService.overridesVersion();
+        if (graph != null && economy == graphEconomy && regSize == graphRegistrySize
+                && rulesVersion == graphRulesVersion) {
             return;
         }
         graphEconomy = economy;
         graphRegistrySize = regSize;
+        graphRulesVersion = rulesVersion;
         graphEpoch++;
-        graph = SkillTreeGraph.build(RuneCategories.all(), RuneRegistry.all(), economy::treeOverride);
+        // Reuses the relaxed DAG across menu opens / resizes; suppliers only run on an actual rules change.
+        graph = SkillTreeGraphCache.getOrBuild(economy, regSize, rulesVersion,
+                RuneCategories::all, RuneRegistry::all, economy::treeOverride);
         knownCategoryIcons.clear();
         var rm = Minecraft.getInstance().getResourceManager();
         for (RuneCategory cat : RuneCategories.all()) {
             ResourceLocation icon = RuneTheme.categoryIcon(cat.id());
-            if (rm.getResource(icon).isPresent()) {
+            if (RuneIconAtlas.contains(icon) || rm.getResource(icon).isPresent()) {
                 knownCategoryIcons.add(cat.id());
             }
         }
@@ -712,8 +727,7 @@ public final class SkillTreeView implements MenuView {
         ResourceLocation catFilter = host.selectedCategory();
         RuneListFilter.SortMode sort = host.sortMode();
 
-        if (filterDirty || builtRevision != profile.revision() || builtEconomy != economy
-                || builtGraphEpoch != graphEpoch || builtListMode != listMode
+        if (filterDirty || builtRevision != profile.revision() || builtGraphEpoch != graphEpoch || builtListMode != listMode
                 || builtSort != sort || !Objects.equals(builtQuery, query)
                 || !Objects.equals(builtCategory, catFilter)) {
             filterDirty = false;
@@ -721,7 +735,6 @@ public final class SkillTreeView implements MenuView {
             builtCategory = catFilter;
             builtSort = sort;
             builtRevision = profile.revision();
-            builtEconomy = economy;
             builtGraphEpoch = graphEpoch;
             builtListMode = listMode;
             rebuildFilterState(profile, economy, query, catFilter, sort);
@@ -1020,8 +1033,8 @@ public final class SkillTreeView implements MenuView {
             // Pass B: solid starfield lattice + LOD grid + tier orbit rings (1 draw call: SOLID)
             renderStarfield(g, vpCx, vpCy, zoom, timeSec, reduced);
             renderGridAndOrbits(g, vpCx, vpCy, zoom);
-            // Pass C: ambient spoke glows + active/owned/hover node bloom (1 draw call: additive soft_glow)
-            renderNodeGlows(g, vpCx, vpCy, zoom, timeSec);
+            // Pass C: ambient spoke glows (FX) + active/owned/hover node bloom (1 draw call: additive soft_glow)
+            renderNodeGlows(g, vpCx, vpCy, zoom, timeSec, fx);
             if (fx) {
                 // Pass D: Nexus counter-rotating rune halos & ley-line pulse waves behind edges (1 draw call: halo_rune)
                 renderNexusBackHalos(g, vpCx, vpCy, zoom, timeSec, reduced);
@@ -1129,11 +1142,13 @@ public final class SkillTreeView implements MenuView {
             float depth = AtmosphereMath.PARALLAX_DEPTHS[layer];
             double offX = AtmosphereMath.parallaxOffset(camera.x(), zoom, depth, vpCx);
             double offY = AtmosphereMath.parallaxOffset(camera.y(), zoom, depth, vpCy);
-            int c0 = AtmosphereMath.firstCell(viewport.x(), offX, AtmosphereMath.NEBULA_CELL);
-            int c1 = AtmosphereMath.lastCell(viewport.right(), offX, AtmosphereMath.NEBULA_CELL, c0, 8);
-            int r0 = AtmosphereMath.firstCell(viewport.y(), offY, AtmosphereMath.NEBULA_CELL);
-            int r1 = AtmosphereMath.lastCell(viewport.bottom(), offY, AtmosphereMath.NEBULA_CELL, r0, 8);
             float cellPx = (float) (AtmosphereMath.NEBULA_CELL * (0.45D + 0.55D * zoom));
+            int c0 = AtmosphereMath.firstCell(viewport.x(), offX, AtmosphereMath.NEBULA_CELL);
+            int c1 = AtmosphereMath.lastCell(viewport.right(), offX, AtmosphereMath.NEBULA_CELL, c0,
+                    AtmosphereMath.latticeCellSpan(viewport.w(), cellPx, NEBULA_MAX_CELL_SPAN));
+            int r0 = AtmosphereMath.firstCell(viewport.y(), offY, AtmosphereMath.NEBULA_CELL);
+            int r1 = AtmosphereMath.lastCell(viewport.bottom(), offY, AtmosphereMath.NEBULA_CELL, r0,
+                    AtmosphereMath.latticeCellSpan(viewport.h(), cellPx, NEBULA_MAX_CELL_SPAN));
             for (int cy = r0; cy <= r1; cy++) {
                 for (int cx = c0; cx <= c1; cx++) {
                     float ux = StarfieldMath.unit(cx, cy, 911L + layer * 37L);
@@ -1163,10 +1178,8 @@ public final class SkillTreeView implements MenuView {
     private void renderStarfield(
             final GuiGraphics g, final double vpCx, final double vpCy, final double zoom,
             final double timeSec, final boolean reduced) {
-        int[] cellSizes = {110, 72};
-        int[] alphas = {95, 155};
         for (int layer = 0; layer < 2; layer++) {
-            int cell = cellSizes[layer];
+            int cell = STAR_CELL_SIZES[layer];
             float depth = AtmosphereMath.PARALLAX_DEPTHS[layer + 1];
             double offsetX = AtmosphereMath.parallaxOffset(camera.x(), zoom, depth, vpCx);
             double offsetY = AtmosphereMath.parallaxOffset(camera.y(), zoom, depth, vpCy);
@@ -1188,7 +1201,7 @@ public final class SkillTreeView implements MenuView {
                     float bright = StarfieldMath.unit(cx, cy, 313L + layer);
                     float twinkle = reduced ? 1.0F
                             : 0.72F + 0.28F * GuiDraw.fastSin(timeSec * (0.8F + bright * 1.4F) + bright * 12.0F);
-                    int alpha = (int) (alphas[layer] * (0.35F + 0.65F * bright) * twinkle);
+                    int alpha = (int) (STAR_ALPHAS[layer] * (0.35F + 0.65F * bright) * twinkle);
                     int tint = bright > 0.86F ? 0xFFE6D8FF : bright > 0.72F ? 0xFFBFD8FF : 0xFFCFC8E0;
                     float size = bright > 0.9F && layer == 1 ? 1.6F : 1.0F;
                     GuiDraw.rect(g, sx, sy, sx + size, sy + size, RuneTheme.withAlpha(tint, alpha));
@@ -1254,22 +1267,26 @@ public final class SkillTreeView implements MenuView {
         }
     }
 
-    /** Pass C: all soft radial glows (category veils, Nexus aura, active/owned/hover/match node bloom). */
-    private void renderNodeGlows(final GuiGraphics g, final double vpCx, final double vpCy, final double zoom, final double timeSec) {
-        for (SkillTreeNode hub : graph.nodes()) {
-            if (hub.kind() != SkillTreeNode.Kind.CATEGORY) {
-                continue;
+    /** Pass C: soft radial glows (FX category veils + always-on Nexus aura & active/owned/hover/match bloom). */
+    private void renderNodeGlows(
+            final GuiGraphics g, final double vpCx, final double vpCy, final double zoom,
+            final double timeSec, final boolean fx) {
+        if (fx) {
+            for (SkillTreeNode hub : graph.nodes()) {
+                if (hub.kind() != SkillTreeNode.Kind.CATEGORY) {
+                    continue;
+                }
+                float sx = (float) camera.worldToScreenX(hub.x(), vpCx);
+                float sy = (float) camera.worldToScreenY(hub.y(), vpCy);
+                float diameter = (float) (620.0D * zoom);
+                if (!AtmosphereMath.glowIntersectsRect(sx, sy, diameter, false,
+                        viewport.x(), viewport.y(), viewport.right(), viewport.bottom())) {
+                    continue;
+                }
+                boolean dim = filterActive && !matchPath.contains(hub.id());
+                GuiDraw.softGlowAdditive(g, sx, sy, diameter,
+                        RuneTheme.withAlpha(hub.accentColor(), dim ? 10 : 26));
             }
-            float sx = (float) camera.worldToScreenX(hub.x(), vpCx);
-            float sy = (float) camera.worldToScreenY(hub.y(), vpCy);
-            float diameter = (float) (620.0D * zoom);
-            if (sx + diameter * 0.5F < viewport.x() || sx - diameter * 0.5F > viewport.right()
-                    || sy + diameter * 0.5F < viewport.y() || sy - diameter * 0.5F > viewport.bottom()) {
-                continue;
-            }
-            boolean dim = filterActive && !matchPath.contains(hub.id());
-            GuiDraw.softGlowAdditive(g, sx, sy, diameter,
-                    RuneTheme.withAlpha(hub.accentColor(), dim ? 10 : 26));
         }
 
         for (int i = 0; i < visCount; i++) {
@@ -1322,12 +1339,20 @@ public final class SkillTreeView implements MenuView {
         float nr = (float) (nexus.radius() * zoom);
         float dim = filterActive ? 0.5F : 1.0F;
         if (nr >= 4.0F) {
-            double a1 = reduced ? 0.0D : AtmosphereMath.wrappedAngle(timeSec, 0.11D, 0.0D);
-            double a2 = reduced ? Math.PI / 8.0D : AtmosphereMath.wrappedAngle(timeSec, -0.07D, Math.PI / 8.0D);
-            GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_HALO_RUNE, nx, ny, nr * 3.6F, a1,
-                    RuneTheme.withAlphaF(RuneTheme.ACCENT_PURPLE, 0.42F * dim));
-            GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_HALO_RUNE, nx, ny, nr * 4.7F, a2,
-                    RuneTheme.withAlphaF(0xFFC89DFF, 0.22F * dim));
+            float d1 = nr * 3.6F;
+            if (AtmosphereMath.glowIntersectsRect(nx, ny, d1, true,
+                    viewport.x(), viewport.y(), viewport.right(), viewport.bottom())) {
+                double a1 = reduced ? 0.0D : AtmosphereMath.wrappedAngle(timeSec, 0.11D, 0.0D);
+                GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_HALO_RUNE, nx, ny, d1, a1,
+                        RuneTheme.withAlphaF(RuneTheme.ACCENT_PURPLE, 0.42F * dim));
+            }
+            float d2 = nr * 4.7F;
+            if (AtmosphereMath.glowIntersectsRect(nx, ny, d2, true,
+                    viewport.x(), viewport.y(), viewport.right(), viewport.bottom())) {
+                double a2 = reduced ? Math.PI / 8.0D : AtmosphereMath.wrappedAngle(timeSec, -0.07D, Math.PI / 8.0D);
+                GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_HALO_RUNE, nx, ny, d2, a2,
+                        RuneTheme.withAlphaF(0xFFC89DFF, 0.22F * dim));
+            }
         }
         if (reduced || filterActive || zoom < 0.12D) {
             return;
@@ -1345,8 +1370,13 @@ public final class SkillTreeView implements MenuView {
             if (screenR < 8.0F || screenR > 5000.0F) {
                 continue;
             }
+            float waveD = screenR * 2.0F;
+            if (!AtmosphereMath.glowIntersectsRect(nx, ny, waveD, true,
+                    viewport.x(), viewport.y(), viewport.right(), viewport.bottom())) {
+                continue;
+            }
             // Thin luminous octagonal ley-line wave drawn via rotated halo ring at low opacity.
-            GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_HALO_RUNE, nx, ny, screenR * 2.0F,
+            GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_HALO_RUNE, nx, ny, waveD,
                     AtmosphereMath.wrappedAngle(timeSec, 0.04D, w),
                     RuneTheme.withAlphaF(0xFF9E7BFF, 0.13F * env));
         }

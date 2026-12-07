@@ -4,6 +4,7 @@ import com.hardysaint.skylla.client.HudLayoutMath;
 import net.minecraftforge.common.ForgeConfigSpec;
 import net.minecraftforge.fml.ModContainer;
 import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.event.config.ModConfigEvent;
 
 import javax.annotation.Nullable;
 
@@ -48,6 +49,47 @@ public final class SkyllaClientConfig {
 
     @Nullable
     private static ModConfig clientConfig;
+
+    /**
+     * Immutable read view so hot render paths (e.g. {@code RuneTheme.surfaceAlpha} on every panel bevel)
+     * never walk NightConfig maps per primitive. Rebuilt once after load/reload or any local setter.
+     */
+    private record ReadCache(
+            boolean hudEnabled,
+            int hudOffsetX,
+            int hudOffsetY,
+            HudLayoutMath.Anchor hudAnchor,
+            HudLayoutMath.Orientation hudOrientation,
+            double hudScale,
+            boolean hudCompact,
+            boolean hudShowReadyCooldowns,
+            int hudBackgroundOpacity,
+            boolean hudTextShadow,
+            boolean hudShowTimers,
+            boolean hudShowProgress,
+            int hudMaxChips,
+            boolean hudShowSurges,
+            boolean hudShowCooldowns,
+            boolean hudShowStances,
+            boolean hudHideInDebug,
+            int hudKindMask,
+            boolean reducedMotion,
+            boolean rememberCamera,
+            boolean treeLabels,
+            int menuOpacity,
+            boolean transparentBackdrop,
+            boolean atmosphereFx,
+            boolean treeVignette) {
+    }
+
+    @Nullable
+    private static volatile ReadCache readCache;
+    private static volatile boolean readCacheDirty = true;
+    private static boolean readCacheLoaded;
+    /** 250 ms quiet window coalesces scroll-wheel / drag bursts into a single TOML write. */
+    private static final long SAVE_DEBOUNCE_NANOS = 250_000_000L;
+    private static volatile boolean savePending;
+    private static volatile long saveDeadlineNanos;
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -141,13 +183,105 @@ public final class SkyllaClientConfig {
             clientConfig = new ModConfig(
                     ModConfig.Type.CLIENT, CLIENT_SPEC, container, "skylla-client.toml");
         }
+        invalidateReadCache();
+    }
+
+    /** Mod-bus hook for external TOML edits / ConfigFileTypeHandler reloads and initial load. */
+    public static void onConfigEvent(final ModConfigEvent event) {
+        if (event != null && event.getConfig().getSpec() == CLIENT_SPEC) {
+            // Disk state changed underneath us: drop any stale debounced write before rebuilding the read cache.
+            savePending = false;
+            invalidateReadCache();
+        }
+    }
+
+    public static void invalidateReadCache() {
+        readCacheDirty = true;
+    }
+
+    /**
+     * Coalesces rapid continuous edits (mouse-wheel steppers, HUD preview drags, nudge buttons) into one
+     * TOML write after {@link #SAVE_DEBOUNCE_NANOS} of quiet time. In-memory values &amp; {@link ReadCache}
+     * update immediately so the live HUD preview never waits for the disk.
+     */
+    private static void scheduleSave() {
+        invalidateReadCache();
+        if (loaded()) {
+            savePending = true;
+            saveDeadlineNanos = System.nanoTime() + SAVE_DEBOUNCE_NANOS;
+        }
+    }
+
+    /** Client-tick pump: flushes a quiet debounced preference write at most once per burst. */
+    public static void tickPendingSave() {
+        if (savePending && System.nanoTime() - saveDeadlineNanos >= 0L) {
+            saveIfLoaded();
+        }
+    }
+
+    /** Forces any pending debounced edit to disk immediately (popover close, menu close, disconnect). */
+    public static void flushPendingSave() {
+        if (savePending) {
+            saveIfLoaded();
+        }
     }
 
     private static boolean loaded() {
         return CLIENT_SPEC.isLoaded();
     }
 
+    private static ReadCache reads() {
+        ReadCache cached = readCache;
+        boolean loadedNow = CLIENT_SPEC.isLoaded();
+        if (cached != null && !readCacheDirty && readCacheLoaded == loadedNow) {
+            return cached;
+        }
+        return rebuildReadCache(loadedNow);
+    }
+
+    private static synchronized ReadCache rebuildReadCache(final boolean loadedNow) {
+        ReadCache cached = readCache;
+        if (cached != null && !readCacheDirty && readCacheLoaded == loadedNow) {
+            return cached;
+        }
+        boolean surges = !loadedNow || Boolean.TRUE.equals(HUD_SHOW_SURGES.get());
+        boolean cooldowns = !loadedNow || Boolean.TRUE.equals(HUD_SHOW_COOLDOWNS.get());
+        boolean stances = !loadedNow || Boolean.TRUE.equals(HUD_SHOW_STANCES.get());
+        ReadCache built = new ReadCache(
+                !loadedNow || Boolean.TRUE.equals(HUD_ENABLED.get()),
+                loadedNow ? HUD_OFFSET_X.get() : 0,
+                loadedNow ? HUD_OFFSET_Y.get() : 0,
+                loadedNow ? HUD_ANCHOR.get() : HudLayoutMath.Anchor.BOTTOM_RIGHT,
+                loadedNow ? HUD_ORIENTATION.get() : HudLayoutMath.Orientation.VERTICAL,
+                HudLayoutMath.snapScale(loadedNow ? HUD_SCALE.get() : 1.0D),
+                loadedNow && Boolean.TRUE.equals(HUD_COMPACT.get()),
+                !loadedNow || Boolean.TRUE.equals(HUD_SHOW_READY_COOLDOWNS.get()),
+                HudLayoutMath.clampHudOpacityPercent(loadedNow ? HUD_BACKGROUND_OPACITY.get() : 88),
+                loadedNow && Boolean.TRUE.equals(HUD_TEXT_SHADOW.get()),
+                !loadedNow || Boolean.TRUE.equals(HUD_SHOW_TIMERS.get()),
+                !loadedNow || Boolean.TRUE.equals(HUD_SHOW_PROGRESS.get()),
+                HudLayoutMath.clampMaxChips(loadedNow ? HUD_MAX_CHIPS.get() : 4),
+                surges,
+                cooldowns,
+                stances,
+                !loadedNow || Boolean.TRUE.equals(HUD_HIDE_IN_DEBUG.get()),
+                HudLayoutMath.kindMask(surges, cooldowns, stances),
+                loadedNow && Boolean.TRUE.equals(UI_REDUCED_MOTION.get()),
+                !loadedNow || Boolean.TRUE.equals(UI_REMEMBER_CAMERA.get()),
+                !loadedNow || Boolean.TRUE.equals(UI_TREE_LABELS.get()),
+                HudLayoutMath.clampMenuOpacityPercent(loadedNow ? UI_MENU_OPACITY.get() : 96),
+                loadedNow && Boolean.TRUE.equals(UI_TRANSPARENT_BACKDROP.get()),
+                !loadedNow || Boolean.TRUE.equals(UI_ATMOSPHERE_FX.get()),
+                !loadedNow || Boolean.TRUE.equals(UI_TREE_VIGNETTE.get()));
+        readCacheLoaded = loadedNow;
+        readCache = built;
+        readCacheDirty = false;
+        return built;
+    }
+
     private static void saveIfLoaded() {
+        invalidateReadCache();
+        savePending = false;
         ModConfig cfg = clientConfig;
         if (loaded() && cfg != null && cfg.getConfigData() != null) {
             cfg.save();
@@ -155,104 +289,104 @@ public final class SkyllaClientConfig {
     }
 
     public static boolean hudEnabled() {
-        return !loaded() || Boolean.TRUE.equals(HUD_ENABLED.get());
+        return reads().hudEnabled();
     }
 
     public static int hudOffsetX() {
-        return loaded() ? HUD_OFFSET_X.get() : 0;
+        return reads().hudOffsetX();
     }
 
     public static int hudOffsetY() {
-        return loaded() ? HUD_OFFSET_Y.get() : 0;
+        return reads().hudOffsetY();
     }
 
     public static HudLayoutMath.Anchor hudAnchor() {
-        return loaded() ? HUD_ANCHOR.get() : HudLayoutMath.Anchor.BOTTOM_RIGHT;
+        return reads().hudAnchor();
     }
 
     public static HudLayoutMath.Orientation hudOrientation() {
-        return loaded() ? HUD_ORIENTATION.get() : HudLayoutMath.Orientation.VERTICAL;
+        return reads().hudOrientation();
     }
 
     public static double hudScale() {
-        return HudLayoutMath.snapScale(loaded() ? HUD_SCALE.get() : 1.0D);
+        return reads().hudScale();
     }
 
     public static boolean hudCompact() {
-        return loaded() && Boolean.TRUE.equals(HUD_COMPACT.get());
+        return reads().hudCompact();
     }
 
     public static boolean hudShowReadyCooldowns() {
-        return !loaded() || Boolean.TRUE.equals(HUD_SHOW_READY_COOLDOWNS.get());
+        return reads().hudShowReadyCooldowns();
     }
 
     public static int hudBackgroundOpacity() {
-        return HudLayoutMath.clampHudOpacityPercent(loaded() ? HUD_BACKGROUND_OPACITY.get() : 88);
+        return reads().hudBackgroundOpacity();
     }
 
     public static boolean hudTextShadow() {
-        return loaded() && Boolean.TRUE.equals(HUD_TEXT_SHADOW.get());
+        return reads().hudTextShadow();
     }
 
     public static boolean hudShowTimers() {
-        return !loaded() || Boolean.TRUE.equals(HUD_SHOW_TIMERS.get());
+        return reads().hudShowTimers();
     }
 
     public static boolean hudShowProgress() {
-        return !loaded() || Boolean.TRUE.equals(HUD_SHOW_PROGRESS.get());
+        return reads().hudShowProgress();
     }
 
     public static int hudMaxChips() {
-        return HudLayoutMath.clampMaxChips(loaded() ? HUD_MAX_CHIPS.get() : 4);
+        return reads().hudMaxChips();
     }
 
     public static boolean hudShowSurges() {
-        return !loaded() || Boolean.TRUE.equals(HUD_SHOW_SURGES.get());
+        return reads().hudShowSurges();
     }
 
     public static boolean hudShowCooldowns() {
-        return !loaded() || Boolean.TRUE.equals(HUD_SHOW_COOLDOWNS.get());
+        return reads().hudShowCooldowns();
     }
 
     public static boolean hudShowStances() {
-        return !loaded() || Boolean.TRUE.equals(HUD_SHOW_STANCES.get());
+        return reads().hudShowStances();
     }
 
     public static boolean hudHideInDebug() {
-        return !loaded() || Boolean.TRUE.equals(HUD_HIDE_IN_DEBUG.get());
+        return reads().hudHideInDebug();
     }
 
     /** Bitmask for {@link com.hardysaint.skylla.client.RuneLiveStatus} kind filtering (O(1) memo key). */
     public static int hudKindMask() {
-        return (hudShowSurges() ? 1 : 0) | (hudShowCooldowns() ? 2 : 0) | (hudShowStances() ? 4 : 0);
+        return reads().hudKindMask();
     }
 
     public static boolean reducedMotion() {
-        return loaded() && Boolean.TRUE.equals(UI_REDUCED_MOTION.get());
+        return reads().reducedMotion();
     }
 
     public static boolean rememberCamera() {
-        return !loaded() || Boolean.TRUE.equals(UI_REMEMBER_CAMERA.get());
+        return reads().rememberCamera();
     }
 
     public static boolean treeLabels() {
-        return !loaded() || Boolean.TRUE.equals(UI_TREE_LABELS.get());
+        return reads().treeLabels();
     }
 
     public static int menuOpacity() {
-        return HudLayoutMath.clampMenuOpacityPercent(loaded() ? UI_MENU_OPACITY.get() : 96);
+        return reads().menuOpacity();
     }
 
     public static boolean transparentBackdrop() {
-        return loaded() && Boolean.TRUE.equals(UI_TRANSPARENT_BACKDROP.get());
+        return reads().transparentBackdrop();
     }
 
     public static boolean atmosphereFx() {
-        return !loaded() || Boolean.TRUE.equals(UI_ATMOSPHERE_FX.get());
+        return reads().atmosphereFx();
     }
 
     public static boolean treeVignette() {
-        return !loaded() || Boolean.TRUE.equals(UI_TREE_VIGNETTE.get());
+        return reads().treeVignette();
     }
 
     public static void setHudEnabled(final boolean value) {
@@ -278,8 +412,12 @@ public final class SkyllaClientConfig {
 
     public static void setHudScale(final double value) {
         if (loaded()) {
-            HUD_SCALE.set(HudLayoutMath.snapScale(value));
-            saveIfLoaded();
+            double snapped = HudLayoutMath.snapScale(value);
+            if (Double.compare(snapped, reads().hudScale()) == 0) {
+                return;
+            }
+            HUD_SCALE.set(snapped);
+            scheduleSave();
         }
     }
 
@@ -299,8 +437,12 @@ public final class SkyllaClientConfig {
 
     public static void setHudBackgroundOpacity(final int percent) {
         if (loaded()) {
-            HUD_BACKGROUND_OPACITY.set(HudLayoutMath.clampHudOpacityPercent(percent));
-            saveIfLoaded();
+            int clamped = HudLayoutMath.clampHudOpacityPercent(percent);
+            if (clamped == reads().hudBackgroundOpacity()) {
+                return;
+            }
+            HUD_BACKGROUND_OPACITY.set(clamped);
+            scheduleSave();
         }
     }
 
@@ -327,8 +469,12 @@ public final class SkyllaClientConfig {
 
     public static void setHudMaxChips(final int count) {
         if (loaded()) {
-            HUD_MAX_CHIPS.set(HudLayoutMath.clampMaxChips(count));
-            saveIfLoaded();
+            int clamped = HudLayoutMath.clampMaxChips(count);
+            if (clamped == reads().hudMaxChips()) {
+                return;
+            }
+            HUD_MAX_CHIPS.set(clamped);
+            scheduleSave();
         }
     }
 
@@ -360,12 +506,18 @@ public final class SkyllaClientConfig {
         }
     }
 
-    /** Nudges HUD offset by (dx, dy) GUI pixels, clamped to [-2000, 2000], saved once. */
+    /** Nudges HUD offset by (dx, dy) GUI pixels, clamped to [-2000, 2000], saved once (no-op drags skip disk writes). */
     public static void nudgeHudOffset(final int dx, final int dy) {
         if (loaded()) {
-            HUD_OFFSET_X.set(Math.max(-2000, Math.min(2000, hudOffsetX() + dx)));
-            HUD_OFFSET_Y.set(Math.max(-2000, Math.min(2000, hudOffsetY() + dy)));
-            saveIfLoaded();
+            ReadCache cur = reads();
+            int nx = Math.max(-2000, Math.min(2000, cur.hudOffsetX() + dx));
+            int ny = Math.max(-2000, Math.min(2000, cur.hudOffsetY() + dy));
+            if (nx == cur.hudOffsetX() && ny == cur.hudOffsetY()) {
+                return;
+            }
+            HUD_OFFSET_X.set(nx);
+            HUD_OFFSET_Y.set(ny);
+            scheduleSave();
         }
     }
 
@@ -392,8 +544,12 @@ public final class SkyllaClientConfig {
 
     public static void setMenuOpacity(final int percent) {
         if (loaded()) {
-            UI_MENU_OPACITY.set(HudLayoutMath.clampMenuOpacityPercent(percent));
-            saveIfLoaded();
+            int clamped = HudLayoutMath.clampMenuOpacityPercent(percent);
+            if (clamped == reads().menuOpacity()) {
+                return;
+            }
+            UI_MENU_OPACITY.set(clamped);
+            scheduleSave();
         }
     }
 
@@ -420,9 +576,15 @@ public final class SkyllaClientConfig {
 
     public static void setHudOffset(final int x, final int y) {
         if (loaded()) {
-            HUD_OFFSET_X.set(Math.max(-2000, Math.min(2000, x)));
-            HUD_OFFSET_Y.set(Math.max(-2000, Math.min(2000, y)));
-            saveIfLoaded();
+            int nx = Math.max(-2000, Math.min(2000, x));
+            int ny = Math.max(-2000, Math.min(2000, y));
+            ReadCache cur = reads();
+            if (nx == cur.hudOffsetX() && ny == cur.hudOffsetY()) {
+                return;
+            }
+            HUD_OFFSET_X.set(nx);
+            HUD_OFFSET_Y.set(ny);
+            scheduleSave();
         }
     }
 

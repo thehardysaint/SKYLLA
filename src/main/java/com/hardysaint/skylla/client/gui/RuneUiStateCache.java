@@ -53,6 +53,16 @@ public final class RuneUiStateCache {
     private static Map<ResourceLocation, String> categoryNames = Map.of();
     private static volatile long resourceEpoch;
 
+    // Cross-screen single-entry memo: reopening the menu against unchanged snapshots is O(1) instead of
+    // rebuilding ~500 translated strings and re-checking every rune icon on the render thread.
+    @Nullable
+    private static ClientRuneSnapshot sharedProfile;
+    @Nullable
+    private static ClientEconomySnapshot sharedEconomy;
+    private static long sharedResourceEpoch = -1L;
+    private static Map<ResourceLocation, RuneVisual> sharedVisuals = Map.of();
+    private static Map<ResourceLocation, RowText> sharedRowTexts = Map.of();
+
     /** Cleared by {@link RuneIconAtlas} on resource-pack reload so new addon textures/icons appear. */
     public static void invalidateResourceCaches() {
         synchronized (ICON_CHECK_CACHE) {
@@ -61,7 +71,24 @@ public final class RuneUiStateCache {
         Map<ResourceLocation, String> cats = new HashMap<>();
         RuneCategories.all().forEach(c -> cats.put(c.id(), Component.translatable(c.translationKey()).getString()));
         categoryNames = Map.copyOf(cats);
+        clearSharedMemo();
         resourceEpoch++;
+    }
+
+    private static synchronized void clearSharedMemo() {
+        sharedProfile = null;
+        sharedEconomy = null;
+        sharedResourceEpoch = -1L;
+        sharedVisuals = Map.of();
+        sharedRowTexts = Map.of();
+    }
+
+    /** Logout hook: never retain a previous server's profile/economy presentation tables. */
+    public static synchronized void clearSessionCache() {
+        clearSharedMemo();
+        synchronized (ICON_CHECK_CACHE) {
+            ICON_CHECK_CACHE.clear();
+        }
     }
 
     public static String categoryPlainName(@Nullable final ResourceLocation categoryId) {
@@ -84,14 +111,17 @@ public final class RuneUiStateCache {
 
     private long profileRevision = Long.MIN_VALUE;
     private long builtResourceEpoch = -1L;
+    @Nullable
     private ClientEconomySnapshot economyRef;
     private boolean requireActivation;
-    private final Map<ResourceLocation, RuneVisual> visuals = new HashMap<>();
-    private final Map<ResourceLocation, RowText> rowTexts = new HashMap<>();
+    private Map<ResourceLocation, RuneVisual> visuals = Map.of();
+    private Map<ResourceLocation, RowText> rowTexts = Map.of();
 
     public Map<ResourceLocation, RuneVisual> update(
             final ClientRuneSnapshot profile,
             final ClientEconomySnapshot economy) {
+        // Ensure lazy first atlas load runs before sampling resourceEpoch so it cannot invalidate mid-build.
+        RuneIconAtlas.loadedSlotCount();
         boolean req = economy.requireActivation();
         long epoch = resourceEpoch;
         if (profile.revision() == profileRevision && economy == economyRef && req == requireActivation
@@ -102,12 +132,24 @@ public final class RuneUiStateCache {
             invalidateResourceCaches();
             epoch = resourceEpoch;
         }
+        Map<ResourceLocation, RuneVisual> memoV;
+        Map<ResourceLocation, RowText> memoR;
+        synchronized (RuneUiStateCache.class) {
+            memoV = sharedProfile == profile && sharedEconomy == economy && sharedResourceEpoch == epoch
+                    ? sharedVisuals : null;
+            memoR = memoV != null ? sharedRowTexts : null;
+        }
         profileRevision = profile.revision();
         builtResourceEpoch = epoch;
         economyRef = economy;
         requireActivation = req;
-        visuals.clear();
-        rowTexts.clear();
+        if (memoV != null && memoR != null && !memoV.isEmpty()) {
+            visuals = memoV;
+            rowTexts = memoR;
+            return visuals;
+        }
+        Map<ResourceLocation, RuneVisual> nextVisuals = new HashMap<>(256);
+        Map<ResourceLocation, RowText> nextRowTexts = new HashMap<>(256);
         boolean storeEnabled = economy.storeEnabled();
         Component freeText = Component.translatable("gui.skylla.store.free");
         String freePlain = freeText.getString();
@@ -129,7 +171,7 @@ public final class RuneUiStateCache {
                     : Component.translatable("gui.skylla.unknown_name");
             String searchName = discovered ? name.getString() : "???";
             ResourceLocation displayIcon = checkedIcon(def.icon());
-            visuals.put(def.id(), new RuneVisual(
+            nextVisuals.put(def.id(), new RuneVisual(
                     discovered, owned, active, disabled, purchasable, price, statusColor, name, searchName,
                     displayIcon));
 
@@ -147,7 +189,16 @@ public final class RuneUiStateCache {
             String priceTag = !showBuyPrice || !storeEnabled
                     ? null
                     : price == 0L ? freePlain : priceCompact;
-            rowTexts.put(def.id(), new RowText(status, subline, priceTag, catPlain, rarityPlain, rarityRgb));
+            nextRowTexts.put(def.id(), new RowText(status, subline, priceTag, catPlain, rarityPlain, rarityRgb));
+        }
+        visuals = Map.copyOf(nextVisuals);
+        rowTexts = Map.copyOf(nextRowTexts);
+        synchronized (RuneUiStateCache.class) {
+            sharedProfile = profile;
+            sharedEconomy = economy;
+            sharedResourceEpoch = resourceEpoch;
+            sharedVisuals = visuals;
+            sharedRowTexts = rowTexts;
         }
         return visuals;
     }
@@ -162,16 +213,30 @@ public final class RuneUiStateCache {
         return rowTexts.get(id);
     }
 
-    /** Resource-checked icon path (memoized) so missing addon textures never draw magenta/black. */
-    public static ResourceLocation checkedIcon(final ResourceLocation icon) {
+    /**
+     * Resource-checked icon path (memoized) so missing addon textures never draw magenta/black.
+     * Icons present in the validated single atlas need no per-file pack scan: they render from
+     * {@code runes_atlas.png} directly, avoiding 120+ ResourceManager lookups on first menu open.
+     */
+    public static ResourceLocation checkedIcon(@Nullable final ResourceLocation icon) {
+        if (icon == null) {
+            return RuneTheme.UNKNOWN_RUNE_ICON;
+        }
         synchronized (ICON_CHECK_CACHE) {
             ResourceLocation cached = ICON_CHECK_CACHE.get(icon);
             if (cached != null) {
                 return cached;
             }
         }
-        ResourceLocation resolved = Minecraft.getInstance().getResourceManager().getResource(icon).isPresent()
-                ? icon : RuneTheme.UNKNOWN_RUNE_ICON;
+        ResourceLocation resolved;
+        if (RuneIconAtlas.contains(icon)) {
+            resolved = icon;
+        } else {
+            Minecraft mc = Minecraft.getInstance();
+            resolved = mc != null && mc.getResourceManager() != null
+                    && mc.getResourceManager().getResource(icon).isPresent()
+                    ? icon : RuneTheme.UNKNOWN_RUNE_ICON;
+        }
         synchronized (ICON_CHECK_CACHE) {
             ICON_CHECK_CACHE.put(icon, resolved);
         }
