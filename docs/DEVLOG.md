@@ -623,3 +623,71 @@ works without weakening any server-authoritative gameplay/economy rule.
 - `929c299` (Build **`47670133592`**) & PR #6 checks: **PASS** (43/43 GameTests). PR #6 merged into `main` @
   **`6016b88`** (Build **`47670462212`** PASS); tag **`v0.2.0`** pushed; Release **`47670483551`** **SUCCESS**
   (`skylla-0.2.0-forge-1.20.1.jar`, 470,886 bytes + `.sha256` uploaded and verified `uploaded`).
+
+---
+
+## Milestone 10 — v0.2.1: The 120-Rune Expansion (2026-12-07)
+
+### Scope & Architecture
+- **Catalog (`rune/RuneCatalog`, `RuneFamily`, `RuneLevelSpec`, `RuneMechanic`):** 24 families × 5 levels
+  (I–V = Uncommon, Rare, Epic, Legendary, Mythical) across 8 categories (`vitality`, `soul`, `fury`,
+  `bulwark`, `storm`, `venom`, `gale`, `astral`) = **120 registered runes**. Level I keeps `skylla:<family>`;
+  II–V append `_2`..`_5`. Levels I–IV are store-purchasable (`×1 / 2.2 / 4.5 / 9` of base price, rounded to
+  25 coins); V (`×25` reference price) is discovery-only.
+- **Universal abilities (`rune/ability/`):** `LeveledRuneAbility` implements all 24 mechanics via
+  `SkyllaConfig.effectiveSpec(id)` (`[families.<name>]`: `enabled`, `powerMultiplier`, `cooldownMultiplier`,
+  `allowProjectiles`). Deleted legacy `LifestealAbility`, `ShuraAbility`, `ExecutionAbility`, `StoneguardAbility`;
+  retained thin `AegisAbility` / `BloodrushAbility` compatibility facades.
+  - `RuneCooldowns` keys cooldowns by **family ID** and stores `CooldownEntry(readyAt, durationTicks)` so
+    `activeTotals(player)` syncs the exact started duration even after mid-cooldown tier swaps.
+  - `RuneCombatContext` enforces a global combined rune DR cap (default **80%**, clamped `50–90%`) across
+    Aegis + Stoneguard and suppresses rune dispatch during secondary magic/thorns damage.
+  - `RuneEffects` centralizes non-downgrading potion refresh (remove-then-add for equal-amplifier extension
+    in 1.20.1), i-frame-safe bonus magic, recursion-safe thorns, and nearest-first ally/pet-safe AoE queries.
+  - `RunePassiveTicker` (every 10 ticks) drives Renewal out-of-combat pulses and Colossus transient
+    `MAX_HEALTH` / `KNOCKBACK_RESISTANCE` modifiers, stripped on deactivate/disable/logout.
+- **Lineage & persistence (`data/`):** `PlayerRuneProfile` schema **2** migrates v1 saves and
+  `SealedRuneItem` NBT schema **2** migrates pre-v0.2.1 tomes in place (`stoneguard→_2`, `execution→_2`,
+  `bloodrush→_3`, `aegis→_3`, `shura→_5`; `lifesteal` stays I). `setActive` swaps same-family tiers in place
+  before checking `maxActiveRunes`; `normalize` keeps the highest active tier per family. `ownsEqualOrHigherTier`
+  guards Store purchases (`HIGHER_TIER_OWNED`), Tome salvage, Chest duplicate cashback, and Discovery rules /
+  undead (I) & boss (II–V weighted `40/25/20/6`) fallbacks. `ProfileService.revealNextTier` reveals N+1 on unlock.
+- **Client & UI (`client/`, protocol `7`):** `AbilityTuning` (7-component record: full 120-spec map +
+  projectile families + DR cap + tome salvage policy) removes every `SkyllaConfig` reference from `client/`.
+  `RuneLiveStatus` resolves HUD/Inspector chips for surges (Bloodrush, Reaper, Tailwind, Frenzy), cooldowns
+  (Aegis, Undying, Tempest, Soulbolt, Sunder, Wither, Tailwind, Frenzy — trusting synced totals while active),
+  and Berserker stance. `SkillTreeGraph` lays out **129 nodes** (Nexus + 8 sigil hubs + 24 spokes × 5 rings,
+  `MAX_COORD = 3600`, `TreeCamera` soft/hard radii `2600` / `4200`). Tree/Store category chips wrap onto
+  multiple rows; Inspector adds a clickable I–V level track.
+- **Generated content (`tools/`):** `generate_lang_v021.py` (889 keys), `generate_datapacks_v021.py`
+  (5 chests, 5 loot rules covering 20 vanilla tables, 52 discovery rules: 22 kill + 24 advancement + 6
+  Mythical V boss keystones), `generate_v021_icons.py` (120 32² icons), `generate_tree_textures.py`
+  (8 sigils), `generate_logo.py` (256×256 `skylla_logo.png` & `pack.png`). `tools/verify_release_jar.py`
+  replaces the v0.2.0 inline jar assertions in `release.yml`.
+
+### v0.2.1 Build / Test History
+- `6643255` (Build `47732243221`): static checks PASS (`113 Java classes`); `:compileJava` failed on a
+  shadowed inner loop index `i` in `RuneInspectorPanel.mouseClicked` (`LevelTrackBlock` hit-test).
+- `9193798` (Build `47732415813`): `build` SUCCESS (748,452 B jar); GameTest bootstrap crashed with
+  `ArrayIndexOutOfBoundsException: Index 4 out of bounds for length 4` at `RuneFamily.defaultStorePrice`
+  (`PRICE_MULTIPLIERS_PERMILLE` had 4 entries for 5 levels). **CI gap caught:** ForgeGradle's dev
+  `GameTestMain` exited `0` on pre-server mod-construction crash, marking the step green. Added
+  `.github/scripts/verify_gametest_log.py` (wired into `build.yml` & `release.yml`) requiring the explicit
+  `All N required tests passed` banner, rejecting load-crash markers, and enforced by `check_static.py`
+  so `--expected N` always equals the `@GameTest` method count.
+- `499715c` (Build `47732675192`): **50/53** GameTests passed; failures fixed:
+  1. Real bug: `RuneLiveStatus` used `Math.max(spec.cooldownTicks(), syncedTotal)`, stretching an active
+     Aegis V cooldown bar (`280t`) to `520t` after swapping to Aegis I → now uses `syncedTotal` while `rem > 0`.
+  2. Wire sync intentionally includes all **120** listings (96 `purchasable` I–IV + 24 discovery-only V);
+     test updated to assert both counts.
+  3. Back-to-back synthetic Thorns hits in one tick hit vanilla `invulnerableTime` (`8.0 - 3.0 = 5.0`);
+     test resets `invulnerableTime = 0` between independent hits.
+- `a7c24bb` (Build `47733127051`): **52/53** passed; Tailwind test checked `hurtMarked` (set by `hurt()`),
+  whereas vanilla `LivingEntity.knockback` sets `hasImpulse` + delta movement → assertion corrected.
+- `0e462cb` (Build **`47733460229`** push & **`47733465155`** PR #7): **PASS** — static checks, clean build,
+  and **`All 53 required tests passed :)`**. PR #7 merged into `main` @ **`cc77aff`** (Build **`47733731784`**
+  **PASS**); annotated tag **`v0.2.1`** pushed on `cc77aff`; Release **`47733999073`** **SUCCESS** —
+  `verify_release_jar.py` validated manifest/`mods.toml` `0.2.1`, 120 rune icons/lang keys, 8 category sigils,
+  256² logo/pack, 5 loot rules, 52 discovery rules & 5 chests; published
+  **`skylla-0.2.1-forge-1.20.1.jar` (748,559 bytes)** + `.sha256` at
+  `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.1`.
