@@ -1327,15 +1327,15 @@ public final class SkillTreeView implements MenuView {
         if (reduced || filterActive || zoom < 0.12D) {
             return;
         }
-        float outerWorld = SkillTreeGraph.FIRST_RUNE_RADIUS
-                + (RuneLevelSpec.MAX_LEVEL - 1) * SkillTreeGraph.RUNE_RADIUS_STEP + 90.0F;
+        float outerWorld = (float) (SkillTreeGraph.FIRST_RUNE_RADIUS
+                + (RuneLevelSpec.MAX_LEVEL - 1) * SkillTreeGraph.RUNE_RADIUS_STEP + 90.0D);
         for (int w = 0; w < 2; w++) {
             float frac = AtmosphereMath.pulseWaveFraction(timeSec, 8.5D, w * 0.5D);
             float env = AtmosphereMath.pulseWaveAlpha(frac);
             if (env <= 0.01F) {
                 continue;
             }
-            float worldR = AtmosphereMath.pulseWaveRadius(frac, (float) SkillTreeGraph.HUB_RADIUS * 0.55F, outerWorld);
+            float worldR = AtmosphereMath.pulseWaveRadius(frac, (float) (SkillTreeGraph.HUB_RADIUS * 0.55D), outerWorld);
             float screenR = (float) (worldR * zoom);
             if (screenR < 8.0F || screenR > 5000.0F) {
                 continue;

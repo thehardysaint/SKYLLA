@@ -11,12 +11,33 @@ combat, advancements, **Sealed Rune Tomes** hidden in structure chests, and ques
 **Rune Chests**. All progression is per-player, persistent, and server-authoritative for multiplayer and
 dedicated servers.
 
-## Current Release — v0.2.1 (The 120-Rune Expansion)
+## Current Release — v0.2.2 (Abyssal Constellation Renderer & Performance Overhaul)
 
-Artifact: **`skylla-0.2.1-forge-1.20.1.jar`** (install on both client and server for multiplayer;
-network protocol `7`, so v0.2.0 and v0.2.1 cannot cross-connect). Existing v0.2.0 profiles and Sealed Rune
-tomes migrate automatically to the matching leveled tier (schema `2`): Stoneguard → II, Execution → II,
+Artifact: **`skylla-0.2.2-forge-1.20.1.jar`** (install on both client and server for multiplayer;
+network protocol **`7`** — drop-in compatible with v0.2.1 saves, configs, tomes, and datapacks; v0.2.0 and
+older use protocol `6` and cannot cross-connect). Existing v0.2.0 profiles and Sealed Rune tomes still
+migrate automatically to the matching leveled tier (schema `2`): Stoneguard → II, Execution → II,
 Bloodrush → III, Aegis → III, Shura → V, Lifesteal → I.
+
+**What v0.2.2 adds** (no gameplay balance changes):
+- **Batched 2D render pipeline** (`SkyllaRenderTypes` + `GuiDraw`): per-vertex ARGB `POSITION_COLOR` /
+  `POSITION_COLOR_TEX` (translucent + additive bilinear, no cull) replaces per-call unmanaged
+  `GuiGraphics.fill`/`blit` flushes across the entire Rune Menu and HUD. Nest-safe scissor flushes at both
+  boundaries and restores parent scissors (minimap inside canvas).
+- **Single-bind rune icon atlas** (`RuneIconAtlas` + `RuneAtlasMath`): all **134** built-in icons (120 runes
+  + `rune_unknown` + 8 category sigils + 5 chest tiers) pack into one 576×324 atlas with 2px gutters — one
+  texture bind for every icon on screen; addon icons fall back automatically.
+- **Abyssal Constellation rewrite**: ~16 draw calls for all 129 nodes + edges via painter's-order passes;
+  parallax eldritch nebula veils, LOD starfield, foreground star-dust motes, tapered comet trails on
+  owned/active branches, twin counter-rotating Nexus rune halos & ley-line pulse waves, Mythical-V spike
+  coronae, spring-snapped targeting reticles, selection shockwave, and cinematic vignette.
+- **Native-refresh-rate motion** (`UiClock` + `UiAnimMath`): render-dt camera & stall-safe critically damped
+  springs, exact 64-bit coin/payout roll-ups (>16.7M coins), sub-tick HUD/Inspector cooldowns & bars, and
+  hitbox-aligned view/popover/toast transitions — all honoring **Reduced Motion**.
+- **Client & server hot-path hygiene**: hovering the tree updates only ancestor-path edge alphas (never
+  re-sorts 120 runes); memoized minimap projection, Store cards, Sell slot quotes, Chest odds, and tooltips;
+  versioned `SkyllaConfig`/`AbilityTuning` snapshots; memoized `S2CSyncEconomyPacket` on mass logins; and a
+  canonical `RuneLoadout.forProfile` cache + `firstOfMechanic` fixing Colossus ticking alongside Renewal.
 
 SKYLLA ships **120 collectible runes — 8 categories × 3 rune families × 5 tiers (I–V)** — arranged in a
 full-window **129-node Astral Constellation skill tree** (`L`), **Sealed Rune Tomes** in 20 vanilla
@@ -72,17 +93,20 @@ panels) without overlapping controls. Every stat line, price, odd, and activatio
 **server-synced** snapshots (`AbilityTuning` + `S2CSyncEconomyPacket`), never the client's local config.
 
 - **Collection — Astral Constellation Skill Tree (default):**
-  - **Infinite-feeling canvas (129 nodes):** two-layer parallax starfield, adaptive power-of-two LOD grid,
-    category nebula glows, and orbital rings around the central **Runic Nexus** → **8 category sigil hubs**
-    → 3 family spokes × 5 outward tier rings linked by curved prerequisite paths and an outer **Ascension**
-    keystone ring.
+  - **Infinite-feeling canvas (129 nodes):** two-plane parallax eldritch nebula veils, two-layer twinkling
+    starfield + foreground star-dust motes, smooth power-of-two LOD grid, twin counter-rotating Nexus rune
+    halos with expanding ley-line pulse waves, and orbital rings around the central **Runic Nexus** →
+    **8 category sigil hubs** → 3 family spokes × 5 outward tier rings linked by curved prerequisite paths
+    and an outer **Ascension** keystone ring. All 134 built-in icons draw from a single-bind atlas.
   - **Pan & zoom:** drag with left/right/middle mouse (release flings with decaying inertia); **mouse
-    wheel** zooms around the cursor (`0.30x`–`2.40x`); `+`/`-`, zoom `%` pill, **Fit** (`F`),
+    wheel** zooms around the cursor (`0.12x`–`2.40x`); `+`/`-`, zoom `%` pill, **Fit** (`F`),
     **Center Active**, and `Home` recentering. Frame-rate-independent exponential smoothing plus soft and
     hard world boundaries prevent getting lost.
-  - **Live node states:** active runes glow green with rotating orbital arcs and flowing energy particles;
-    owned runes glow in their accent color; discovered/unowned runes show rarity frames and store prices;
-    undiscovered runes stay spoiler-safe `???` silhouettes; server-disabled runes are muted.
+  - **Live node states:** active runes glow green with rotating orbital arcs and tapered comet streams along
+    their branches; owned runes glow in their accent color; discovered/unowned runes show rarity frames and
+    store prices; revealed **Mythical V** keystones wear spinning spike coronae; hovered/selected nodes snap
+    luminous targeting reticles into place with per-node springs; undiscovered runes stay spoiler-safe `???`
+    silhouettes; server-disabled runes are muted.
   - **Search spotlight (`/` or `Ctrl+F`):** matching runes pulse while unrelated branches dim; `Enter`
     cycles matches and centers them. Multi-row wrapping category chips (`All` + 8 categories) filter and
     frame a branch. Undiscovered runes never match hidden names, IDs, or rarities.
@@ -116,7 +140,7 @@ panels) without overlapping controls. Every stat line, price, odd, and activatio
 - **Runic Exchange (Sell):**
   - 9×4 main-inventory + hotbar grid (36 slots; slot mapping `row < 3 ? 9 + row*9 + col : col`) with gold
     sellable pips, darkened unsellable veils, full item tooltips + unit/stack/durability quotes, enlarged
-    selected-item preview, and once-per-tick cached valuation summaries.
+    selected-item preview, and fingerprint-gated cached per-slot quotes & valuation summaries with damped payout roll-up.
   - **Left-click** selects · **Right-click** sells 1 · **Shift+Left-click** sells a stack ·
     **Sell All** sells every eligible stack in one server-validated transaction.
   - **Two-step enchanted Sell All confirmation:** when a server allows selling enchanted items, clicking
@@ -342,9 +366,9 @@ collection, and fallback undead/boss kill pools exclude any rune targeted by ins
 Requires JDK 17 and internet access to Gradle, Forge Maven, and Mojang servers:
 
 ```bash
-python3 tools/check_static.py  # JSON/PNG/package/import/client-leak/client-config-desync checks, lang args, item/chest/loot/GLM assets
-./gradlew build                # compiles & reobfuscates build/libs/skylla-0.2.1-forge-1.20.1.jar
-./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 53 SkyllaGameTests
+python3 tools/check_static.py  # JSON/PNG/atlas/package/import/client-leak/client-config-desync, lang args, item/chest/loot/GLM assets
+./gradlew build                # compiles & reobfuscates build/libs/skylla-0.2.2-forge-1.20.1.jar
+./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 61 SkyllaGameTests
 ./gradlew runClient            # launches a dev client
 ./gradlew runServer            # launches a dev dedicated server (accept EULA in run/server)
 ```
@@ -353,7 +377,7 @@ python3 tools/check_static.py  # JSON/PNG/package/import/client-leak/client-conf
   and pull request, uploading the built jar as an artifact.
 - **Releases** (`.github/workflows/release.yml`) trigger on `v*` tags (or manual dispatch), re-run static
   checks + build + GameTests, verify `mod_version`, release notes, and internal jar contents (manifest,
-  `mods.toml`, lang JSON, icons, core classes), and attach `skylla-<version>-forge-1.20.1.jar` plus its
+  `mods.toml`, lang JSON, icons, rune atlas PNG/index UV bounds, tree sprites, core classes), and attach `skylla-<version>-forge-1.20.1.jar` plus its
   SHA-256 checksum to the GitHub Release.
 
 See [`docs/DEVLOG.md`](docs/DEVLOG.md) for the development log and architectural decisions.
