@@ -4,6 +4,7 @@ import com.hardysaint.skylla.client.ClientEconomyCache;
 import com.hardysaint.skylla.client.ClientEconomySnapshot;
 import com.hardysaint.skylla.client.ClientProfileCache;
 import com.hardysaint.skylla.client.ClientRuneSnapshot;
+import com.hardysaint.skylla.client.ClientLang;
 import com.hardysaint.skylla.client.ClientRuneStatusCache;
 import com.hardysaint.skylla.client.HudStatusMath;
 import com.hardysaint.skylla.client.UiAnimMath;
@@ -150,9 +151,6 @@ public final class RuneInspectorPanel {
     private static final Component SURGE_TITLE = Component.translatable("gui.skylla.inspector.surge");
     private static final Component STANCE_TITLE = Component.translatable("gui.skylla.inspector.stance");
     private static final Component COOLDOWN_TITLE = Component.translatable("gui.skylla.inspector.cooldown");
-    private static final String READY_PLAIN = Component.translatable("gui.skylla.hud.ready").getString();
-    private static final String IDLE_PLAIN = Component.translatable("gui.skylla.inspector.surge_idle").getString();
-    private static final String ACTIVE_PLAIN = Component.translatable("state.skylla.active").getString();
 
     private List<Block> blocks = List.of();
     private final List<Integer> blockY = new ArrayList<>();
@@ -658,7 +656,7 @@ public final class RuneInspectorPanel {
         }
         RuneTheme.drawPanel(g, bounds.x(), bounds.y(), bounds.w(), bounds.h(),
                 RuneTheme.PANEL_BG, RuneTheme.mixRgb(RuneTheme.BORDER_MID, accentArgb, 0.35F));
-        GuiDraw.rect(g, bounds.x() + 1, bounds.y() + 1, bounds.right() - 1, bounds.y() + 18, RuneTheme.HEADER_BG);
+        GuiDraw.rect(g, bounds.x() + 1, bounds.y() + 1, bounds.right() - 1, bounds.y() + 18, RuneTheme.surface(RuneTheme.HEADER_BG));
         GuiDraw.rect(g, bounds.x() + 1, bounds.y() + 18, bounds.right() - 1, bounds.y() + 19, RuneTheme.DIVIDER);
         // Accent hairline grows across the header divider as the inspector opens / switches selection.
         float accentW = (bounds.w() - 2) * (0.35F + 0.65F * (1.0F - switchT));
@@ -814,12 +812,12 @@ public final class RuneInspectorPanel {
         switch (entry.kind()) {
             case SURGE -> {
                 title = SURGE_TITLE;
-                label = entry.remainingTicks() > 0L ? HudStatusMath.formatSecondsContinuous(smoothRem) : IDLE_PLAIN;
+                label = entry.remainingTicks() > 0L ? HudStatusMath.formatSecondsContinuous(smoothRem) : ClientLang.tr("gui.skylla.inspector.surge_idle");
                 col = 0xFFFF7A52;
             }
             case STANCE -> {
                 title = STANCE_TITLE;
-                label = entry.remainingTicks() > 0L ? ACTIVE_PLAIN : IDLE_PLAIN;
+                label = entry.remainingTicks() > 0L ? ClientLang.tr("state.skylla.active") : ClientLang.tr("gui.skylla.inspector.surge_idle");
                 col = entry.remainingTicks() > 0L ? 0xFFFF6B4A : RuneTheme.TEXT_MUTED;
             }
             default -> {
@@ -831,13 +829,17 @@ public final class RuneInspectorPanel {
                         smoothRem = partialRem;
                     }
                 }
-                label = entry.ready() ? READY_PLAIN : HudStatusMath.formatSecondsContinuous(smoothRem);
-                col = entry.ready() ? RuneTheme.STATUS_ACTIVE : RuneTheme.COIN_GOLD;
+                boolean liveReady = entry.ready()
+                        || (entry.kind() == com.hardysaint.skylla.client.RuneLiveStatus.Kind.COOLDOWN && smoothRem <= 0.0D);
+                label = liveReady ? ClientLang.tr("gui.skylla.hud.ready") : HudStatusMath.formatSecondsContinuous(smoothRem);
+                col = liveReady ? RuneTheme.STATUS_ACTIVE : RuneTheme.COIN_GOLD;
             }
         }
         double targetFrac = entry.kind() == com.hardysaint.skylla.client.RuneLiveStatus.Kind.STANCE
                 ? entry.fraction()
-                : HudStatusMath.progressFractionContinuous(smoothRem, entry.totalTicks());
+                : (entry.ready() || smoothRem <= 0.0D) && entry.kind() == com.hardysaint.skylla.client.RuneLiveStatus.Kind.COOLDOWN
+                        ? 1.0D
+                        : HudStatusMath.progressFractionContinuous(smoothRem, entry.totalTicks());
         if (entry.ready()) {
             targetFrac = 1.0D;
         }

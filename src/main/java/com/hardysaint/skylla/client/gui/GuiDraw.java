@@ -1,5 +1,6 @@
 package com.hardysaint.skylla.client.gui;
 
+import com.hardysaint.skylla.client.HudStatusMath;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -758,9 +759,11 @@ public final class GuiDraw {
         float filled = (float) (w * f);
         if (filled > 0.05F) {
             solidQuad(g, x, y, x + filled, y + h, fillColor);
-            if (h >= 2.0F && ((fillColor >>> 24) & 0xFF) > 120) {
+            int fillAlpha = (fillColor >>> 24) & 0xFF;
+            int sheenAlpha = HudStatusMath.specularAlpha(fillAlpha);
+            if (h >= 2.0F && sheenAlpha >= 24) {
                 solidQuad(g, x, y, x + filled, y + 1.0F,
-                        RuneTheme.withAlpha(RuneTheme.brightness(fillColor, 1.35F), 140));
+                        RuneTheme.withAlpha(RuneTheme.brightness(fillColor, 1.35F), sheenAlpha));
             }
         }
     }

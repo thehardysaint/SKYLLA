@@ -286,6 +286,11 @@ public final class TreeCamera {
         velocityY = 0.0D;
         targetX -= screenDxPerSec * dt / targetZoom;
         targetY -= screenDyPerSec * dt / targetZoom;
+        double tr = Math.hypot(targetX, targetY);
+        if (tr > HARD_RADIUS) {
+            targetX = targetX / tr * HARD_RADIUS;
+            targetY = targetY / tr * HARD_RADIUS;
+        }
     }
 
     private void applySpring(final double dt) {
@@ -306,6 +311,20 @@ public final class TreeCamera {
         if (r > HARD_RADIUS) {
             x = x / r * HARD_RADIUS;
             y = y / r * HARD_RADIUS;
+            // Cancel outward fling velocity against the hard wall so reversing direction responds
+            // immediately instead of fighting outward inertia pinned at the boundary.
+            double dot = (x * velocityX + y * velocityY) / (HARD_RADIUS * HARD_RADIUS);
+            if (dot > 0.0D) {
+                velocityX -= dot * x;
+                velocityY -= dot * y;
+            }
+        }
+        // Keep the smoothing target inside the hard wall too; an unclamped target built up "pan debt"
+        // that made the camera ignore reverse WASD/zoom input until the target walked back in bounds.
+        double tr = Math.hypot(targetX, targetY);
+        if (tr > HARD_RADIUS) {
+            targetX = targetX / tr * HARD_RADIUS;
+            targetY = targetY / tr * HARD_RADIUS;
         }
     }
 

@@ -1,6 +1,8 @@
 package com.hardysaint.skylla.client.gui;
 
 import com.hardysaint.skylla.Skylla;
+import com.hardysaint.skylla.client.HudLayoutMath;
+import com.hardysaint.skylla.config.SkyllaClientConfig;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 
@@ -77,7 +79,33 @@ public final class RuneTheme {
     public static final int WARNING = 0xFFF5A65B;
     public static final int INFO = 0xFF78C6E8;
 
+    private static int cachedMenuOpacity = -1;
+    private static float cachedSurfaceAlpha = 1.0F;
+    private static float cachedRimAlpha = 1.0F;
+
     private RuneTheme() {
+    }
+
+    /** Structural panel fill opacity from client preferences (35%..100%); text & icons stay opaque. */
+    public static float surfaceAlpha() {
+        int pct = SkyllaClientConfig.menuOpacity();
+        if (pct != cachedMenuOpacity) {
+            cachedMenuOpacity = pct;
+            cachedSurfaceAlpha = HudLayoutMath.opacityFactor(pct);
+            cachedRimAlpha = 0.55F + 0.45F * cachedSurfaceAlpha;
+        }
+        return cachedSurfaceAlpha;
+    }
+
+    /** Applies configurable menu opacity to a structural fill surface (shell, panels, canvas, insets). */
+    public static int surface(final int argb) {
+        return scaleAlpha(argb, surfaceAlpha());
+    }
+
+    /** Applies menu opacity to panel rims/hairlines while keeping glass edges crisp at low fill opacity. */
+    public static int rim(final int argb) {
+        surfaceAlpha();
+        return scaleAlpha(argb, cachedRimAlpha);
     }
 
     /**
@@ -92,24 +120,36 @@ public final class RuneTheme {
     public static void drawPanel(
             final GuiGraphics g, final int x, final int y, final int w, final int h,
             final int fillArgb, final int borderArgb) {
+        drawPanel(g, x, y, w, h, fillArgb, borderArgb, 1.0F);
+    }
+
+    /** Panel with an additional entrance fade factor (popover spring open / inspector sheet). */
+    public static void drawPanel(
+            final GuiGraphics g, final int x, final int y, final int w, final int h,
+            final int fillArgb, final int borderArgb, final float extraAlpha) {
         if (w <= 2 || h <= 2) {
             return;
         }
-        GuiDraw.rect(g, x - 1, y - 1, x + w + 1, y + h + 1, BORDER_DARK);
-        GuiDraw.rect(g, x, y, x + w, y + h, borderArgb);
-        GuiDraw.rect(g, x + 1, y + 1, x + w - 1, y + h - 1, fillArgb);
-        GuiDraw.rect(g, x + 1, y + 1, x + w - 1, y + 2, BORDER_LIGHT);
-        GuiDraw.rect(g, x + 1, y + 1, x + 2, y + h - 1, mixArgb(BORDER_LIGHT, fillArgb, 0.35F));
-        GuiDraw.rect(g, x + 2, y + 2, x + w - 2, y + 2.5F, SPECULAR_TOP);
+        float ex = Float.isNaN(extraAlpha) ? 1.0F : Math.max(0.0F, Math.min(1.0F, extraAlpha));
+        int fill = scaleAlpha(surface(fillArgb), ex);
+        int dark = scaleAlpha(rim(BORDER_DARK), ex);
+        int rimCol = scaleAlpha(rim(borderArgb), ex);
+        int light = scaleAlpha(rim(BORDER_LIGHT), ex);
+        GuiDraw.rect(g, x - 1, y - 1, x + w + 1, y + h + 1, dark);
+        GuiDraw.rect(g, x, y, x + w, y + h, rimCol);
+        GuiDraw.rect(g, x + 1, y + 1, x + w - 1, y + h - 1, fill);
+        GuiDraw.rect(g, x + 1, y + 1, x + w - 1, y + 2, light);
+        GuiDraw.rect(g, x + 1, y + 1, x + 2, y + h - 1, mixArgb(light, fill, 0.35F));
+        GuiDraw.rect(g, x + 2, y + 2, x + w - 2, y + 2.5F, scaleAlpha(rim(SPECULAR_TOP), ex));
         if (h > 6) {
-            GuiDraw.rect(g, x + 1, y + h - 2, x + w - 1, y + h - 1, INNER_BOTTOM_SHADOW);
+            GuiDraw.rect(g, x + 1, y + h - 2, x + w - 1, y + h - 1, scaleAlpha(surface(INNER_BOTTOM_SHADOW), ex));
         }
         if (w >= 6 && h >= 6) {
             // Chamfer the four outer corner pixels for a crafted obsidian-glass silhouette.
-            GuiDraw.rect(g, x, y, x + 1, y + 1, BORDER_DARK);
-            GuiDraw.rect(g, x + w - 1, y, x + w, y + 1, BORDER_DARK);
-            GuiDraw.rect(g, x, y + h - 1, x + 1, y + h, BORDER_DARK);
-            GuiDraw.rect(g, x + w - 1, y + h - 1, x + w, y + h, BORDER_DARK);
+            GuiDraw.rect(g, x, y, x + 1, y + 1, dark);
+            GuiDraw.rect(g, x + w - 1, y, x + w, y + 1, dark);
+            GuiDraw.rect(g, x, y + h - 1, x + 1, y + h, dark);
+            GuiDraw.rect(g, x + w - 1, y + h - 1, x + w, y + h, dark);
         }
     }
 
@@ -120,9 +160,9 @@ public final class RuneTheme {
         if (w <= 2 || h <= 2) {
             return;
         }
-        GuiDraw.rect(g, x, y, x + w, y + h, focused ? ACCENT_PURPLE_SOFT : BORDER_MID);
-        GuiDraw.rect(g, x + 1, y + 1, x + w - 1, y + h - 1, fillColor);
-        GuiDraw.rect(g, x + 1, y + 1, x + w - 1, y + 2, 0x6606040B);
+        GuiDraw.rect(g, x, y, x + w, y + h, focused ? ACCENT_PURPLE_SOFT : rim(BORDER_MID));
+        GuiDraw.rect(g, x + 1, y + 1, x + w - 1, y + h - 1, surface(fillColor));
+        GuiDraw.rect(g, x + 1, y + 1, x + w - 1, y + 2, scaleAlpha(0x6606040B, surfaceAlpha()));
         if (focused && w > 4) {
             GuiDraw.rect(g, x + 2, y + h - 2, x + w - 2, y + h - 1, withAlpha(ACCENT_PURPLE, 180));
         }

@@ -42,7 +42,7 @@ def main() -> None:
         lang = json.loads(z.read("assets/skylla/lang/en_us.json").decode("utf-8"))
         assert f"Implementation-Version: {version}" in manifest, "MANIFEST Implementation-Version mismatch"
         assert f'version="{version}"' in mods, "mods.toml version mismatch"
-        assert len(lang) >= 889, f"Expected >=889 lang keys, got {len(lang)}"
+        assert len(lang) >= 940, f"Expected >=889 lang keys, got {len(lang)}"
         assert "item.skylla.sealed_rune" in lang, "Missing sealed_rune item lang key"
         assert "gui.skylla.tree.nexus" in lang, "Missing constellation tree lang key"
 
@@ -60,6 +60,7 @@ def main() -> None:
             "com/hardysaint/skylla/client/gui/RuneTheme.class",
             "com/hardysaint/skylla/client/gui/SkyllaRenderTypes.class",
             "com/hardysaint/skylla/client/gui/RuneIconAtlas.class",
+            "com/hardysaint/skylla/client/ClientLang.class",
             "com/hardysaint/skylla/client/HudLayoutMath.class",
             "com/hardysaint/skylla/client/HudStatusMath.class",
             "com/hardysaint/skylla/client/ClientRuneStatusCache.class",

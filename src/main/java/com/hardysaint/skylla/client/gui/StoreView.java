@@ -1,5 +1,6 @@
 package com.hardysaint.skylla.client.gui;
 
+import com.hardysaint.skylla.client.ClientLang;
 import com.hardysaint.skylla.client.ClientEconomySnapshot;
 import com.hardysaint.skylla.client.ClientRuneSnapshot;
 import com.hardysaint.skylla.client.UiAnimMath;
@@ -51,10 +52,6 @@ public final class StoreView implements MenuView {
             int accentOwnedState) {
     }
 
-    private static final String DISABLED_PLAIN = Component.translatable("gui.skylla.status.disabled").getString();
-    private static final String OWNED_PLAIN = "✔ " + Component.translatable("gui.skylla.store.owned").getString();
-    private static final String SUPERSEDED_PLAIN = "▲ " + Component.translatable("gui.skylla.store.superseded").getString();
-    private static final String FREE_PLAIN = Component.translatable("gui.skylla.store.free").getString();
 
     private final RuneMenuScreen host;
     private Rect area = new Rect(0, 0, 0, 0);
@@ -292,10 +289,11 @@ public final class StoreView implements MenuView {
             boolean superseded = !owned && profile.ownsEqualOrHigherTier(def.id());
             boolean enabled = listing == null || listing.enabled();
             long price = listing != null ? listing.price() : 0L;
-            String sub = !enabled ? DISABLED_PLAIN
-                    : owned ? OWNED_PLAIN
-                    : superseded ? SUPERSEDED_PLAIN
-                    : price == 0L ? FREE_PLAIN : CoinFormat.compact(price) + " Coins";
+            String sub = !enabled ? ClientLang.tr("gui.skylla.status.disabled")
+                    : owned ? ClientLang.prefixed("✔ ", "gui.skylla.store.owned")
+                    : superseded ? ClientLang.prefixed("▲ ", "gui.skylla.store.superseded")
+                    : price == 0L ? ClientLang.tr("gui.skylla.store.free")
+                    : Component.translatable("gui.skylla.store.price_coins", CoinFormat.compact(price)).getString();
             int subColState = !enabled ? RuneTheme.TEXT_LOCKED
                     : owned ? RuneTheme.STATUS_ACTIVE
                     : superseded ? RuneTheme.STATUS_OWNED : -1;

@@ -1,5 +1,6 @@
 package com.hardysaint.skylla.client;
 
+import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.client.gui.GuiDraw;
 import com.hardysaint.skylla.client.gui.RuneIconAtlas;
 import com.hardysaint.skylla.client.gui.RuneTheme;
@@ -11,8 +12,8 @@ import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.rune.ability.AbilityTuning;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
@@ -28,23 +29,22 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Client ability HUD supporting all four screen corners, 0.75x–1.50x crisp scaling, compact icon-only
- * chips with cooldown arcs, and optional display of ready cooldowns.
+ * Client ability HUD supporting all four screen corners, vertical/horizontal flow, 0.75x–1.50x crisp
+ * scaling, full / minimal / compact chip modes, adjustable chrome opacity (down to fully transparent
+ * floating icons), text shadow, per-kind filters, 1–8 chip cap with {@code +N} overflow, and F3 hiding.
  *
- * <p>v0.2.2: per-game-tick memoization of effective loadout & live entries (zero per-frame list/sort/
- * set/Component allocations at 120+ FPS), sub-tick continuous countdowns &amp; drain sweeps, spring-eased
- * chip entrance/reflow/exit, and smooth per-family ready pulse rings (honoring Reduced Motion).</p>
+ * <p>v0.2.3 fixes: localized Ready/Rage labels now reload on language change (previously frozen in a
+ * {@code static final String} at class load), same-tick cooldown sync packets invalidate the memo via
+ * {@link ClientRuneStatusCache#revision()}, and horizontal rows spring smoothly along both axes.</p>
  */
 public final class SkyllaHudOverlay {
     private static final int FULL_W = HudLayoutMath.BASE_CHIP_W;
     private static final int FULL_H = HudLayoutMath.BASE_CHIP_H;
+    private static final int MINI_W = HudLayoutMath.MINIMAL_CHIP_W;
     private static final int COMPACT_S = HudLayoutMath.COMPACT_CHIP_SIZE;
-    private static final int MAX_CHIPS = 4;
-    private static final int MAX_TRACKED_CHIPS = 8;
+    private static final int MAX_TRACKED_CHIPS = 10;
     private static final long READY_PULSE_MS = 800L;
-
-    private static final String READY_PLAIN = Component.translatable("gui.skylla.hud.ready").getString();
-    private static final String RAGE_PLAIN = Component.translatable("gui.skylla.hud.rage").getString();
+    private static final ResourceLocation OVERFLOW_ID = Skylla.id("hud_overflow");
 
     private static final Set<ResourceLocation> coolingFamilies = new HashSet<>();
     private static final Set<ResourceLocation> prevCoolingScratch = new HashSet<>();
@@ -54,10 +54,12 @@ public final class SkyllaHudOverlay {
 
     // Per-tick memoization keys
     private static long memoProfileRevision = Long.MIN_VALUE;
+    private static long memoSyncRevision = Long.MIN_VALUE;
     @Nullable
     private static ClientEconomySnapshot memoEconomy;
     private static boolean memoStatusSynced;
     private static boolean memoShowReady;
+    private static int memoKindMask = -1;
     @Nullable
     private static List<ResourceLocation> memoEffective;
     private static long memoGameTime = Long.MIN_VALUE;
@@ -66,15 +68,22 @@ public final class SkyllaHudOverlay {
     private static List<RuneLiveStatus.Entry> memoEntries = List.of();
 
     private static final class ChipAnim {
-        final ResourceLocation runeId;
+        final ResourceLocation key;
         final UiAnimMath.Spring appear = new UiAnimMath.Spring(0.0F);
+        final UiAnimMath.Spring xSpring;
         final UiAnimMath.Spring ySpring;
         boolean present = true;
+        @Nullable
         RuneLiveStatus.Entry entry;
+        int hiddenCount;
+        @Nullable
+        ResourceLocation familyId;
 
-        ChipAnim(final ResourceLocation runeId, final RuneLiveStatus.Entry entry, final float initialY) {
-            this.runeId = runeId;
+        ChipAnim(final ResourceLocation key, @Nullable final RuneLiveStatus.Entry entry,
+                 final float initialX, final float initialY) {
+            this.key = key;
             this.entry = entry;
+            this.xSpring = new UiAnimMath.Spring(initialX);
             this.ySpring = new UiAnimMath.Spring(initialY);
         }
     }
@@ -90,10 +99,20 @@ public final class SkyllaHudOverlay {
         chipAnims.clear();
         drawList.clear();
         memoProfileRevision = Long.MIN_VALUE;
+        memoSyncRevision = Long.MIN_VALUE;
         memoEconomy = null;
         memoEffective = null;
         memoGameTime = Long.MIN_VALUE;
+        memoKindMask = -1;
         memoEntries = List.of();
+    }
+
+    public static String readyLabel(final boolean compact) {
+        return ClientLang.tr(compact ? "gui.skylla.hud.ready.short" : "gui.skylla.hud.ready");
+    }
+
+    public static String rageLabel(final boolean compact) {
+        return ClientLang.tr(compact ? "gui.skylla.hud.rage.short" : "gui.skylla.hud.rage");
     }
 
     @SubscribeEvent
@@ -104,6 +123,9 @@ public final class SkyllaHudOverlay {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || mc.screen != null
                 || mc.options.hideGui || mc.player.isSpectator()) {
+            return;
+        }
+        if (SkyllaClientConfig.hudHideInDebug() && mc.options.renderDebug) {
             return;
         }
         ClientRuneSnapshot profile = ClientProfileCache.get();
@@ -121,13 +143,10 @@ public final class SkyllaHudOverlay {
         List<RuneLiveStatus.Entry> all = collectMemoized(mc, profile, economy, tuning, now);
         long nowMs = Util.getMillis();
 
-        if (all.isEmpty()) {
+        if (all.isEmpty() || !SkyllaClientConfig.hudShowCooldowns()) {
             coolingFamilies.clear();
             readyPulseAtMs.clear();
         } else {
-            // Reuse scratch sets instead of allocating two HashSets per frame. Any family that was
-            // cooling last observation and is no longer cooling (and whose synced timer truly expired)
-            // pulses — even if ready chips are hidden or the rune was unequipped after expiry.
             prevCoolingScratch.clear();
             prevCoolingScratch.addAll(coolingFamilies);
             coolingFamilies.clear();
@@ -153,8 +172,13 @@ public final class SkyllaHudOverlay {
         }
 
         boolean compact = SkyllaClientConfig.hudCompact();
+        boolean showTimers = SkyllaClientConfig.hudShowTimers();
         HudLayoutMath.Anchor anchor = SkyllaClientConfig.hudAnchor();
-        int chipCount = Math.min(MAX_CHIPS, all.size());
+        HudLayoutMath.Orientation orientation = SkyllaClientConfig.hudOrientation();
+        int maxChips = SkyllaClientConfig.hudMaxChips();
+        int visibleStatuses = HudLayoutMath.visibleStatusSlots(all.size(), maxChips);
+        int hidden = HudLayoutMath.hiddenStatusCount(all.size(), maxChips);
+        int chipCount = visibleStatuses + (hidden > 0 ? 1 : 0);
         if (chipCount == 0 && chipAnims.isEmpty()) {
             return;
         }
@@ -166,33 +190,41 @@ public final class SkyllaHudOverlay {
                 SkyllaClientConfig.hudOffsetY(),
                 SkyllaClientConfig.hudScale(),
                 Math.max(1, chipCount),
-                compact);
+                compact,
+                !showTimers,
+                orientation);
         float scale = placement.scale();
 
-        // Mark tracked chips present/absent and assign target Y slots.
         for (ChipAnim anim : chipAnims.values()) {
             anim.present = false;
         }
         for (int i = 0; i < chipCount; i++) {
-            RuneLiveStatus.Entry entry = all.get(i);
+            boolean overflow = hidden > 0 && i == chipCount - 1;
+            RuneLiveStatus.Entry entry = overflow ? null : all.get(i);
+            ResourceLocation key = overflow ? OVERFLOW_ID : entry.runeId();
+            float targetX = placement.chipX(i);
             float targetY = placement.chipY(i);
-            ChipAnim anim = chipAnims.get(entry.runeId());
+            ChipAnim anim = chipAnims.get(key);
             if (anim == null) {
                 if (chipAnims.size() >= MAX_TRACKED_CHIPS) {
                     evictOldestAbsent();
                 }
-                anim = new ChipAnim(entry.runeId(), entry, targetY);
+                anim = new ChipAnim(key, entry, targetX, targetY);
                 if (reduced) {
                     anim.appear.snap(1.0F);
                 }
-                chipAnims.put(entry.runeId(), anim);
+                chipAnims.put(key, anim);
             }
             anim.entry = entry;
+            anim.hiddenCount = overflow ? hidden : 0;
+            anim.familyId = entry != null ? entry.familyId() : null;
             anim.present = true;
             if (reduced) {
+                anim.xSpring.snap(targetX);
                 anim.ySpring.snap(targetY);
                 anim.appear.snap(1.0F);
             } else {
+                anim.xSpring.step(targetX, 18.0F, dt);
                 anim.ySpring.step(targetY, 18.0F, dt);
                 anim.appear.step(1.0F, 16.0F, dt);
             }
@@ -218,16 +250,33 @@ public final class SkyllaHudOverlay {
 
         GuiGraphics g = event.getGuiGraphics();
         double curGameTime = now + (double) partialTick;
-        int slideDir = anchor.isRight() ? 1 : -1;
+        boolean slideFromX = !placement.horizontal();
+        float slideSignX = anchor.isRight() ? 1.0F : -1.0F;
+        float slideSignY = anchor.isBottom() ? 1.0F : -1.0F;
+        ChipStyle style = ChipStyle.fromConfig();
         for (ChipAnim anim : drawList) {
-            RuneDefinition def = RuneRegistry.get(anim.runeId).orElse(null);
+            float appear = Math.max(0.0F, Math.min(1.0F, anim.appear.value()));
+            if (appear <= 0.01F) {
+                continue;
+            }
+            float slide = (1.0F - UiAnimMath.easeOutCubic(appear)) * 14.0F * scale;
+            float px = anim.xSpring.value() + (slideFromX ? slide * slideSignX : 0.0F);
+            float py = anim.ySpring.value() + (slideFromX ? 0.0F : slide * slideSignY);
+
+            if (anim.entry == null) {
+                String overflowLabel = "+" + Math.max(0, anim.hiddenCount);
+                drawChip(g, mc.font, null, overflowLabel, px, py, scale, compact, !showTimers,
+                        RuneTheme.TEXT_SECONDARY, 1.0D, appear, 0.0F, style);
+                continue;
+            }
+            RuneDefinition def = RuneRegistry.get(anim.key).orElse(null);
             if (def == null) {
                 continue;
             }
             RuneLiveStatus.Entry entry = anim.entry;
             double smoothRem = smoothRemaining(entry, partialTick, paused, curGameTime);
             boolean isReady = entry.ready() || (entry.kind() == RuneLiveStatus.Kind.COOLDOWN && smoothRem <= 0.0D);
-            String label = labelFor(entry, isReady, smoothRem);
+            String label = labelFor(entry, isReady, smoothRem, compact);
             double fraction = switch (entry.kind()) {
                 case STANCE -> entry.fraction();
                 case SURGE -> HudStatusMath.progressFractionContinuous(smoothRem, entry.totalTicks());
@@ -236,7 +285,7 @@ public final class SkyllaHudOverlay {
             };
 
             float pulse = 0.0F;
-            Long pulseStart = readyPulseAtMs.get(entry.familyId());
+            Long pulseStart = anim.familyId != null ? readyPulseAtMs.get(anim.familyId) : null;
             if (pulseStart != null && !reduced) {
                 long age = nowMs - pulseStart;
                 if (age >= 0L && age < READY_PULSE_MS) {
@@ -245,10 +294,18 @@ public final class SkyllaHudOverlay {
             }
             int color = colorFor(entry, def, isReady, pulse);
             ResourceLocation icon = RuneUiStateCache.checkedIcon(def.icon());
-            float appear = Math.max(0.0F, Math.min(1.0F, anim.appear.value()));
-            float slideX = (1.0F - UiAnimMath.easeOutCubic(appear)) * 14.0F * slideDir * scale;
-            drawChip(g, mc, icon, label, placement.x() + slideX, anim.ySpring.value(),
-                    scale, compact, color, fraction, appear, pulse);
+            drawChip(g, mc.font, icon, label, px, py, scale, compact, !showTimers,
+                    color, fraction, appear, pulse, style);
+        }
+    }
+
+    /** Resolved per-frame HUD style (opacity, shadows, progress visibility). */
+    public record ChipStyle(float chromeAlpha, boolean textShadow, boolean showProgress) {
+        public static ChipStyle fromConfig() {
+            return new ChipStyle(
+                    HudLayoutMath.opacityFactor(SkyllaClientConfig.hudBackgroundOpacity()),
+                    SkyllaClientConfig.hudTextShadow(),
+                    SkyllaClientConfig.hudShowProgress());
         }
     }
 
@@ -259,9 +316,11 @@ public final class SkyllaHudOverlay {
             final AbilityTuning tuning,
             final long now) {
         boolean statusSynced = ClientRuneStatusCache.isSynced();
+        long syncRev = ClientRuneStatusCache.revision();
         boolean showReady = SkyllaClientConfig.hudShowReadyCooldowns();
+        int kindMask = SkyllaClientConfig.hudKindMask();
         if (memoEffective == null || profile.revision() != memoProfileRevision
-                || economy != memoEconomy || statusSynced != memoStatusSynced) {
+                || economy != memoEconomy) {
             memoEffective = RuneLoadout.resolveEffective(
                     profile.ownedRunes(), profile.activeRunes(), economy.requireActivation(),
                     id -> RuneRegistry.contains(id) && economy.isRuneEnabled(id));
@@ -273,13 +332,16 @@ public final class SkyllaHudOverlay {
         int mhb = Float.floatToRawIntBits(maxHealth);
         if (now == memoGameTime && hb == memoHealthBits && mhb == memoMaxHealthBits
                 && profile.revision() == memoProfileRevision && economy == memoEconomy
-                && statusSynced == memoStatusSynced && showReady == memoShowReady) {
+                && statusSynced == memoStatusSynced && syncRev == memoSyncRevision
+                && showReady == memoShowReady && kindMask == memoKindMask) {
             return memoEntries;
         }
         memoProfileRevision = profile.revision();
         memoEconomy = economy;
         memoStatusSynced = statusSynced;
+        memoSyncRevision = syncRev;
         memoShowReady = showReady;
+        memoKindMask = kindMask;
         memoGameTime = now;
         memoHealthBits = hb;
         memoMaxHealthBits = mhb;
@@ -291,7 +353,8 @@ public final class SkyllaHudOverlay {
                 mc.player::getEffect,
                 health,
                 maxHealth,
-                showReady);
+                showReady,
+                kindMask);
         return memoEntries;
     }
 
@@ -328,11 +391,14 @@ public final class SkyllaHudOverlay {
     }
 
     private static String labelFor(
-            final RuneLiveStatus.Entry entry, final boolean ready, final double smoothRem) {
+            final RuneLiveStatus.Entry entry,
+            final boolean ready,
+            final double smoothRem,
+            final boolean compact) {
         return switch (entry.kind()) {
-            case STANCE -> RAGE_PLAIN;
+            case STANCE -> rageLabel(compact);
             case SURGE -> HudStatusMath.formatSecondsContinuous(smoothRem);
-            case COOLDOWN -> ready ? READY_PLAIN : HudStatusMath.formatSecondsContinuous(smoothRem);
+            case COOLDOWN -> ready ? readyLabel(compact) : HudStatusMath.formatSecondsContinuous(smoothRem);
         };
     }
 
@@ -353,19 +419,25 @@ public final class SkyllaHudOverlay {
         return RuneTheme.COIN_GOLD;
     }
 
-    private static void drawChip(
+    /**
+     * Shared chip renderer used by both the in-world HUD and the live WYSIWYG preview in Settings.
+     * When {@code icon == null}, renders an overflow {@code +N} chip with a centered label.
+     */
+    public static void drawChip(
             final GuiGraphics g,
-            final Minecraft mc,
-            final ResourceLocation icon,
+            final Font font,
+            @Nullable final ResourceLocation icon,
             final String label,
             final float px,
             final float py,
             final float scale,
             final boolean compact,
+            final boolean minimal,
             final int color,
             final double fraction,
             final float alphaScale,
-            final float pulse) {
+            final float pulse,
+            final ChipStyle style) {
         if (alphaScale <= 0.01F) {
             return;
         }
@@ -373,45 +445,88 @@ public final class SkyllaHudOverlay {
         g.pose().translate(px, py, 0.0F);
         g.pose().scale(scale, scale, 1.0F);
 
+        int chipW = compact ? COMPACT_S : minimal ? MINI_W : FULL_W;
+        int chipH = compact ? COMPACT_S : FULL_H;
         int scaledColor = RuneTheme.scaleAlpha(color, alphaScale);
+        float chrome = alphaScale * style.chromeAlpha();
+        boolean hasChrome = chrome > 0.005F;
         int border = RuneTheme.scaleAlpha(
-                pulse > 0.01F ? RuneTheme.mixRgb(RuneTheme.BORDER_MID, color, pulse) : RuneTheme.BORDER_MID, alphaScale);
-        if (pulse > 0.01F) {
+                pulse > 0.01F ? RuneTheme.mixRgb(RuneTheme.BORDER_MID, color, pulse) : RuneTheme.BORDER_MID, chrome);
+        if (pulse > 0.01F && !SkyllaClientConfig.reducedMotion()) {
             float spread = (1.0F - pulse) * 10.0F;
-            float size = (compact ? COMPACT_S : FULL_W) + spread * 2.0F;
-            GuiDraw.softGlowAdditive(g, (compact ? COMPACT_S : FULL_W) * 0.5F,
-                    (compact ? COMPACT_S : FULL_H) * 0.5F, size,
+            float size = chipW + spread * 2.0F;
+            GuiDraw.softGlowAdditive(g, chipW * 0.5F, chipH * 0.5F, size,
                     RuneTheme.withAlphaF(color, 0.45F * pulse * alphaScale));
         }
 
+        if (hasChrome) {
+            GuiDraw.rect(g, -1, -1, chipW + 1, chipH + 1, RuneTheme.scaleAlpha(0xAA08060D, chrome));
+            GuiDraw.rect(g, 0, 0, chipW, chipH, border);
+            GuiDraw.rect(g, 1, 1, chipW - 1, chipH - 1,
+                    RuneTheme.scaleAlpha(compact ? 0xE6181422 : 0xE61A1624, chrome));
+        }
+
         if (!compact) {
-            GuiDraw.rect(g, -1, -1, FULL_W + 1, FULL_H + 1, RuneTheme.scaleAlpha(0xAA08060D, alphaScale));
-            GuiDraw.rect(g, 0, 0, FULL_W, FULL_H, border);
-            GuiDraw.rect(g, 1, 1, FULL_W - 1, FULL_H - 1, RuneTheme.scaleAlpha(0xE61A1624, alphaScale));
-            GuiDraw.rect(g, 1, 1, 2, FULL_H - 1, scaledColor);
-            RuneIconAtlas.drawTinted(g, icon, 3, 2, 16.0F, RuneTheme.scaleAlpha(0xFFFFFFFF, alphaScale));
-            GuiDraw.drawTrimmed(g, mc.font, label, 22, 4, FULL_W - 24, scaledColor, false);
-            GuiDraw.progressBarF(g, 22, 15, FULL_W - 25, 2, fraction, scaledColor,
-                    RuneTheme.scaleAlpha(RuneTheme.BORDER_MID, alphaScale));
+            if (icon != null) {
+                if (hasChrome) {
+                    GuiDraw.rect(g, 1, 1, 2, FULL_H - 1, RuneTheme.scaleAlpha(color, alphaScale * Math.max(0.35F, style.chromeAlpha())));
+                }
+                int iconY = minimal ? (FULL_H - 16) / 2 : 2;
+                RuneIconAtlas.drawTinted(g, icon, 3, iconY, 16.0F, RuneTheme.scaleAlpha(0xFFFFFFFF, alphaScale));
+                if (minimal) {
+                    if (style.showProgress()) {
+                        GuiDraw.progressBarF(g, 21, 8, MINI_W - 23, 4, fraction, scaledColor,
+                                RuneTheme.scaleAlpha(RuneTheme.BORDER_MID, alphaScale * Math.max(0.30F, style.chromeAlpha())));
+                    }
+                } else {
+                    drawHudText(g, font, label, 22, 4, FULL_W - 24, scaledColor, style.textShadow());
+                    if (style.showProgress()) {
+                        GuiDraw.progressBarF(g, 22, 15, FULL_W - 25, 2, fraction, scaledColor,
+                                RuneTheme.scaleAlpha(RuneTheme.BORDER_MID, alphaScale * Math.max(0.30F, style.chromeAlpha())));
+                    }
+                }
+            } else {
+                // Overflow "+N" chip: centered count, no rune icon.
+                int cy = style.showProgress() && !minimal ? 3 : (FULL_H - 8) / 2;
+                drawHudText(g, font, label, 0, cy, chipW, scaledColor, style.textShadow());
+                if (style.showProgress()) {
+                    GuiDraw.rect(g, 6, FULL_H - 4, chipW - 6, FULL_H - 3,
+                            RuneTheme.scaleAlpha(RuneTheme.BORDER_LIGHT, alphaScale));
+                }
+            }
         } else {
-            GuiDraw.rect(g, -1, -1, COMPACT_S + 1, COMPACT_S + 1, RuneTheme.scaleAlpha(0xAA08060D, alphaScale));
-            GuiDraw.rect(g, 0, 0, COMPACT_S, COMPACT_S, border);
-            GuiDraw.rect(g, 1, 1, COMPACT_S - 1, COMPACT_S - 1, RuneTheme.scaleAlpha(0xE6181422, alphaScale));
-            RuneIconAtlas.drawTinted(g, icon, 4, 3, 16.0F, RuneTheme.scaleAlpha(0xFFFFFFFF, alphaScale));
-            double sweep = Math.max(0.0D, Math.min(1.0D, fraction)) * Math.PI * 2.0D;
-            if (fraction < 0.999D) {
-                GuiDraw.octagonOutline(g, 12.0F, 11.0F, 9.0F, 1.2F,
-                        RuneTheme.scaleAlpha(0xAA3A324E, alphaScale));
+            if (icon != null) {
+                RuneIconAtlas.drawTinted(g, icon, 4, 3, 16.0F, RuneTheme.scaleAlpha(0xFFFFFFFF, alphaScale));
+            } else {
+                int tw = font.width(label);
+                drawHudText(g, font, label, (COMPACT_S - tw) / 2, 6, tw + 2, scaledColor, true);
             }
-            if (sweep > 0.02D) {
-                int segs = Math.max(2, (int) Math.ceil(sweep / (Math.PI / 8.0D)));
-                GuiDraw.arc(g, 12.0F, 11.0F, 9.0F, -Math.PI / 2.0D, -Math.PI / 2.0D + sweep, segs, 1.4F, scaledColor);
+            if (style.showProgress() && icon != null) {
+                double sweep = Math.max(0.0D, Math.min(1.0D, fraction)) * Math.PI * 2.0D;
+                if (fraction < 0.999D) {
+                    GuiDraw.octagonOutline(g, 12.0F, 11.0F, 9.0F, 1.2F,
+                            RuneTheme.scaleAlpha(0xAA3A324E, alphaScale * Math.max(0.30F, style.chromeAlpha())));
+                }
+                if (sweep > 0.02D) {
+                    int segs = Math.max(2, (int) Math.ceil(sweep / (Math.PI / 8.0D)));
+                    GuiDraw.arc(g, 12.0F, 11.0F, 9.0F, -Math.PI / 2.0D, -Math.PI / 2.0D + sweep, segs, 1.4F, scaledColor);
+                }
             }
-            int tw = mc.font.width(label);
-            GuiDraw.rect(g, (COMPACT_S - tw) / 2 - 1, 15, (COMPACT_S + tw) / 2 + 1, 23,
-                    RuneTheme.scaleAlpha(0xCC0A0810, alphaScale));
-            g.drawString(mc.font, label, (COMPACT_S - tw) / 2, 15, scaledColor, false);
+            if (icon != null && !minimal) {
+                int tw = font.width(label);
+                int tx = (COMPACT_S - tw) / 2;
+                if (hasChrome) {
+                    GuiDraw.rect(g, tx - 1, 15, tx + tw + 1, 23, RuneTheme.scaleAlpha(0xCC0A0810, chrome));
+                }
+                drawHudText(g, font, label, tx, 15, tw + 1, scaledColor, style.textShadow() || !hasChrome);
+            }
         }
         g.pose().popPose();
+    }
+
+    private static void drawHudText(
+            final GuiGraphics g, final Font font, final String text,
+            final int x, final int y, final int maxW, final int color, final boolean shadow) {
+        GuiDraw.drawTrimmed(g, font, text, x, y, maxW, color, shadow);
     }
 }

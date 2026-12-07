@@ -82,4 +82,13 @@ public final class HudStatusMath {
         }
         return Math.min(1.0D, remaining / (double) total);
     }
+
+    /**
+     * Specular top-edge alpha for a progress bar fill. Must never exceed the fill's own alpha and
+     * must scale down with translucent fills (bug fix: fixed 140 alpha made fading bars flash opaque).
+     */
+    public static int specularAlpha(final int fillAlpha) {
+        int a = Math.max(0, Math.min(255, fillAlpha));
+        return Math.min(a, Math.round(a * (140.0F / 255.0F)));
+    }
 }

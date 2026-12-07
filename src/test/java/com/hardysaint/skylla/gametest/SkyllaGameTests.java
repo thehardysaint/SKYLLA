@@ -89,7 +89,6 @@ import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.monster.ElderGuardian;
-import net.minecraft.world.entity.animal.Cow;
 
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.level.storage.loot.LootTable;
@@ -3019,4 +3018,238 @@ public final class SkyllaGameTests {
         helper.succeed();
     }
 
+
+    @GameTest(template = TEMPLATE)
+    public static void v23_hud_layout_orientation_minimal_and_overflow(final GameTestHelper helper) {
+        helper.assertTrue(HudLayoutMath.visibleStatusSlots(0, 4) == 0 && HudLayoutMath.hiddenStatusCount(0, 4) == 0,
+                "Empty status set must produce 0 slots");
+        helper.assertTrue(HudLayoutMath.visibleStatusSlots(4, 4) == 4 && HudLayoutMath.hiddenStatusCount(4, 4) == 0,
+                "Exact capacity must not reserve an overflow slot");
+        helper.assertTrue(HudLayoutMath.visibleStatusSlots(5, 4) == 3 && HudLayoutMath.hiddenStatusCount(5, 4) == 2,
+                "5 statuses in 4 chips must show 3 statuses + '+2' overflow");
+        helper.assertTrue(HudLayoutMath.visibleStatusSlots(5, 1) == 0 && HudLayoutMath.hiddenStatusCount(5, 1) == 5,
+                "1-chip cap with overflow must collapse entirely into a single '+5' chip");
+        helper.assertTrue(HudLayoutMath.visibleStatusSlots(10, 8) == 7 && HudLayoutMath.hiddenStatusCount(10, 8) == 3,
+                "8-chip cap must reserve 1 slot for '+3'");
+        helper.assertTrue(HudLayoutMath.clampMaxChips(-3) == 1 && HudLayoutMath.clampMaxChips(99) == 8,
+                "Max chips must clamp to [1, 8]");
+        helper.assertTrue(HudLayoutMath.clampHudOpacityPercent(-10) == 0 && HudLayoutMath.clampHudOpacityPercent(140) == 100,
+                "HUD opacity percent must clamp to [0, 100]");
+        helper.assertTrue(HudLayoutMath.clampMenuOpacityPercent(0) == 35 && HudLayoutMath.clampMenuOpacityPercent(150) == 100,
+                "Menu opacity percent must clamp to [35, 100]");
+        helper.assertTrue(Math.abs(HudLayoutMath.opacityFactor(50) - 0.5F) < 1.0E-6F,
+                "50% opacity factor must be 0.5");
+        helper.assertTrue(HudLayoutMath.Anchor.fromName(null) == HudLayoutMath.Anchor.BOTTOM_RIGHT
+                        && HudLayoutMath.Anchor.fromName(" top_left ") == HudLayoutMath.Anchor.TOP_LEFT
+                        && HudLayoutMath.Anchor.fromName("garbage") == HudLayoutMath.Anchor.BOTTOM_RIGHT,
+                "Corrupt/legacy TOML anchor strings must safely fall back to BOTTOM_RIGHT");
+        helper.assertTrue(HudLayoutMath.Orientation.fromName("horizontal") == HudLayoutMath.Orientation.HORIZONTAL
+                        && HudLayoutMath.Orientation.fromName(null) == HudLayoutMath.Orientation.VERTICAL
+                        && HudLayoutMath.Orientation.HORIZONTAL.next() == HudLayoutMath.Orientation.VERTICAL,
+                "Orientation parsing & cycling must round-trip");
+
+        int[][] screens = {{854, 480}, {427, 240}, {320, 240}, {120, 90}, {80, 60}};
+        double[] scales = {0.75D, 1.0D, 1.25D, 1.50D, Double.NaN};
+        int[] counts = {1, 3, 8};
+        for (HudLayoutMath.Anchor anchor : HudLayoutMath.Anchor.values()) {
+            for (HudLayoutMath.Orientation orientation : HudLayoutMath.Orientation.values()) {
+                for (double scale : scales) {
+                    for (boolean compact : new boolean[]{false, true}) {
+                        for (boolean minimal : new boolean[]{false, true}) {
+                            for (int[] scr : screens) {
+                                for (int count : counts) {
+                                    for (int[] off : new int[][]{{0, 0}, {-9999, 9999}, {9999, -9999}}) {
+                                        HudLayoutMath.Placement p = HudLayoutMath.compute(
+                                                scr[0], scr[1], anchor, off[0], off[1], scale, count,
+                                                compact, minimal, orientation);
+                                        helper.assertTrue(p.width() >= 1 && p.height() >= 1,
+                                                "Chip dimensions must stay >= 1px");
+                                        for (int i = 0; i < count; i++) {
+                                            int cx = p.chipX(i);
+                                            int cy = p.chipY(i);
+                                            helper.assertTrue(cx >= 0 && cy >= 0
+                                                            && cx + p.width() <= scr[0] && cy + p.height() <= scr[1],
+                                                    "Chip " + i + " out of bounds on " + scr[0] + "x" + scr[1]
+                                                            + " anchor=" + anchor + " ori=" + orientation + " at "
+                                                            + cx + "," + cy + " size " + p.width() + "x" + p.height());
+                                            if (i > 0) {
+                                                int px = p.chipX(i - 1);
+                                                int py = p.chipY(i - 1);
+                                                boolean overlap = cx < px + p.width() && px < cx + p.width()
+                                                        && cy < py + p.height() && py < cy + p.height();
+                                                helper.assertTrue(!overlap, "Adjacent chips must never overlap");
+                                            }
+                                        }
+                                        if (!compact && orientation == HudLayoutMath.Orientation.HORIZONTAL && scr[0] == 854) {
+                                            helper.assertTrue(p.horizontal() && p.stepY() == 0,
+                                                    "Full-size horizontal mode must have zero Y step");
+                                            helper.assertTrue(anchor.isRight() ? p.stepX() < 0 : p.stepX() > 0,
+                                                    "Right-anchored rows must grow right-to-left so slot 0 stays pinned");
+                                        }
+                                        if (compact || orientation == HudLayoutMath.Orientation.VERTICAL) {
+                                            helper.assertTrue(!p.horizontal() && p.stepX() == 0,
+                                                    "Vertical/compact stacks must have zero X step");
+                                        }
+                                        if (anchor.isBottom() && scr[0] == 854 && scr[1] == 480 && count == 1
+                                                && scale == 1.0D && off[0] == 0 && off[1] == 0) {
+                                            helper.assertTrue(p.y() + p.height() == 480 - 44,
+                                                    "Unshifted bottom HUD must sit flush above the 44px hotbar strip");
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v23_progress_bar_specular_alpha_never_exceeds_fill(final GameTestHelper helper) {
+        int prev = -1;
+        for (int alpha = 0; alpha <= 255; alpha++) {
+            int sheen = HudStatusMath.specularAlpha(alpha);
+            helper.assertTrue(sheen >= 0 && sheen <= alpha,
+                    "Specular highlight alpha " + sheen + " must never exceed fill alpha " + alpha);
+            helper.assertTrue(sheen >= prev, "Specular alpha must be monotonic non-decreasing");
+            prev = sheen;
+        }
+        helper.assertTrue(HudStatusMath.specularAlpha(255) == 140 && HudStatusMath.specularAlpha(999) == 140,
+                "Opaque fill keeps the original 140-alpha highlight");
+        helper.assertTrue(HudStatusMath.specularAlpha(0) == 0 && HudStatusMath.specularAlpha(-20) == 0,
+                "Transparent/negative fill produces no highlight");
+        helper.assertTrue(HudStatusMath.specularAlpha(121) <= 121 && HudStatusMath.specularAlpha(121) < 140,
+                "Regression: translucent 121-alpha fill must not flash a 140-alpha highlight");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v23_client_status_revision_and_kind_filters(final GameTestHelper helper) {
+        ClientRuneStatusCache.clear();
+        try {
+            long rev0 = ClientRuneStatusCache.revision();
+            long now = helper.getLevel().getGameTime();
+            ResourceLocation aegis = Skylla.id("aegis");
+            ResourceLocation tailwind = Skylla.id("tailwind");
+            ClientRuneStatusCache.accept(now, java.util.Map.of(aegis, 200L), java.util.Map.of(aegis, 200L));
+            long rev1 = ClientRuneStatusCache.revision();
+            helper.assertTrue(rev1 > rev0, "accept() must bump revision");
+            // Same game tick packet replaces Aegis with Tailwind — HUD memo key must observe it immediately.
+            ClientRuneStatusCache.accept(now, java.util.Map.of(tailwind, 120L), java.util.Map.of(tailwind, 120L));
+            long rev2 = ClientRuneStatusCache.revision();
+            helper.assertTrue(rev2 > rev1
+                            && ClientRuneStatusCache.remainingCooldownTicks(aegis, now) == 0L
+                            && ClientRuneStatusCache.remainingCooldownTicks(tailwind, now) == 120L,
+                    "Same-tick sync packet must invalidate HUD memoization via revision()");
+            long rev3 = ClientRuneStatusCache.revision();
+            ClientRuneStatusCache.clear();
+            helper.assertTrue(ClientRuneStatusCache.revision() > rev3 && !ClientRuneStatusCache.isSynced(),
+                    "clear() must bump revision and reset sync state");
+
+            ClientRuneStatusCache.accept(now,
+                    java.util.Map.of(aegis, 200L, tailwind, 120L),
+                    java.util.Map.of(aegis, 200L, tailwind, 120L));
+            AbilityTuning tuning = AbilityTuning.defaults();
+            ResourceLocation berserker = SkyllaRunes.id("berserker", 3);
+            ResourceLocation tailwind1 = SkyllaRunes.id("tailwind", 1);
+            RuneLevelSpec twSpec = tuning.specFor(tailwind1);
+            MobEffectInstance speedSurge = new MobEffectInstance(
+                    MobEffects.MOVEMENT_SPEED, Math.max(2, twSpec.durationTicks() - 10), twSpec.amplifier());
+            java.util.List<ResourceLocation> loadout = java.util.List.of(aegis, tailwind1, berserker);
+
+            var none = RuneLiveStatus.collect(loadout, tuning, true, now,
+                    e -> e == MobEffects.MOVEMENT_SPEED ? speedSurge : null, 6.0F, 20.0F, true, 0);
+            helper.assertTrue(none.isEmpty(), "kindMask=0 must hide every chip");
+
+            var surgesOnly = RuneLiveStatus.collect(loadout, tuning, true, now,
+                    e -> e == MobEffects.MOVEMENT_SPEED ? speedSurge : null, 6.0F, 20.0F, true, 0b001);
+            helper.assertTrue(surgesOnly.size() == 1 && surgesOnly.get(0).kind() == RuneLiveStatus.Kind.SURGE
+                            && surgesOnly.get(0).familyId().equals(tailwind),
+                    "Surge-only mask must show just the active Tailwind surge, got " + surgesOnly);
+
+            var cdsOnly = RuneLiveStatus.collect(loadout, tuning, true, now,
+                    e -> e == MobEffects.MOVEMENT_SPEED ? speedSurge : null, 6.0F, 20.0F, true, 0b010);
+            helper.assertTrue(cdsOnly.size() == 2
+                            && cdsOnly.stream().allMatch(en -> en.kind() == RuneLiveStatus.Kind.COOLDOWN)
+                            && cdsOnly.stream().anyMatch(en -> en.familyId().equals(tailwind) && en.remainingTicks() == 120L),
+                    "Disabling surges must let Tailwind fall through to its ticking cooldown: " + cdsOnly);
+
+            var stancesOnly = RuneLiveStatus.collect(loadout, tuning, true, now,
+                    e -> e == MobEffects.MOVEMENT_SPEED ? speedSurge : null, 6.0F, 20.0F, true, 0b100);
+            helper.assertTrue(stancesOnly.size() == 1 && stancesOnly.get(0).kind() == RuneLiveStatus.Kind.STANCE,
+                    "Stance-only mask must show just low-HP Berserker");
+
+            // Default 7-arg overload remains identical to mask=0b111.
+            var legacy = RuneLiveStatus.collect(loadout, tuning, true, now,
+                    e -> e == MobEffects.MOVEMENT_SPEED ? speedSurge : null, 6.0F, 20.0F, true);
+            var maskedAll = RuneLiveStatus.collect(loadout, tuning, true, now,
+                    e -> e == MobEffects.MOVEMENT_SPEED ? speedSurge : null, 6.0F, 20.0F, true, 0b111);
+            helper.assertTrue(legacy.equals(maskedAll), "7-arg collect must delegate to mask=0b111");
+        } finally {
+            ClientRuneStatusCache.clear();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v23_tree_camera_hard_bounds_target_and_fling(final GameTestHelper helper) {
+        TreeCamera cam = new TreeCamera();
+        cam.snapTo(0.0D, 0.0D, 1.0D);
+        // Hold D (pan right) far past the hard boundary, then verify reverse input responds immediately.
+        for (int i = 0; i < 600; i++) {
+            cam.panKeyboard(-1200.0D, 0.0D, 0.1D);
+            cam.step(0.1D, false);
+        }
+        double tr = Math.hypot(cam.targetX(), cam.targetY());
+        double cr = Math.hypot(cam.x(), cam.y());
+        helper.assertTrue(tr <= TreeCamera.HARD_RADIUS + 1.0E-6D && cr <= TreeCamera.HARD_RADIUS + 1.0E-6D,
+                "Both camera position and target must stay inside HARD_RADIUS (target r=" + tr + ", pos r=" + cr + ")");
+        double beforeX = cam.targetX();
+        cam.panKeyboard(600.0D, 0.0D, 0.05D);
+        helper.assertTrue(cam.targetX() < beforeX - 20.0D,
+                "Reverse pan at the wall must move the target inward on the very first frame (no pan debt)");
+
+        // Outward fling into the wall must cancel outward radial velocity instead of pinning in place.
+        TreeCamera fling = new TreeCamera();
+        fling.snapTo(TreeCamera.HARD_RADIUS - 2.0D, 0.0D, 1.0D);
+        fling.beginDrag();
+        fling.dragBy(-400.0D, 0.0D, 0.016D);
+        fling.endDrag(true);
+        double prevR = Math.hypot(fling.x(), fling.y());
+        for (int i = 0; i < 10; i++) {
+            fling.step(0.016D, false);
+            double r = Math.hypot(fling.x(), fling.y());
+            helper.assertTrue(r <= TreeCamera.HARD_RADIUS + 1.0E-6D,
+                    "Fling position must stay clamped at HARD_RADIUS");
+            if (prevR >= TreeCamera.HARD_RADIUS - 1.0E-6D) {
+                helper.assertTrue(r <= prevR + 1.0E-9D,
+                        "Once at the hard wall, outward fling velocity must be cancelled (r grew " + prevR + " -> " + r + ")");
+            }
+            prevR = r;
+        }
+        helper.assertTrue(prevR >= TreeCamera.HARD_RADIUS - 1.0E-6D,
+                "Strong outward fling should reach the hard wall within 10 frames");
+        double flingTargetX = fling.targetX();
+        fling.panKeyboard(600.0D, 0.0D, 0.05D);
+        helper.assertTrue(fling.targetX() < flingTargetX - 20.0D,
+                "Reverse pan immediately after hitting the wall with a fling must respond on frame 1");
+        double settledR = prevR;
+        for (int i = 0; i < 120; i++) {
+            fling.step(0.05D, false);
+        }
+        helper.assertTrue(settledR <= TreeCamera.HARD_RADIUS + 1.0E-6D
+                        && Math.hypot(fling.x(), fling.y()) <= settledR + 1.0E-6D,
+                "Cancelled outward fling must spring back inward, never drift further outward");
+
+        // Zooming far out near a screen corner must not leave targetX/targetY outside HARD_RADIUS after step.
+        TreeCamera zoomCam = new TreeCamera();
+        zoomCam.snapTo(1500.0D, 1500.0D, 2.0D);
+        zoomCam.zoomAt(0.0D, 0.0D, 400.0D, 300.0D, 0.05D);
+        zoomCam.step(0.016D, false);
+        helper.assertTrue(Math.hypot(zoomCam.targetX(), zoomCam.targetY()) <= TreeCamera.HARD_RADIUS + 1.0E-6D,
+                "Extreme zoom-out must clamp target inside HARD_RADIUS on the first step");
+        helper.succeed();
+    }
 }

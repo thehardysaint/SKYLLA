@@ -6,7 +6,6 @@ import com.hardysaint.skylla.client.keybind.SkyllaKeyBindings;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
-import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
@@ -40,11 +39,8 @@ public final class SkyllaClientEvents {
 
     @SubscribeEvent
     public static void onRenderGuiPre(final RenderGuiEvent.Pre event) {
-        UiClock.onFrameStart();
-    }
-
-    @SubscribeEvent
-    public static void onScreenRenderPre(final ScreenEvent.Render.Pre event) {
+        // Forge fires RenderGuiEvent.Pre on every rendered frame (including while any Screen is open).
+        // Advancing again from ScreenEvent.Render.Pre could overwrite dt after a slow Screen init/resize.
         UiClock.onFrameStart();
     }
 
@@ -57,5 +53,6 @@ public final class SkyllaClientEvents {
         SkillTreeView.clearSessionCamera();
         SkyllaHudOverlay.resetAnimations();
         UiClock.reset();
+        ClientLang.clear();
     }
 }

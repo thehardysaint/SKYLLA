@@ -77,8 +77,6 @@ public final class SkillTreeView implements MenuView {
     private static final int F_DISABLED = 1 << 7;
     private static final int F_MYTHICAL = 1 << 8;
 
-    private static final String NEXUS_PLAIN = Component.translatable("gui.skylla.tree.nexus").getString();
-    private static final String ACTIVE_PLAIN = Component.translatable("state.skylla.active").getString();
 
     private static boolean sessionCameraValid;
     private static double sessionCamX;
@@ -1011,20 +1009,25 @@ public final class SkillTreeView implements MenuView {
         // Gather visible nodes & advance their springs ONCE per frame.
         collectVisibleNodes(vpCx, vpCy, zoom, worldMinX, worldMinY, worldMaxX, worldMaxY, timeSec, reduced, dt);
 
-        // Opaque deep-space floor emitted with the preceding SOLID shell pass (0 extra draw calls).
-        GuiDraw.rect(g, viewport.x(), viewport.y(), viewport.right(), viewport.bottom(), RuneTheme.CANVAS_BG);
+        boolean fx = SkyllaClientConfig.atmosphereFx();
+        // Deep-space floor honors adjustable menu opacity (live world can show through the constellation).
+        GuiDraw.rect(g, viewport.x(), viewport.y(), viewport.right(), viewport.bottom(), RuneTheme.surface(RuneTheme.CANVAS_BG));
         GuiDraw.withScissor(g, viewport.x(), viewport.y(), viewport.right(), viewport.bottom(), () -> {
-            // Pass A: deep-space eldritch nebula veils (1 draw call: additive nebula_veil)
-            renderNebulaVeils(g, vpCx, vpCy, zoom, timeSec, reduced);
+            if (fx) {
+                // Pass A: deep-space eldritch nebula veils (1 draw call: additive nebula_veil)
+                renderNebulaVeils(g, vpCx, vpCy, zoom, timeSec, reduced);
+            }
             // Pass B: solid starfield lattice + LOD grid + tier orbit rings (1 draw call: SOLID)
             renderStarfield(g, vpCx, vpCy, zoom, timeSec, reduced);
             renderGridAndOrbits(g, vpCx, vpCy, zoom);
             // Pass C: ambient spoke glows + active/owned/hover node bloom (1 draw call: additive soft_glow)
             renderNodeGlows(g, vpCx, vpCy, zoom, timeSec);
-            // Pass D: Nexus counter-rotating rune halos & ley-line pulse waves behind edges (1 draw call: halo_rune)
-            renderNexusBackHalos(g, vpCx, vpCy, zoom, timeSec, reduced);
-            // Pass E: parallax star dust, star knots, and comet flows along owned/active edges (1 draw call: star_dust)
-            renderDustAndComets(g, vpCx, vpCy, zoom, worldMinX, worldMinY, worldMaxX, worldMaxY, timeSec, reduced);
+            if (fx) {
+                // Pass D: Nexus counter-rotating rune halos & ley-line pulse waves behind edges (1 draw call: halo_rune)
+                renderNexusBackHalos(g, vpCx, vpCy, zoom, timeSec, reduced);
+                // Pass E: parallax star dust, star knots, and comet flows along owned/active edges (1 draw call: star_dust)
+                renderDustAndComets(g, vpCx, vpCy, zoom, worldMinX, worldMinY, worldMaxX, worldMaxY, timeSec, reduced);
+            }
             // Pass F: miter-joined bezier edges + dark underlays (1 draw call: SOLID)
             renderEdges(g, vpCx, vpCy, zoom, worldMinX, worldMinY, worldMaxX, worldMaxY, timeSec);
             // Pass G: octagonal medallion discs + Nexus sigil (2 draw calls: oct_disc, nexus_sigil)
@@ -1034,12 +1037,14 @@ public final class SkillTreeView implements MenuView {
             // Pass I: octagonal rarity rings (1 draw call: oct_ring)
             renderNodeRings(g, zoom);
             // Pass J: Mythical-V coronae (1 draw call: corona_spikes) + rune halos (1: halo_rune) + reticles (1: rune_reticle)
-            renderCoronaeAndReticles(g, vpCx, vpCy, zoom, timeSec, reduced);
+            renderCoronaeAndReticles(g, vpCx, vpCy, zoom, timeSec, reduced, fx);
             // Pass K: crisp vector accents — small rings, active arcs, match pulses, pips (1 draw call: SOLID)
             renderVectorAccents(g, vpCx, vpCy, zoom, timeSec, reduced);
-            // Pass L: cinematic edge vignette over world geometry, below labels (1 draw call: vignette)
-            GuiDraw.sprite(g, RuneTheme.TEX_VIGNETTE, viewport.x(), viewport.y(), viewport.w(), viewport.h(),
-                    128, 128, RuneTheme.withAlpha(0xFFFFFFFF, 175));
+            if (SkyllaClientConfig.treeVignette()) {
+                // Pass L: cinematic edge vignette over world geometry, below labels (1 draw call: vignette)
+                GuiDraw.sprite(g, RuneTheme.TEX_VIGNETTE, viewport.x(), viewport.y(), viewport.w(), viewport.h(),
+                        128, 128, RuneTheme.withAlpha(0xFFFFFFFF, 175));
+            }
             // Pass M: label backplates (SOLID) then ALL label strings consecutively (1–2 font draw calls)
             prepareLabels(vpCx, vpCy, zoom, worldMinX, worldMinY, worldMaxX, worldMaxY, timeSec);
             renderLabelBackplates(g);
@@ -1567,7 +1572,8 @@ public final class SkillTreeView implements MenuView {
     /** Pass J: Mythical-V spike coronae, rune-band halos, selection shockwave, and hover/select reticles. */
     private void renderCoronaeAndReticles(
             final GuiGraphics g, final double vpCx, final double vpCy, final double zoom,
-            final double timeSec, final boolean reduced) {
+            final double timeSec, final boolean reduced, final boolean fx) {
+        if (fx) {
         // J1: corona_spikes (Nexus heart + discovered/owned Mythical-V keystones).
         for (int i = 0; i < visCount; i++) {
             int flags = visFlags[i];
@@ -1630,7 +1636,9 @@ public final class SkillTreeView implements MenuView {
             }
         }
 
-        // J3: targeting reticles on hovered & selected nodes (spring-snapped brackets).
+        }
+
+        // J3: targeting reticles on hovered & selected nodes (spring-snapped brackets — always drawn).
         for (int i = 0; i < visCount; i++) {
             int flags = visFlags[i];
             if ((flags & (F_HOVERED | F_SELECTED)) == 0) {
@@ -1789,7 +1797,7 @@ public final class SkillTreeView implements MenuView {
             String sub = null;
             int subColor = RuneTheme.TEXT_MUTED;
             if (node.kind() == SkillTreeNode.Kind.NEXUS) {
-                label = NEXUS_PLAIN;
+                label = com.hardysaint.skylla.client.ClientLang.tr("gui.skylla.tree.nexus");
                 color = RuneTheme.ACCENT_PURPLE;
                 sub = nexusSubText;
                 subColor = RuneTheme.STATUS_ACTIVE;
@@ -1815,7 +1823,7 @@ public final class SkillTreeView implements MenuView {
                     sub = row.priceTag();
                     subColor = profile.runicCoins() >= vis.storePrice() ? RuneTheme.COIN_GOLD : RuneTheme.DANGER;
                 } else if ((flags & F_ACTIVE) != 0 && zoom >= 0.34D) {
-                    sub = ACTIVE_PLAIN;
+                    sub = com.hardysaint.skylla.client.ClientLang.tr("state.skylla.active");
                     subColor = RuneTheme.STATUS_ACTIVE;
                 }
             }
