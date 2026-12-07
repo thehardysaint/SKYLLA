@@ -783,11 +783,11 @@ public final class RuneInspectorPanel {
                 return true;
             }
             if (block instanceof LevelTrackBlock lt) {
-                for (int i = 0; i < lt.tiers().size(); i++) {
-                    int cx = baseX + i * LevelTrackBlock.CELL_W + 10;
+                for (int t = 0; t < lt.tiers().size(); t++) {
+                    int cx = baseX + t * LevelTrackBlock.CELL_W + 10;
                     if (GuiDraw.inside(mouseX, mouseY, cx - 12, y + 12, 24, 18)) {
                         host.playUiClick(0.95F);
-                        host.inspectorNavigate(lt.tiers().get(i).runeId());
+                        host.inspectorNavigate(lt.tiers().get(t).runeId());
                         return true;
                     }
                 }
