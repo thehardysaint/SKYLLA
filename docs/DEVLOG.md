@@ -802,3 +802,20 @@ works without weakening any server-authoritative gameplay/economy rule.
   `v22_atmosphere_math_lattice_and_envelopes`: `cometTailT(headT, k, 4, 0.085)` trails *behind* the head
   (`k=0` is head, increasing `k` subtracts `frac * tailFraction`), while the test asserted non-decreasing
   samples. Assertion corrected to non-increasing and `<= headT`.
+- `51d3043` (Build **`47750602840`** push & **`47750608370`** PR #9): **PASS** — static checks
+  (`119 Java classes`), clean build, and **`All 61 required tests passed :)`** on both runs.
+- PR #9 merged into `main` @ **`bccf6dc`** (main Build **`47750898727`** **PASS**); annotated tag
+  **`v0.2.2`** pushed on `bccf6dc`; Release **`47750916008`** **SUCCESS** — static checks, clean build,
+  **`All 61 required tests passed :)`**, `verify_release_jar.py` jar audit (manifest/`mods.toml` `0.2.2`,
+  120 runes + 8 sigils + 5 chests, 11 tree sprites with exact dimensions, 134-slot atlas PNG/index UV
+  bounds, all new render/atlas/spring classes), published **`skylla-0.2.2-forge-1.20.1.jar`
+  (981,249 bytes)** + `.sha256` (100 bytes), both `uploaded`, at
+  `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.2`.
+- Manual in-client OpenGL visual QA (pan/zoom across `0.12x`–`2.40x`, resource-pack reloads, GUI scales
+  1–4, Reduced Motion toggle, and high-refresh monitors) remains recommended before CurseForge featuring.
+- **Post-release CI flake fixed (test-only, no jar change):** PR #10 docs run `47751283870` exposed a
+  pre-existing ~2.58% flake in `multiplayer_pvp_isolation_and_death_clone_after_chests`: Bob opens his own
+  Worn Chest (`skylla:aegis` weight `4/155`), and the final assertion required
+  `!bobProfile.isOwned(AEGIS_ID)`. Now snapshots `bobOwnedBeforeAliceAegis` right before Alice's Aegis III
+  unlock and asserts Bob's owned set is unchanged and lacks `aegis3` — strictly stronger and deterministic.
+
