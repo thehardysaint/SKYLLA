@@ -934,7 +934,7 @@ works without weakening any server-authoritative gameplay/economy rule.
   scales 1–4 & window resize, Glass/Minimal HUD against bright sky & caves, F3 auto-hide, live-world
   backdrop in singleplayer & multiplayer, language switching without restart, and rebound menu/inventory keys.
 
-### Release Constellation Posters (v0.0.1 – v0.2.3)
+### Release Constellation Posters (v0.0.1 – v0.2.4)
 - Added `tools/render_release_trees.py` (Pillow + NumPy): renders a giant **3200×1800** rune-constellation poster
   per release tag using that tag's real Java catalog (`SkyllaRunes` / `RuneCatalog` / `RuneCategories`), exact
   `SkillTreeGraph` + `SkillTreeEdge` + 72-iteration relaxation math, real tag sprites (`runes/`, `categories/`,
@@ -943,14 +943,15 @@ works without weakening any server-authoritative gameplay/economy rule.
   `v0.0.3` pentagonal 5-chest fate wheel + odds table; `v0.1.0` 6-rune / 4-category rose; `v0.1.1` Sealed Tome
   orbit + first Aegis/Bloodrush HUD chips; `v0.2.0` 11-node tree + live minimap; `v0.2.1` clean 129-node astral
   chart; `v0.2.2` Abyssal nebula veils, twin Nexus halos & Mythical-V spike coronae; `v0.2.3` translucent glass
-  Rune Menu over a live-world twilight valley + low-opacity horizontal Glass HUD dock.
+  Rune Menu over a live-world twilight valley + low-opacity horizontal Glass HUD dock; `v0.2.4` ice-cyan
+  zero-freeze hotfix accents over the glass UI with a `67/67 GAMETESTS` performance highlights card.
 - Bundled OFL Cinzel & Inter fonts + licenses under `tools/fonts/` for deterministic offline CI rendering;
   added `tools/sync_release_art.py` (stdlib, idempotent asset upload + verbatim-preserving notes embed).
 - `release.yml` now stages `skylla-v<version>-constellation.png` automatically on every future release;
   `release-art-backfill.yml` (`workflow_dispatch`) uploads & embeds posters across all existing releases and
   verifies `state == uploaded` + embedded body link for every tag.
 
-### Post-v0.2.3 Hotfix — Rune Menu / HUD Open Freeze & Frame-Time Churn (Unreleased)
+### v0.2.4 — Rune Menu / HUD Open Freeze & Frame-Time Churn Hotfix
 - **Symptom:** pressing `L` (Rune Menu, default Constellation view) caused a multi-hundred-ms render-thread
   stall on open and heavy frame drops / apparent whole-screen freezes while the menu or ⚙ Preferences stayed open.
   Diagnosis found no infinite loop; the stall was cumulative open-time work + per-frame CPU/GPU/disk churn
@@ -995,3 +996,12 @@ works without weakening any server-authoritative gameplay/economy rule.
   `v23_menu_overdraw_culling_lattice_cap_and_ambient_gate`); `build.yml`/`release.yml` `--expected 67`;
   `verify_release_jar.py` requires `SkillTreeGraphCache.class` + `RuneUiStateCache.class`. Protocol `"7"` and
   profile schema `2` unchanged; zero balance changes.
+- **Hotfix CI verification:** `aee3497` compiled main sources + `reobfJar` cleanly and caught one test-only missing
+  qualification (`java.util.List.of`, matching `SkyllaGameTests` FQN style); fixed in `78076a2`. PR #15 Build
+  **`47843413234`** & push Build **`47843400768`** **SUCCESS** — static checks (`121 Java classes`), clean build
+  (`skylla-0.2.3-forge-1.20.1.jar`, 1,023,869 B), **`All 67 required tests passed :)`**. Merged into `main` @
+  **`cff9421`** (main Build **`47844075288`** **SUCCESS**).
+- **v0.2.4 release prep:** `gradle.properties` `mod_version=0.2.4`, `releases/v0.2.4/release-notes.md` +
+  pre-inspected `constellation.png`, `v0.2.4` poster metadata in `tools/render_release_trees.py`, `v0.2.4` added to
+  `tools/sync_release_art.py` `DEFAULT_TAGS` and `release-art-backfill.yml` defaults, README current-release &
+  67-GameTest references updated. Release run / jar & poster sizes recorded below once `release.yml` publishes.
