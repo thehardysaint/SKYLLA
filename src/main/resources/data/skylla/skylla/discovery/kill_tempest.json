@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:tempest",
+  "entities": [
+    "minecraft:drowned"
+  ],
+  "chance_percent": 1.5
+}

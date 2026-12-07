@@ -32,7 +32,8 @@ import java.util.Set;
  * unit test and serialize.</p>
  */
 public final class PlayerRuneProfile {
-    public static final int SCHEMA_VERSION = 1;
+    /** v2: leveled runes (I–V); v1 saves migrate legacy IDs to matching-power tiers on load. */
+    public static final int SCHEMA_VERSION = 2;
 
     private static final String KEY_SCHEMA_VERSION = "SchemaVersion";
     private static final String KEY_COINS = "RunicCoins";
@@ -99,6 +100,40 @@ public final class PlayerRuneProfile {
 
     public boolean isOwned(final ResourceLocation runeId) {
         return runeId != null && ownedRunes.contains(runeId);
+    }
+
+    /**
+     * Highest owned level (1..5) in the same rune family, or 0 when none is owned. Unknown external
+     * runes without catalog levels return {@link Integer#MAX_VALUE} only when that exact ID is owned.
+     */
+    public int highestOwnedLevelInFamily(final ResourceLocation runeId) {
+        if (runeId == null || ownedRunes.isEmpty()) {
+            return 0;
+        }
+        if (ownedRunes.contains(runeId) && com.hardysaint.skylla.rune.RuneCatalog.levelOf(runeId) <= 0) {
+            return Integer.MAX_VALUE;
+        }
+        ResourceLocation familyKey = com.hardysaint.skylla.rune.RuneCatalog.familyKeyOf(runeId);
+        int best = 0;
+        for (ResourceLocation owned : ownedRunes) {
+            if (familyKey.equals(com.hardysaint.skylla.rune.RuneCatalog.familyKeyOf(owned))) {
+                int lvl = com.hardysaint.skylla.rune.RuneCatalog.levelOf(owned);
+                best = Math.max(best, lvl > 0 ? lvl : Integer.MAX_VALUE);
+            }
+        }
+        return best;
+    }
+
+    /**
+     * True when this exact rune or any higher level of its family is already owned. Tomes, Rune Chests,
+     * and the Rune Store treat lower-tier drops as duplicates so progression never moves backwards.
+     */
+    public boolean ownsEqualOrHigherTier(final ResourceLocation runeId) {
+        if (isOwned(runeId)) {
+            return true;
+        }
+        int targetLevel = com.hardysaint.skylla.rune.RuneCatalog.levelOf(runeId);
+        return targetLevel > 0 && highestOwnedLevelInFamily(runeId) >= targetLevel;
     }
 
     public boolean isExplicitlyActive(final ResourceLocation runeId) {
@@ -175,7 +210,16 @@ public final class PlayerRuneProfile {
             if (activeRunes.contains(runeId)) {
                 return ActivationResult.ALREADY_IN_STATE;
             }
+            // One active rune per family: activating Lifesteal IV replaces Lifesteal II without
+            // consuming an extra slot or failing a full-slot check mid-swap.
+            ResourceLocation familyKey = com.hardysaint.skylla.rune.RuneCatalog.familyKeyOf(runeId);
+            boolean swapped = activeRunes.removeIf(existing ->
+                    !existing.equals(runeId)
+                            && com.hardysaint.skylla.rune.RuneCatalog.familyKeyOf(existing).equals(familyKey));
             if (maxActiveRunes >= 0 && activeRunes.size() >= maxActiveRunes) {
+                if (swapped) {
+                    touch();
+                }
                 return ActivationResult.MAX_ACTIVE_REACHED;
             }
             activeRunes.add(runeId);
@@ -189,20 +233,35 @@ public final class PlayerRuneProfile {
         return ActivationResult.DEACTIVATED;
     }
 
-    /** Re-enforces subset invariants and active-slot cap (e.g. after config changes or NBT load). */
+    /** Re-enforces subset invariants, one-active-per-family, and active-slot cap. */
     public boolean normalize(final int maxActiveRunes) {
         boolean changed = discoveredRunes.addAll(ownedRunes);
         changed |= activeRunes.retainAll(ownedRunes);
-        if (maxActiveRunes >= 0 && activeRunes.size() > maxActiveRunes) {
-            int kept = 0;
-            var iterator = activeRunes.iterator();
-            while (iterator.hasNext()) {
-                iterator.next();
-                if (kept++ >= maxActiveRunes) {
-                    iterator.remove();
-                    changed = true;
-                }
+
+        // Deduplicate families (highest level wins) and order highest-level first before slot trimming.
+        java.util.List<ResourceLocation> ordered = new java.util.ArrayList<>(activeRunes);
+        ordered.sort(java.util.Comparator
+                .comparingInt((ResourceLocation id) -> com.hardysaint.skylla.rune.RuneCatalog.levelOf(id))
+                .reversed()
+                .thenComparing(ResourceLocation::toString));
+        Set<ResourceLocation> kept = new LinkedHashSet<>();
+        Set<ResourceLocation> seenFamilies = new java.util.HashSet<>();
+        for (ResourceLocation id : ordered) {
+            ResourceLocation family = com.hardysaint.skylla.rune.RuneCatalog.familyKeyOf(id);
+            if (!seenFamilies.add(family)) {
+                changed = true;
+                continue;
             }
+            if (maxActiveRunes >= 0 && kept.size() >= maxActiveRunes) {
+                changed = true;
+                continue;
+            }
+            kept.add(id);
+        }
+        if (!kept.equals(activeRunes)) {
+            activeRunes.clear();
+            activeRunes.addAll(kept);
+            changed = true;
         }
         if (changed) {
             touch();
@@ -321,6 +380,12 @@ public final class PlayerRuneProfile {
         readIds(tag.getList(KEY_OWNED, Tag.TAG_STRING), ownedRunes);
         readIds(tag.getList(KEY_ACTIVE, Tag.TAG_STRING), activeRunes);
 
+        boolean migrated = false;
+        int savedSchema = tag.contains(KEY_SCHEMA_VERSION, Tag.TAG_INT) ? tag.getInt(KEY_SCHEMA_VERSION) : 1;
+        if (savedSchema < 2) {
+            migrated = migrateLegacyV1Ids();
+        }
+
         if (tag.contains(KEY_PROGRESS, Tag.TAG_COMPOUND)) {
             CompoundTag progress = tag.getCompound(KEY_PROGRESS);
             for (String key : progress.getAllKeys()) {
@@ -334,11 +399,52 @@ public final class PlayerRuneProfile {
 
         // Always repair invariants on load, even if NBT was hand-edited or came from an older schema.
         // Preserve exact saved revision on clean loads; bump only if invariant repair changed state.
-        if (normalize(-1)) {
+        boolean repaired = normalize(-1);
+        if (migrated || repaired) {
             revision = saturatingAdd(savedRevision, 1L);
         } else {
             revision = savedRevision;
         }
+    }
+
+    /**
+     * Upgrades v0.2.0 (schema 1) rune ownership/activation to the leveled tier matching its old power
+     * (e.g. old 2% full-heal Shura -> Shura V; old 50% Aegis -> Aegis III). Discovery history retains
+     * both the base inscription and the upgraded tier so collection progress never regresses.
+     */
+    private boolean migrateLegacyV1Ids() {
+        Map<ResourceLocation, ResourceLocation> upgrades =
+                com.hardysaint.skylla.rune.RuneCatalog.legacyV1Upgrades();
+        boolean changed = false;
+        Set<ResourceLocation> migratedOwned = new LinkedHashSet<>();
+        for (ResourceLocation id : ownedRunes) {
+            ResourceLocation upgraded = upgrades.get(id);
+            if (upgraded != null) {
+                migratedOwned.add(upgraded);
+                discoveredRunes.add(id);
+                discoveredRunes.add(upgraded);
+                changed = true;
+            } else {
+                migratedOwned.add(id);
+            }
+        }
+        Set<ResourceLocation> migratedActive = new LinkedHashSet<>();
+        for (ResourceLocation id : activeRunes) {
+            ResourceLocation upgraded = upgrades.get(id);
+            if (upgraded != null) {
+                migratedActive.add(upgraded);
+                changed = true;
+            } else {
+                migratedActive.add(id);
+            }
+        }
+        if (changed) {
+            ownedRunes.clear();
+            ownedRunes.addAll(migratedOwned);
+            activeRunes.clear();
+            activeRunes.addAll(migratedActive);
+        }
+        return changed;
     }
 
     private void touch() {

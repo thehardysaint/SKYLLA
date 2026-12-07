@@ -22,6 +22,10 @@ public final class RuneCategories {
     public static final RuneCategory SOUL = register(new RuneCategory(Skylla.id("soul"), 0xA97BFF, 20));
     public static final RuneCategory FURY = register(new RuneCategory(Skylla.id("fury"), 0xF0783C, 30));
     public static final RuneCategory BULWARK = register(new RuneCategory(Skylla.id("bulwark"), 0x6FB7D6, 40));
+    public static final RuneCategory STORM = register(new RuneCategory(Skylla.id("storm"), 0x7CC7FF, 50));
+    public static final RuneCategory VENOM = register(new RuneCategory(Skylla.id("venom"), 0x7CE38B, 60));
+    public static final RuneCategory GALE = register(new RuneCategory(Skylla.id("gale"), 0x9EE8E2, 70));
+    public static final RuneCategory ASTRAL = register(new RuneCategory(Skylla.id("astral"), 0xF49AC2, 80));
 
     private RuneCategories() {
     }

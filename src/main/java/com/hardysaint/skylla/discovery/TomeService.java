@@ -75,7 +75,7 @@ public final class TomeService {
         }
 
         Component runeName = Component.translatable(def.translationKey()).withStyle(def.rarity().chatFormatting());
-        if (profile.isOwned(runeId)) {
+        if (profile.ownsEqualOrHigherTier(runeId)) {
             long salvage = SkyllaConfig.tomeAllowDuplicateSalvage()
                     ? SkyllaConfig.tomeSalvageCoins(RuneMetadataService.storePrice(def))
                     : 0L;

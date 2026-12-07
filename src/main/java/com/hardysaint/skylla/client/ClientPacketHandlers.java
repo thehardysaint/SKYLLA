@@ -34,6 +34,6 @@ public final class ClientPacketHandlers {
     }
 
     public static void handleRuneStatusSync(final S2CSyncRuneStatusPacket packet) {
-        ClientRuneStatusCache.accept(packet.serverGameTime(), packet.aegisCooldownTicks());
+        ClientRuneStatusCache.accept(packet.serverGameTime(), packet.cooldowns(), packet.totalCooldowns());
     }
 }

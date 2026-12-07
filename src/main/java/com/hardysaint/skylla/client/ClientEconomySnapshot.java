@@ -89,17 +89,17 @@ public record ClientEconomySnapshot(
     public static ClientEconomySnapshot unsynced() {
         return new ClientEconomySnapshot(
                 false, false, false, false, false, true, true, false, 1.0D,
-                Map.of(), List.of(), Map.of(), Set.of(), Set.of(), AbilityTuning.fromServerConfig());
+                Map.of(), List.of(), Map.of(), Set.of(), Set.of(), AbilityTuning.defaults());
     }
 
-    /** Authoritative activation rule when synced; local config fallback before first sync. */
+    /** Authoritative activation rule when synced; default activation-on before first sync. */
     public boolean requireActivation() {
-        return synced ? tuning.requireActivation() : com.hardysaint.skylla.config.SkyllaConfig.requireActivation();
+        return synced ? tuning.requireActivation() : true;
     }
 
-    /** Server-synced tuning for stat lines/HUD/tooltips when synced; local defaults otherwise. */
+    /** Server-synced tuning for stat lines/HUD/tooltips when synced; pure catalog defaults otherwise. */
     public AbilityTuning displayTuning() {
-        return synced ? tuning : AbilityTuning.fromServerConfig();
+        return synced ? tuning : AbilityTuning.defaults();
     }
 
     public Optional<S2CSyncEconomyPacket.ChestTierInfo> chestTier(final ResourceLocation tierId) {

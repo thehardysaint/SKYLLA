@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:berserker",
+  "entities": [
+    "minecraft:piglin_brute"
+  ],
+  "chance_percent": 4.0
+}

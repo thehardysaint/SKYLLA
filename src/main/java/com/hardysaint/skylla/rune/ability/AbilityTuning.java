@@ -1,66 +1,96 @@
 package com.hardysaint.skylla.rune.ability;
 
 import com.hardysaint.skylla.config.SkyllaConfig;
+import com.hardysaint.skylla.rune.RuneCatalog;
+import com.hardysaint.skylla.rune.RuneFamily;
+import com.hardysaint.skylla.rune.RuneLevelSpec;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Immutable snapshot of server ability & activation tuning mirrored to clients in
  * {@link com.hardysaint.skylla.network.packet.S2CSyncEconomyPacket} so GUI stat lines, projectile notes,
- * activation buttons, HUD bars, and Sealed Rune tooltips never read a remote client's local config file.
+ * activation buttons, HUD bars, and Sealed Rune tooltips display exact server numbers for all 120 runes.
  *
  * <p>Server combat logic always reads {@link SkyllaConfig} directly; this snapshot exists purely for
- * presentation and preview. All decoded values are clamped to the same bounds as the server spec.</p>
+ * presentation and preview. Decoded specs are defensively clamped by {@link RuneLevelSpec}.</p>
  */
 public record AbilityTuning(
         boolean requireActivation,
-        double lifestealHealingPerHit,
-        boolean lifestealAllowProjectiles,
-        double shuraActivationChancePercent,
-        boolean shuraAllowProjectiles,
-        double executionBonusDamagePercent,
-        double executionHealthThresholdPercent,
-        boolean executionAllowProjectiles,
-        int bloodrushSpeedAmplifier,
-        int bloodrushStrengthAmplifier,
-        int bloodrushDurationTicks,
-        boolean bloodrushAllowProjectiles,
-        double aegisTriggerMaxHealthPercent,
-        double aegisAbsorbPercent,
-        long aegisCooldownTicks,
-        double stoneguardDamageReductionPercent,
+        Map<ResourceLocation, RuneLevelSpec> specs,
+        Set<ResourceLocation> projectileFamilies,
+        double maxTotalDamageReductionPercent,
         boolean tomeAllowDuplicateSalvage,
         int tomeSalvagePercentOfStorePrice,
         long tomeMinimumSalvageCoins
 ) {
+    public static final int MAX_SPECS = 4096;
+
+    public AbilityTuning {
+        specs = specs == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(specs));
+        projectileFamilies = projectileFamilies == null
+                ? Set.of() : Collections.unmodifiableSet(new LinkedHashSet<>(projectileFamilies));
+        maxTotalDamageReductionPercent = SkyllaConfig.clampDouble(maxTotalDamageReductionPercent, 50.0D, 90.0D);
+        tomeSalvagePercentOfStorePrice = Math.max(0, Math.min(100, tomeSalvagePercentOfStorePrice));
+        tomeMinimumSalvageCoins = Math.max(0L, Math.min(1_000_000_000L, tomeMinimumSalvageCoins));
+    }
+
+    /** Builds the authoritative snapshot from loaded server config (falls back to defaults pre-load). */
     public static AbilityTuning fromServerConfig() {
+        Map<ResourceLocation, RuneLevelSpec> resolved = new LinkedHashMap<>();
+        Set<ResourceLocation> projectiles = new LinkedHashSet<>();
+        for (RuneFamily family : RuneCatalog.families()) {
+            if (SkyllaConfig.allowProjectiles(RuneCatalog.runeId(family.id(), 1))) {
+                projectiles.add(family.id());
+            }
+            for (int lvl = 1; lvl <= RuneLevelSpec.MAX_LEVEL; lvl++) {
+                ResourceLocation id = RuneCatalog.runeId(family.id(), lvl);
+                resolved.put(id, SkyllaConfig.effectiveSpec(id));
+            }
+        }
         return new AbilityTuning(
                 SkyllaConfig.requireActivation(),
-                SkyllaConfig.lifestealHealingPerHit(),
-                SkyllaConfig.lifestealAllowProjectiles(),
-                SkyllaConfig.shuraActivationChancePercent(),
-                SkyllaConfig.shuraAllowProjectiles(),
-                SkyllaConfig.executionBonusDamagePercent(),
-                SkyllaConfig.executionHealthThresholdPercent(),
-                SkyllaConfig.executionAllowProjectiles(),
-                SkyllaConfig.bloodrushSpeedAmplifier(),
-                SkyllaConfig.bloodrushStrengthAmplifier(),
-                SkyllaConfig.bloodrushDurationTicks(),
-                SkyllaConfig.bloodrushAllowProjectiles(),
-                SkyllaConfig.aegisTriggerMaxHealthPercent(),
-                SkyllaConfig.aegisAbsorbPercent(),
-                SkyllaConfig.aegisCooldownTicks(),
-                SkyllaConfig.stoneguardDamageReductionPercent(),
+                resolved,
+                projectiles,
+                SkyllaConfig.maxTotalDamageReductionPercent(),
                 SkyllaConfig.tomeAllowDuplicateSalvage(),
                 SkyllaConfig.tomeSalvagePercentOfStorePrice(),
                 SkyllaConfig.tomeMinimumSalvageCoins());
     }
 
-    public double bloodrushDurationSeconds() {
-        return bloodrushDurationTicks / 20.0D;
+    /** Pure catalog defaults with zero config reads — safe for unsynced remote clients before login sync. */
+    public static AbilityTuning defaults() {
+        Map<ResourceLocation, RuneLevelSpec> resolved = new LinkedHashMap<>();
+        Set<ResourceLocation> projectiles = new LinkedHashSet<>();
+        for (RuneFamily family : RuneCatalog.families()) {
+            if (family.mechanic().defaultAllowProjectiles()) {
+                projectiles.add(family.id());
+            }
+            for (int lvl = 1; lvl <= RuneLevelSpec.MAX_LEVEL; lvl++) {
+                ResourceLocation id = RuneCatalog.runeId(family.id(), lvl);
+                resolved.put(id, family.spec(lvl));
+            }
+        }
+        return new AbilityTuning(false, resolved, projectiles, 80.0D, true, 35, 25L);
     }
 
-    public double aegisCooldownSeconds() {
-        return aegisCooldownTicks / 20.0D;
+    public RuneLevelSpec specFor(final ResourceLocation runeId) {
+        RuneLevelSpec spec = specs.get(runeId);
+        if (spec != null) {
+            return spec;
+        }
+        return RuneCatalog.defaultSpec(runeId).orElseGet(() ->
+                new RuneLevelSpec(Math.max(1, RuneCatalog.levelOf(runeId)), 0.0D, 0.0D, 0, 0L, -1, -1, 0, 0));
+    }
+
+    public boolean allowsProjectiles(final ResourceLocation runeId) {
+        return projectileFamilies.contains(RuneCatalog.familyKeyOf(runeId));
     }
 
     /** Overflow-safe duplicate salvage quote matching server {@link SkyllaConfig#tomeSalvageCoins(long)}. */
@@ -75,51 +105,53 @@ public record AbilityTuning(
     }
 
     public void encode(final FriendlyByteBuf buf) {
-        int flags = (requireActivation ? 1 : 0)
-                | (lifestealAllowProjectiles ? 2 : 0)
-                | (shuraAllowProjectiles ? 4 : 0)
-                | (executionAllowProjectiles ? 8 : 0)
-                | (bloodrushAllowProjectiles ? 16 : 0)
-                | (tomeAllowDuplicateSalvage ? 32 : 0);
+        int flags = (requireActivation ? 1 : 0) | (tomeAllowDuplicateSalvage ? 2 : 0);
         buf.writeByte(flags);
-        buf.writeDouble(lifestealHealingPerHit);
-        buf.writeDouble(shuraActivationChancePercent);
-        buf.writeDouble(executionBonusDamagePercent);
-        buf.writeDouble(executionHealthThresholdPercent);
-        buf.writeByte(bloodrushSpeedAmplifier);
-        buf.writeByte(bloodrushStrengthAmplifier);
-        buf.writeVarInt(bloodrushDurationTicks);
-        buf.writeDouble(aegisTriggerMaxHealthPercent);
-        buf.writeDouble(aegisAbsorbPercent);
-        buf.writeVarLong(aegisCooldownTicks);
-        buf.writeDouble(stoneguardDamageReductionPercent);
+        buf.writeDouble(maxTotalDamageReductionPercent);
         buf.writeByte(tomeSalvagePercentOfStorePrice);
         buf.writeVarLong(tomeMinimumSalvageCoins);
+        buf.writeVarInt(Math.min(MAX_SPECS, specs.size()));
+        int written = 0;
+        for (Map.Entry<ResourceLocation, RuneLevelSpec> entry : specs.entrySet()) {
+            if (written++ >= MAX_SPECS) {
+                break;
+            }
+            buf.writeResourceLocation(entry.getKey());
+            entry.getValue().encode(buf);
+        }
+        buf.writeVarInt(Math.min(MAX_SPECS, projectileFamilies.size()));
+        written = 0;
+        for (ResourceLocation familyId : projectileFamilies) {
+            if (familyId != null && written++ < MAX_SPECS) {
+                buf.writeResourceLocation(familyId);
+            }
+        }
     }
 
     public static AbilityTuning decode(final FriendlyByteBuf buf) {
         int flags = buf.readUnsignedByte();
-        double lsHeal = SkyllaConfig.clampDouble(buf.readDouble(), 0.0D, 1000.0D);
-        double shuraPct = SkyllaConfig.clampDouble(buf.readDouble(), 0.0D, 100.0D);
-        double execBonus = SkyllaConfig.clampDouble(buf.readDouble(), 0.0D, 500.0D);
-        double execThreshold = SkyllaConfig.clampDouble(buf.readDouble(), 0.0D, 100.0D);
-        int brSpeed = Math.max(0, Math.min(4, buf.readByte()));
-        int brStrength = Math.max(0, Math.min(4, buf.readByte()));
-        int brTicks = Math.max(0, Math.min(2400, buf.readVarInt()));
-        double aegisTrigger = SkyllaConfig.clampDouble(buf.readDouble(), 1.0D, 100.0D);
-        double aegisAbsorb = SkyllaConfig.clampDouble(buf.readDouble(), 0.0D, 90.0D);
-        long aegisTicks = Math.max(0L, Math.min(12000L, buf.readVarLong()));
-        double sgReduce = SkyllaConfig.clampDouble(buf.readDouble(), 0.0D, 80.0D);
-        int salvagePct = Math.max(0, Math.min(100, buf.readByte()));
+        double drCap = SkyllaConfig.clampDouble(buf.readDouble(), 50.0D, 90.0D);
+        int salvagePct = Math.max(0, Math.min(100, buf.readUnsignedByte()));
         long salvageMin = Math.max(0L, Math.min(1_000_000_000L, buf.readVarLong()));
+        int specCount = Math.max(0, Math.min(MAX_SPECS, buf.readVarInt()));
+        Map<ResourceLocation, RuneLevelSpec> decodedSpecs = new LinkedHashMap<>();
+        for (int i = 0; i < specCount; i++) {
+            ResourceLocation id = buf.readResourceLocation();
+            RuneLevelSpec spec = RuneLevelSpec.decode(buf);
+            decodedSpecs.put(id, spec);
+        }
+        int familyCount = Math.max(0, Math.min(MAX_SPECS, buf.readVarInt()));
+        Set<ResourceLocation> decodedProjectiles = new LinkedHashSet<>();
+        for (int i = 0; i < familyCount; i++) {
+            decodedProjectiles.add(buf.readResourceLocation());
+        }
         return new AbilityTuning(
                 (flags & 1) != 0,
-                lsHeal, (flags & 2) != 0,
-                shuraPct, (flags & 4) != 0,
-                execBonus, execThreshold, (flags & 8) != 0,
-                brSpeed, brStrength, brTicks, (flags & 16) != 0,
-                aegisTrigger, aegisAbsorb, aegisTicks,
-                sgReduce,
-                (flags & 32) != 0, salvagePct, salvageMin);
+                decodedSpecs,
+                decodedProjectiles,
+                drCap,
+                (flags & 2) != 0,
+                salvagePct,
+                salvageMin);
     }
 }

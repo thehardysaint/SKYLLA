@@ -2,12 +2,12 @@ package com.hardysaint.skylla.client;
 
 import com.hardysaint.skylla.client.gui.GuiDraw;
 import com.hardysaint.skylla.client.gui.RuneTheme;
+import com.hardysaint.skylla.client.gui.RuneUiStateCache;
 import com.hardysaint.skylla.config.SkyllaClientConfig;
 import com.hardysaint.skylla.rune.RuneDefinition;
+import com.hardysaint.skylla.rune.RuneLoadout;
 import com.hardysaint.skylla.rune.RuneRegistry;
-import com.hardysaint.skylla.rune.SkyllaRunes;
 import com.hardysaint.skylla.rune.ability.AbilityTuning;
-import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
@@ -17,18 +17,26 @@ import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
 /**
  * Client ability HUD supporting all four screen corners, 0.75x–1.50x crisp scaling, compact icon-only
- * chips with cooldown arcs, and optional hiding of off-cooldown Aegis. Zero per-tick network traffic:
- * Aegis counts down from event-driven syncs and Bloodrush reads local vanilla potion effects.
+ * chips with cooldown arcs, and optional display of ready cooldowns.
+ *
+ * <p>v0.2.1: resolves up to four live chips across <em>all</em> active rune families — timed surges
+ * (Bloodrush, Reaper, Frenzy, Tailwind), Berserker rage stance, and family cooldowns (Aegis, Undying,
+ * Tempest, Soulbolt, Sunder, Wither). Zero per-tick network traffic.</p>
  */
 public final class SkyllaHudOverlay {
     private static final int FULL_W = HudLayoutMath.BASE_CHIP_W;
     private static final int FULL_H = HudLayoutMath.BASE_CHIP_H;
     private static final int COMPACT_S = HudLayoutMath.COMPACT_CHIP_SIZE;
+    private static final int MAX_CHIPS = 4;
 
-    private static boolean wasAegisCooling;
-    private static long aegisReadyFlashAtMs;
+    private static final Set<ResourceLocation> coolingFamilies = new HashSet<>();
+    private static long readyFlashAtMs = Long.MIN_VALUE;
 
     private SkyllaHudOverlay() {
     }
@@ -49,45 +57,47 @@ public final class SkyllaHudOverlay {
         }
         ClientEconomySnapshot economy = ClientEconomyCache.get();
         AbilityTuning tuning = economy.displayTuning();
-        boolean requireActivation = economy.requireActivation();
         long now = mc.level.getGameTime();
 
-        Integer aegisTicks = null;
-        if (profile.isEffectivelyActive(SkyllaRunes.AEGIS_ID, requireActivation)
-                && economy.isRuneEnabled(SkyllaRunes.AEGIS_ID)
-                && ClientRuneStatusCache.isSynced()) {
-            long rem = ClientRuneStatusCache.remainingAegisCooldownTicks(now);
-            if (rem > 0L) {
-                wasAegisCooling = true;
-            } else if (wasAegisCooling) {
-                wasAegisCooling = false;
-                aegisReadyFlashAtMs = Util.getMillis();
-            }
-            if (rem > 0L || SkyllaClientConfig.hudShowReadyAegis()) {
-                aegisTicks = (int) Math.min(Integer.MAX_VALUE, rem);
-            }
-        } else {
-            wasAegisCooling = false;
-        }
-
-        Integer surgeTicks = null;
-        if (profile.isEffectivelyActive(SkyllaRunes.BLOODRUSH_ID, requireActivation)
-                && economy.isRuneEnabled(SkyllaRunes.BLOODRUSH_ID)) {
-            int surge = HudStatusMath.surgeRemainingTicks(
-                    mc.player.getEffect(net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED),
-                    mc.player.getEffect(net.minecraft.world.effect.MobEffects.DAMAGE_BOOST),
-                    tuning.bloodrushSpeedAmplifier(),
-                    tuning.bloodrushStrengthAmplifier(),
-                    tuning.bloodrushDurationTicks());
-            if (surge > 0) {
-                surgeTicks = surge;
-            }
-        }
-
-        int stack = (aegisTicks != null ? 1 : 0) + (surgeTicks != null ? 1 : 0);
-        if (stack == 0) {
+        List<ResourceLocation> effective = RuneLoadout.resolveEffective(
+                profile.ownedRunes(), profile.activeRunes(), economy.requireActivation(),
+                id -> RuneRegistry.contains(id) && economy.isRuneEnabled(id));
+        List<RuneLiveStatus.Entry> all = RuneLiveStatus.collect(
+                effective,
+                tuning,
+                ClientRuneStatusCache.isSynced(),
+                now,
+                mc.player::getEffect,
+                mc.player.getHealth(),
+                mc.player.getMaxHealth(),
+                SkyllaClientConfig.hudShowReadyCooldowns());
+        if (all.isEmpty()) {
+            coolingFamilies.clear();
             return;
         }
+        List<RuneLiveStatus.Entry> chips = all.size() > MAX_CHIPS ? all.subList(0, MAX_CHIPS) : all;
+
+        // Flash once when any tracked family cooldown finishes.
+        Set<ResourceLocation> nowCooling = new HashSet<>();
+        boolean becameReady = false;
+        for (RuneLiveStatus.Entry e : all) {
+            if (e.kind() != RuneLiveStatus.Kind.COOLDOWN) {
+                continue;
+            }
+            if (!e.ready()) {
+                nowCooling.add(e.familyId());
+            } else if (coolingFamilies.remove(e.familyId())) {
+                becameReady = true;
+            }
+        }
+        coolingFamilies.clear();
+        coolingFamilies.addAll(nowCooling);
+        if (becameReady) {
+            readyFlashAtMs = Util.getMillis();
+        }
+        long sinceFlash = Util.getMillis() - readyFlashAtMs;
+        boolean flashReady = !SkyllaClientConfig.reducedMotion() && sinceFlash >= 0L && sinceFlash < 900L
+                && ((sinceFlash / 150L) % 2L == 0L);
 
         boolean compact = SkyllaClientConfig.hudCompact();
         HudLayoutMath.Placement placement = HudLayoutMath.compute(
@@ -97,41 +107,46 @@ public final class SkyllaHudOverlay {
                 SkyllaClientConfig.hudOffsetX(),
                 SkyllaClientConfig.hudOffsetY(),
                 SkyllaClientConfig.hudScale(),
-                stack,
+                chips.size(),
                 compact);
         float scale = placement.scale();
-
         GuiGraphics g = event.getGuiGraphics();
-        long sinceFlash = Util.getMillis() - aegisReadyFlashAtMs;
-        boolean flashReady = !SkyllaClientConfig.reducedMotion() && sinceFlash >= 0L && sinceFlash < 900L
-                && ((sinceFlash / 150L) % 2L == 0L);
 
-        int index = 0;
-        if (aegisTicks != null) {
-            RuneDefinition def = RuneRegistry.get(SkyllaRunes.AEGIS_ID).orElse(null);
-            if (def != null) {
-                boolean ready = aegisTicks == 0;
-                Component label = ready
-                        ? Component.translatable("gui.skylla.hud.ready")
-                        : Component.literal(HudStatusMath.formatSeconds(aegisTicks));
-                double fraction = ready
-                        ? 1.0D
-                        : HudStatusMath.progressFraction(aegisTicks, tuning.aegisCooldownTicks());
-                drawChip(g, mc, def.icon(), label, placement, index++, scale, compact,
-                        flashReady ? RuneTheme.TEXT_PRIMARY : ready ? RuneTheme.STATUS_ACTIVE : RuneTheme.COIN_GOLD,
-                        fraction);
+        for (int i = 0; i < chips.size(); i++) {
+            RuneLiveStatus.Entry entry = chips.get(i);
+            RuneDefinition def = RuneRegistry.get(entry.runeId()).orElse(null);
+            if (def == null) {
+                continue;
             }
+            Component label = labelFor(entry);
+            int color = colorFor(entry, def, flashReady);
+            ResourceLocation icon = RuneUiStateCache.checkedIcon(def.icon());
+            drawChip(g, mc, icon, label, placement, i, scale, compact, color, entry.fraction());
         }
-        if (surgeTicks != null) {
-            RuneDefinition def = RuneRegistry.get(SkyllaRunes.BLOODRUSH_ID).orElse(null);
-            if (def != null) {
-                double fraction = HudStatusMath.progressFraction(
-                        surgeTicks, tuning.bloodrushDurationTicks());
-                drawChip(g, mc, def.icon(),
-                        Component.literal(HudStatusMath.formatSeconds(surgeTicks)),
-                        placement, index, scale, compact, 0xFFFF7A52, fraction);
-            }
+    }
+
+    private static Component labelFor(final RuneLiveStatus.Entry entry) {
+        return switch (entry.kind()) {
+            case STANCE -> Component.translatable("gui.skylla.hud.rage");
+            case SURGE -> Component.literal(HudStatusMath.formatSeconds(entry.remainingTicks()));
+            case COOLDOWN -> entry.ready()
+                    ? Component.translatable("gui.skylla.hud.ready")
+                    : Component.literal(HudStatusMath.formatSeconds(entry.remainingTicks()));
+        };
+    }
+
+    private static int colorFor(
+            final RuneLiveStatus.Entry entry, final RuneDefinition def, final boolean flashReady) {
+        if (entry.kind() == RuneLiveStatus.Kind.STANCE) {
+            return 0xFFFF6B4A;
         }
+        if (entry.kind() == RuneLiveStatus.Kind.SURGE) {
+            return RuneTheme.opaque(def.accentColor());
+        }
+        if (entry.ready()) {
+            return flashReady ? RuneTheme.TEXT_PRIMARY : RuneTheme.STATUS_ACTIVE;
+        }
+        return RuneTheme.COIN_GOLD;
     }
 
     private static void drawChip(

@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:tailwind",
+  "entities": [
+    "minecraft:phantom"
+  ],
+  "chance_percent": 2.5
+}

@@ -186,7 +186,7 @@ public final class ChestService {
             return reject(player, ChestOpenResult.Status.INSUFFICIENT_COINS);
         }
 
-        Optional<ChestOutcome> rolled = rollOutcome(tier, profile::isOwned, player.getRandom());
+        Optional<ChestOutcome> rolled = rollOutcome(tier, profile::ownsEqualOrHigherTier, player.getRandom());
         if (rolled.isEmpty()) {
             throw new IllegalStateException("Chest roll unexpectedly empty after validation for " + tier.id());
         }
@@ -194,9 +194,14 @@ public final class ChestService {
         ChestOutcome outcome = rolled.get();
         if (outcome.runeUnlocked() && outcome.runeId() != null) {
             profile.unlock(outcome.runeId());
+            RuneDefinition unlockedDef = RuneRegistry.get(outcome.runeId()).orElse(null);
+            if (unlockedDef != null) {
+                ProfileService.revealNextTier(profile, unlockedDef);
+            }
             if (SkyllaConfig.autoActivateOnUnlock() && SkyllaConfig.requireActivation()) {
                 profile.setActive(outcome.runeId(), true, SkyllaConfig.maxActiveRunes());
             }
+            com.hardysaint.skylla.rune.ability.RunePassiveTicker.refreshPlayer(player);
         } else if (outcome.cashbackCoins() > 0L) {
             // Cashback <= 50% of price < price (for price > 0), so balance can never exceed pre-open balance.
             profile.addCoins(outcome.cashbackCoins());

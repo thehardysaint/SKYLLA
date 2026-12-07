@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:blight",
+  "entities": [
+    "minecraft:zoglin"
+  ],
+  "chance_percent": 6.0
+}

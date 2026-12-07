@@ -69,7 +69,7 @@ public final class StoreView implements MenuView {
 
     private void buildToolbar() {
         chips.clear();
-        boolean twoRows = area.w() < 430;
+        boolean twoRows = area.w() < 640;
         toolbarH = twoRows ? 41 : 22;
         int y0 = area.y();
 
@@ -106,15 +106,26 @@ public final class StoreView implements MenuView {
         int chipRight = twoRows ? area.right() : sortButton.getX() - 4;
         int count = cats.size() + 1;
         int avail = Math.max(40, chipRight - chipX);
-        int chipW = Math.max(24, Math.min(74, (avail - 3 * (count - 1)) / Math.max(1, count)));
+        int perRow = Math.max(1, Math.min(count, (avail + 3) / 27));
+        int chipRows = (count + perRow - 1) / perRow;
+        toolbarH += (chipRows - 1) * 20;
         for (int i = 0; i < count; i++) {
+            int row = i / perRow;
+            int col = i % perRow;
+            int rowCount = Math.min(perRow, count - row * perRow);
+            int chipW = Math.max(24, Math.min(74, (avail - 3 * (rowCount - 1)) / Math.max(1, rowCount)));
             ResourceLocation catId = i == 0 ? null : cats.get(i - 1).id();
             int accent = i == 0 ? RuneTheme.COIN_GOLD : cats.get(i - 1).accentColor();
-            Component label = i == 0 ? Component.translatable("gui.skylla.filter.all_short")
+            Component fullName = i == 0 ? Component.translatable("gui.skylla.filter.all_short")
                     : Component.translatable(cats.get(i - 1).translationKey());
+            Component label = chipW < 40 && i > 0 ? Component.literal("") : fullName;
             RuneMenuButton btn = host.addViewWidget(new RuneMenuButton(
-                    chipX + i * (chipW + 3), chipY, chipW, 17, label, accent,
+                    chipX + col * (chipW + 3), chipY + row * 20, chipW, 17, label, accent,
                     () -> selectCategory(catId)));
+            if (i > 0) {
+                btn.icon(com.hardysaint.skylla.client.gui.RuneTheme.categoryIcon(catId));
+            }
+            btn.tooltip(fullName);
             btn.setSelected(java.util.Objects.equals(host.selectedCategory(), catId));
             chips.add(new CategoryChip(catId, btn));
         }
@@ -192,7 +203,7 @@ public final class StoreView implements MenuView {
                     def -> Component.translatable(def.category().translationKey()).getString(),
                     host.sortMode(),
                     def -> economy.storePrice(def.id()),
-                    def -> profile.isOwned(def.id()),
+                    def -> profile.ownsEqualOrHigherTier(def.id()),
                     def -> profile.isEffectivelyActive(def.id(), economy.requireActivation()),
                     false);
             if (!visible.isEmpty() && (host.selectedRuneId() == null
@@ -338,10 +349,12 @@ public final class StoreView implements MenuView {
         boolean selected = def.id().equals(host.selectedRuneId());
         var listing = economy.listing(def.id()).orElse(null);
         boolean owned = profile.isOwned(def.id());
+        boolean superseded = !owned && profile.ownsEqualOrHigherTier(def.id());
         boolean enabled = listing == null || listing.enabled();
         long price = listing != null ? listing.price() : 0L;
         int accent = !enabled ? RuneTheme.STATUS_LOCKED
-                : owned ? RuneTheme.STATUS_ACTIVE : RuneTheme.opaque(def.rarity().accentColor());
+                : owned ? RuneTheme.STATUS_ACTIVE
+                : superseded ? RuneTheme.STATUS_OWNED : RuneTheme.opaque(def.rarity().accentColor());
 
         int bg = selected ? RuneTheme.ROW_SELECTED : hovered ? RuneTheme.ROW_HOVER : RuneTheme.ROW_BG;
         g.fill(x, y, x + w, y + h, selected ? RuneTheme.BORDER_GLOW : RuneTheme.BORDER_MID);
@@ -363,6 +376,9 @@ public final class StoreView implements MenuView {
         } else if (owned) {
             sub = "✔ " + Component.translatable("gui.skylla.store.owned").getString();
             subCol = RuneTheme.STATUS_ACTIVE;
+        } else if (superseded) {
+            sub = "▲ " + Component.translatable("gui.skylla.store.superseded").getString();
+            subCol = RuneTheme.STATUS_OWNED;
         } else {
             sub = price == 0L ? Component.translatable("gui.skylla.store.free").getString()
                     : CoinFormat.compact(price) + " Coins";
@@ -373,9 +389,11 @@ public final class StoreView implements MenuView {
                 tx, y + 28, tw, RuneTheme.TEXT_MUTED);
 
         // Affordability progress track along the card bottom.
-        double frac = owned ? 1.0D : price <= 0L ? 1.0D : Math.min(1.0D, profile.runicCoins() / (double) price);
+        double frac = owned || superseded ? 1.0D : price <= 0L ? 1.0D : Math.min(1.0D, profile.runicCoins() / (double) price);
         GuiDraw.progressBar(g, x + 4, y + h - 4, w - 8, 2, frac,
-                owned ? RuneTheme.STATUS_ACTIVE : profile.runicCoins() >= price ? RuneTheme.COIN_GOLD : RuneTheme.BORDER_LIGHT,
+                owned ? RuneTheme.STATUS_ACTIVE
+                        : superseded ? RuneTheme.STATUS_OWNED
+                        : profile.runicCoins() >= price ? RuneTheme.COIN_GOLD : RuneTheme.BORDER_LIGHT,
                 RuneTheme.PANEL_INNER);
     }
 

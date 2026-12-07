@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:opener",
+  "entities": [
+    "minecraft:enderman"
+  ],
+  "chance_percent": 2.0
+}

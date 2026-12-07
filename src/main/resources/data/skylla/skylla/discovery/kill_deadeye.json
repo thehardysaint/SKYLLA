@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:deadeye",
+  "entities": [
+    "minecraft:skeleton"
+  ],
+  "chance_percent": 1.0
+}

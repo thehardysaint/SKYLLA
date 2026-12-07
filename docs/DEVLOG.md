@@ -28,7 +28,8 @@ without losing context. Nothing is marked "verified" here until an actual build/
    - `RuneDefinition` holds immutable, locale-independent metadata (translation keys, category, rarity,
      accent color, icon path, default store settings, and an optional `RuneAbility`).
    - `RuneCategories` and `RuneRegistry` are open for new categories/runes without changing persistence,
-     networking, commands, or UI. Only implemented categories (`vitality`, `soul`) are registered.
+     networking, commands, or UI. As of v0.2.1, 8 categories and 120 runes (`RuneCatalog`: 24 families × 5
+     levels) are registered.
    - Datapacks can override presentation/store metadata in `data/<ns>/skylla/runes/<rune>.json`.
      Datapacks cannot invent rune abilities, preventing "fake" runes with no behavior.
 
@@ -619,3 +620,6 @@ works without weakening any server-authoritative gameplay/economy rule.
   before view hit-testing), Settings popover hover coordinates, missing modded-rune texture fallbacks via
   `RuneVisual.displayIcon()`, and single-quote-per-tick Sell scanning. Manual OpenGL visual QA and a
   2-player SMP playtest remain recommended before public modpack distribution.
+- `929c299` (Build **`47670133592`**) & PR #6 checks: **PASS** (43/43 GameTests). PR #6 merged into `main` @
+  **`6016b88`** (Build **`47670462212`** PASS); tag **`v0.2.0`** pushed; Release **`47670483551`** **SUCCESS**
+  (`skylla-0.2.0-forge-1.20.1.jar`, 470,886 bytes + `.sha256` uploaded and verified `uploaded`).

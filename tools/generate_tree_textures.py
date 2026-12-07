@@ -159,6 +159,10 @@ def gen_category_emblems() -> None:
         "soul": ((169, 123, 255, 255), (228, 210, 255, 255)),
         "fury": ((240, 120, 60, 255), (255, 210, 150, 255)),
         "bulwark": ((111, 183, 214, 255), (205, 240, 255, 255)),
+        "storm": ((124, 199, 255, 255), (232, 247, 255, 255)),
+        "venom": ((124, 227, 139, 255), (222, 255, 214, 255)),
+        "gale": ((158, 232, 226, 255), (234, 255, 252, 255)),
+        "astral": ((244, 154, 194, 255), (255, 228, 242, 255)),
     }
     for name, (main, hi) in specs.items():
         img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
@@ -193,7 +197,7 @@ def gen_category_emblems() -> None:
             flame = [p(3, -11), p(9, -3), p(8, 4), p(4, 9), p(1, 5), p(5, 1), p(2, -3)]
             d.polygon(flame, fill=main)
             d.polygon([p(4, -6), p(7, -1), p(5, 5), p(3.5, 2)], fill=hi)
-        else:
+        elif name == "bulwark":
             # Bastion shield with crenellated crown.
             shield = [p(-9, -9), p(-3, -9), p(-3, -6.5), p(3, -6.5), p(3, -9), p(9, -9),
                       p(8.5, 2), p(5, 7.5), p(0, 11), p(-5, 7.5), p(-8.5, 2)]
@@ -202,6 +206,47 @@ def gen_category_emblems() -> None:
                      p(6.5, 1.5), p(3.8, 6), p(0, 8.8), p(-3.8, 6), p(-6.5, 1.5)]
             d.polygon(inner, fill=main)
             d.polygon([p(-1.5, -3.5), p(1.5, -3.5), p(1.5, 5.5), p(0, 7), p(-1.5, 5.5)], fill=hi)
+        elif name == "storm":
+            # Forked lightning bolt striking through a ringed storm halo.
+            d.ellipse((c - 10.5 * ss, c - 10.5 * ss, c + 10.5 * ss, c + 10.5 * ss),
+                      outline=main, width=max(2, int(1.3 * ss)))
+            bolt = [p(2.5, -12), p(-6.5, 1.5), p(-1.0, 1.5), p(-3.5, 12),
+                    p(7.0, -2.0), p(1.5, -2.0), p(5.0, -12)]
+            d.polygon(bolt, fill=(10, 18, 28, 255))
+            inner = [p(2.0, -9.5), p(-4.2, 0.2), p(0.8, 0.2), p(-1.8, 8.8),
+                     p(4.8, -0.8), p(0.2, -0.8), p(3.4, -9.5)]
+            d.polygon(inner, fill=main)
+            d.polygon([p(2.2, -8.5), p(-1.8, -0.8), p(1.6, -0.8), p(0.4, 4.5), p(3.0, -8.5)], fill=hi)
+        elif name == "venom":
+            # Emerald venom fang cradling a toxic drop above twin leaves.
+            fang = [p(-8.5, -10), p(0, -6.5), p(8.5, -10), p(6, -1), p(2.5, 5.5), p(0, 10.5),
+                    p(-2.5, 5.5), p(-6, -1)]
+            d.polygon(fang, fill=(10, 22, 14, 255))
+            inner = [p(-6.0, -7.5), p(0, -4.5), p(6.0, -7.5), p(4.0, -0.5), p(0, 8.0), p(-4.0, -0.5)]
+            d.polygon(inner, fill=main)
+            d.polygon([p(0, -3.0), p(2.6, 1.0), p(0, 5.5), p(-2.6, 1.0)], fill=hi)
+        elif name == "gale":
+            # Swept wing feather riding three teal wind ribbons.
+            feather = [p(-9, 9), p(-3, -6), p(6, -11), p(9, -8), p(4, 1), p(-6, 10)]
+            d.polygon(feather, fill=(12, 22, 24, 255))
+            d.polygon([p(-7, 7.5), p(-2, -5), p(6.5, -9.5), p(3, 0)], fill=main)
+            d.line([p(-8, 10), p(6, -8)], fill=hi, width=max(2, int(1.1 * ss)))
+            for off, span in ((3.5, 8.5), (7.0, 6.0)):
+                d.arc((c - span * ss, c + (off - 4) * ss, c + span * ss, c + (off + 2) * ss),
+                      start=195, end=345, fill=hi, width=max(2, int(1.1 * ss)))
+        else:
+            # Eight-point astral star inside a tilted planetary orbit.
+            d.ellipse((c - 11.5 * ss, c - 4.5 * ss, c + 11.5 * ss, c + 4.5 * ss),
+                      outline=main, width=max(2, int(1.2 * ss)))
+            for k in range(8):
+                a = -math.pi / 2 + k * math.pi / 4
+                tip = 11.0 if k % 2 == 0 else 6.0
+                d.polygon([p(math.cos(a - 0.4) * 2.4, math.sin(a - 0.4) * 2.4),
+                           p(math.cos(a) * tip, math.sin(a) * tip),
+                           p(math.cos(a + 0.4) * 2.4, math.sin(a + 0.4) * 2.4)],
+                          fill=main if k % 2 == 0 else hi)
+            d.ellipse((c - 2.2 * ss, c - 2.2 * ss, c + 2.2 * ss, c + 2.2 * ss), fill=(30, 14, 26, 255))
+            d.ellipse((c - 1.2 * ss, c - 1.2 * ss, c + 1.2 * ss, c + 1.2 * ss), fill=hi)
 
         out = img.resize((32, 32), Image.Resampling.LANCZOS)
         out.save(CAT_DIR / f"{name}.png")
@@ -216,7 +261,7 @@ def main() -> None:
     gen_sparkle()
     gen_nexus_sigil()
     gen_category_emblems()
-    print("Generated 5 tree sprites + 4 category emblems.")
+    print("Generated 5 tree sprites + 8 category emblems.")
 
 
 if __name__ == "__main__":

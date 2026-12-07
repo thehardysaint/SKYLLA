@@ -20,8 +20,8 @@ import java.util.Optional;
  * mutation is re-validated on the server thread.
  */
 public final class SkyllaNetwork {
-    /** v6 (v0.2.0): S2CSyncEconomyPacket carries server datapack constellation skill-tree layout overrides. */
-    public static final String PROTOCOL_VERSION = "6";
+    /** v7 (v0.2.1): generic 120-rune AbilityTuning specs + multi-family cooldown status snapshots. */
+    public static final String PROTOCOL_VERSION = "7";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.ChannelBuilder
             .named(Skylla.id("network"))

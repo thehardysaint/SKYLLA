@@ -7,7 +7,8 @@ import com.hardysaint.skylla.data.PlayerProfileProvider;
 import com.hardysaint.skylla.data.ProfileService;
 import com.hardysaint.skylla.economy.EconomyService;
 import com.hardysaint.skylla.network.RuneStatusService;
-import com.hardysaint.skylla.rune.ability.AegisAbility;
+import com.hardysaint.skylla.rune.ability.RuneCooldowns;
+import com.hardysaint.skylla.rune.ability.RunePassiveTicker;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -43,8 +44,12 @@ public final class PlayerLifecycleEvents {
                         newProfile.copyFrom(oldProfile)));
         original.invalidateCaps();
         if (event.isWasDeath()) {
-            // Death resets combat cooldowns along with vanilla potion effects.
-            AegisAbility.clearPlayer(original.getUUID());
+            // Death resets all family cooldowns and out-of-combat timers along with vanilla potion effects.
+            RuneCooldowns.clearPlayer(original.getUUID());
+            RuneTriggerEffects.clearPlayer(original.getUUID());
+        }
+        if (event.getEntity() instanceof ServerPlayer serverPlayer) {
+            RunePassiveTicker.refreshPlayer(serverPlayer);
         }
     }
 
@@ -65,6 +70,7 @@ public final class PlayerLifecycleEvents {
     @SubscribeEvent
     public static void onPlayerChangedDimension(final PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
+            RunePassiveTicker.refreshPlayer(serverPlayer);
             ProfileService.sync(serverPlayer);
             RuneStatusService.sync(serverPlayer);
         }
@@ -75,7 +81,10 @@ public final class PlayerLifecycleEvents {
         RuneTriggerEffects.clearPlayer(event.getEntity().getUUID());
         EconomyService.clearPlayer(event.getEntity().getUUID());
         ChestService.clearPlayer(event.getEntity().getUUID());
-        AegisAbility.clearPlayer(event.getEntity().getUUID());
+        RuneCooldowns.clearPlayer(event.getEntity().getUUID());
+        if (event.getEntity() instanceof ServerPlayer serverPlayer) {
+            RunePassiveTicker.clearAttributes(serverPlayer);
+        }
     }
 
     @SubscribeEvent
@@ -83,6 +92,6 @@ public final class PlayerLifecycleEvents {
         RuneTriggerEffects.clearAll();
         EconomyService.clearAll();
         ChestService.clearAll();
-        AegisAbility.clearAll();
+        RuneCooldowns.clearAll();
     }
 }

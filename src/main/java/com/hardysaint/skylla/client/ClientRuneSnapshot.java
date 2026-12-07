@@ -30,6 +30,25 @@ public record ClientRuneSnapshot(
         return ownedRunes.contains(id);
     }
 
+    /** True when this exact rune or a higher level of its family is owned (prevents downgrade purchases). */
+    public boolean ownsEqualOrHigherTier(final ResourceLocation id) {
+        if (id == null || isOwned(id)) {
+            return id != null;
+        }
+        int targetLevel = com.hardysaint.skylla.rune.RuneCatalog.levelOf(id);
+        if (targetLevel <= 0) {
+            return false;
+        }
+        ResourceLocation family = com.hardysaint.skylla.rune.RuneCatalog.familyKeyOf(id);
+        for (ResourceLocation owned : ownedRunes) {
+            if (family.equals(com.hardysaint.skylla.rune.RuneCatalog.familyKeyOf(owned))
+                    && com.hardysaint.skylla.rune.RuneCatalog.levelOf(owned) >= targetLevel) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public boolean isExplicitlyActive(final ResourceLocation id) {
         return activeRunes.contains(id);
     }

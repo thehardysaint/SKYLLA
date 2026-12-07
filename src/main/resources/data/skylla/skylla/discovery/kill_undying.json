@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:undying",
+  "entities": [
+    "minecraft:warden"
+  ],
+  "chance_percent": 25.0
+}

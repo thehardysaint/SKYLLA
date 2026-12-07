@@ -61,8 +61,7 @@ public final class RuneUiStateCache {
                     : Component.translatable("gui.skylla.unknown_name");
             String searchName = discovered
                     ? Component.translatable(def.translationKey()).getString() : "???";
-            ResourceLocation displayIcon = net.minecraft.client.Minecraft.getInstance().getResourceManager()
-                    .getResource(def.icon()).isPresent() ? def.icon() : RuneTheme.UNKNOWN_RUNE_ICON;
+            ResourceLocation displayIcon = checkedIcon(def.icon());
             visuals.put(def.id(), new RuneVisual(
                     discovered, owned, active, disabled, purchasable, price, statusColor, name, searchName,
                     displayIcon));
@@ -72,5 +71,11 @@ public final class RuneUiStateCache {
 
     public RuneVisual get(final ResourceLocation id) {
         return visuals.get(id);
+    }
+
+    /** Resource-checked icon path so missing addon textures never draw the magenta/black checkerboard. */
+    public static ResourceLocation checkedIcon(final ResourceLocation icon) {
+        return net.minecraft.client.Minecraft.getInstance().getResourceManager().getResource(icon).isPresent()
+                ? icon : RuneTheme.UNKNOWN_RUNE_ICON;
     }
 }

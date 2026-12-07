@@ -43,11 +43,12 @@ import java.util.function.Function;
  */
 public final class SkillTreeGraph {
     public static final ResourceLocation NEXUS_ID = Skylla.id("tree/nexus");
-    public static final int MAX_COORD = 2800;
-    public static final double MAX_WORLD_RADIUS = 2950.0D;
-    public static final double HUB_RADIUS = 175.0D;
-    public static final double FIRST_RUNE_RADIUS = 315.0D;
-    public static final double RUNE_RADIUS_STEP = 135.0D;
+    public static final int MAX_COORD = 3600;
+    public static final double MAX_WORLD_RADIUS = 3800.0D;
+    public static final double HUB_RADIUS = 250.0D;
+    public static final double FIRST_RUNE_RADIUS = 380.0D;
+    public static final double RUNE_RADIUS_STEP = 240.0D;
+    public static final double FAMILY_ANGLE_SPREAD = 0.22D;
     public static final double NODE_GAP = 36.0D;
     public static final int NEXUS_COLOR = 0xA97BFF;
     public static final int MAX_PARENTS = 8;
@@ -211,7 +212,7 @@ public final class SkillTreeGraph {
             angleByCategory.put(cat.id(), angle);
             double hx = Math.cos(angle) * HUB_RADIUS;
             double hy = Math.sin(angle) * HUB_RADIUS;
-            pos.put(hubId, new MutablePos(hubId, SkillTreeNode.Kind.CATEGORY, hx, hy, 18, cat.accentColor(), 0.45D));
+            pos.put(hubId, new MutablePos(hubId, SkillTreeNode.Kind.CATEGORY, hx, hy, 20, cat.accentColor(), 0.35D));
         }
 
         Map<ResourceLocation, List<RuneDefinition>> byCategory = new LinkedHashMap<>();
@@ -220,27 +221,61 @@ public final class SkillTreeGraph {
         }
 
         Map<ResourceLocation, RuneDefinition> defsById = new LinkedHashMap<>();
+        Map<ResourceLocation, List<RuneDefinition>> familyChains = new LinkedHashMap<>();
         for (RuneCategory cat : activeCategories) {
             List<RuneDefinition> branch = byCategory.getOrDefault(cat.id(), List.of());
             double baseAngle = angleByCategory.getOrDefault(cat.id(), -Math.PI / 2.0D);
-            int m = branch.size();
-            double spread = m <= 1 ? 0.0D : Math.min(1.45D, 0.42D * (m - 1));
-            for (int idx = 0; idx < m; idx++) {
-                RuneDefinition def = branch.get(idx);
-                boolean keystone = def.rarity().sortOrder() >= RuneRarity.LEGENDARY.sortOrder();
-                double radius = FIRST_RUNE_RADIUS + idx * RUNE_RADIUS_STEP + (idx % 2 == 1 ? 18.0D : 0.0D);
-                double angle = m <= 1 ? baseAngle : baseAngle - spread * 0.5D + spread * idx / (m - 1);
-                double rx = Math.cos(angle) * radius;
-                double ry = Math.sin(angle) * radius;
-                TreeOverride ov = safeOverride(overrides, def.id());
-                if (ov.hasPosition()) {
-                    rx = clampCoord(ov.x());
-                    ry = clampCoord(ov.y());
+
+            // Group by rune family so each lineage radiates outward I -> V along its own sub-spoke.
+            Map<ResourceLocation, List<RuneDefinition>> byFamily = new LinkedHashMap<>();
+            for (RuneDefinition def : branch) {
+                byFamily.computeIfAbsent(def.familyId(), k -> new ArrayList<>()).add(def);
+            }
+            List<ResourceLocation> familyIds = new ArrayList<>(byFamily.keySet());
+            familyIds.sort(Comparator
+                    .comparingInt((ResourceLocation fid) -> com.hardysaint.skylla.rune.RuneCatalog.family(fid)
+                            .map(com.hardysaint.skylla.rune.RuneFamily::branchIndex)
+                            .orElse(Integer.MAX_VALUE))
+                    .thenComparing(ResourceLocation::toString));
+
+            int f = familyIds.size();
+            double spread = f <= 1 ? 0.0D
+                    : f == 2 ? 0.32D
+                    : Math.min(0.62D, FAMILY_ANGLE_SPREAD * (f - 1));
+            for (int fi = 0; fi < f; fi++) {
+                ResourceLocation familyId = familyIds.get(fi);
+                double familyAngle = f <= 1 ? baseAngle : baseAngle - spread * 0.5D + spread * fi / (f - 1);
+                List<RuneDefinition> lineage = new ArrayList<>(byFamily.get(familyId));
+                lineage.sort(Comparator
+                        .comparingInt((RuneDefinition d) -> d.level() > 0 ? d.level() : d.rarity().sortOrder() + 1)
+                        .thenComparing(BRANCH_ORDER));
+                familyChains.put(familyId, lineage);
+
+                for (int idx = 0; idx < lineage.size(); idx++) {
+                    RuneDefinition def = lineage.get(idx);
+                    double radius = FIRST_RUNE_RADIUS + idx * RUNE_RADIUS_STEP;
+                    // Gentle alternating tangential sway gives an organic star-chart cadence while
+                    // preserving generous separation between levels and adjacent families.
+                    double sway = idx % 2 == 0 ? -12.0D : 12.0D;
+                    double rx = Math.cos(familyAngle) * radius - Math.sin(familyAngle) * sway;
+                    double ry = Math.sin(familyAngle) * radius + Math.cos(familyAngle) * sway;
+                    TreeOverride ov = safeOverride(overrides, def.id());
+                    if (ov.hasPosition()) {
+                        rx = clampCoord(ov.x());
+                        ry = clampCoord(ov.y());
+                    }
+                    int nodeRadius = switch (Math.max(1, Math.min(5, def.level()))) {
+                        case 1 -> 17;
+                        case 2 -> 18;
+                        case 3 -> 20;
+                        case 4 -> 22;
+                        default -> 25;
+                    };
+                    defsById.put(def.id(), def);
+                    pos.put(def.id(), new MutablePos(
+                            def.id(), SkillTreeNode.Kind.RUNE, rx, ry,
+                            nodeRadius, def.accentColor(), 1.0D));
                 }
-                defsById.put(def.id(), def);
-                pos.put(def.id(), new MutablePos(
-                        def.id(), SkillTreeNode.Kind.RUNE, rx, ry,
-                        keystone ? 24 : 19, def.accentColor(), 1.0D));
             }
         }
 
@@ -276,23 +311,27 @@ public final class SkillTreeGraph {
         List<ResourceLocation> categoryTips = new ArrayList<>();
         for (RuneCategory cat : activeCategories) {
             ResourceLocation hubId = hubByCategory.get(cat.id());
-            SkillTreeNode hub = resolved.get(hubId);
-            List<RuneDefinition> branch = new ArrayList<>(byCategory.getOrDefault(cat.id(), List.of()));
-            branch.sort(Comparator
-                    .comparingDouble((RuneDefinition d) -> {
-                        SkillTreeNode n = resolved.get(d.id());
-                        double hx = hub != null ? hub.x() : 0.0D;
-                        double hy = hub != null ? hub.y() : 0.0D;
-                        return n != null ? Math.hypot(n.x() - hx, n.y() - hy) : 0.0D;
-                    })
-                    .thenComparing(BRANCH_ORDER));
-            ResourceLocation prev = hubId;
-            for (RuneDefinition def : branch) {
-                defaultChain.put(def.id(), prev == null ? List.of(NEXUS_ID) : List.of(prev));
-                prev = def.id();
+            ResourceLocation categoryTip = null;
+            double bestTipRadius = -1.0D;
+            for (Map.Entry<ResourceLocation, List<RuneDefinition>> entry : familyChains.entrySet()) {
+                List<RuneDefinition> lineage = entry.getValue();
+                if (lineage.isEmpty() || !lineage.get(0).category().id().equals(cat.id())) {
+                    continue;
+                }
+                ResourceLocation prev = hubId;
+                for (RuneDefinition def : lineage) {
+                    defaultChain.put(def.id(), prev == null ? List.of(NEXUS_ID) : List.of(prev));
+                    prev = def.id();
+                }
+                SkillTreeNode tipNode = prev != null ? resolved.get(prev) : null;
+                double tipR = tipNode != null ? Math.hypot(tipNode.x(), tipNode.y()) : -1.0D;
+                if (tipR > bestTipRadius) {
+                    bestTipRadius = tipR;
+                    categoryTip = prev;
+                }
             }
-            if (prev != null && !prev.equals(hubId)) {
-                categoryTips.add(prev);
+            if (categoryTip != null && !categoryTip.equals(hubId)) {
+                categoryTips.add(categoryTip);
             }
         }
 
@@ -344,12 +383,15 @@ public final class SkillTreeGraph {
             }
         }
 
-        // Outer ascension ring visually connects category keystones into a unified constellation.
-        if (categoryTips.size() >= 2) {
-            int ringEdges = categoryTips.size() == 2 ? 1 : categoryTips.size();
+        // Outer ascension ring: when Mythical V keystones exist, weave all 24 of them by polar angle
+        // into one grand perimeter constellation; otherwise fall back to category branch tips.
+        List<ResourceLocation> mythicalRing = runeOnlyIdsByPolarAngle(resolved, defsById);
+        List<ResourceLocation> ringNodes = mythicalRing.size() >= 3 ? mythicalRing : categoryTips;
+        if (ringNodes.size() >= 2) {
+            int ringEdges = ringNodes.size() == 2 ? 1 : ringNodes.size();
             for (int i = 0; i < ringEdges; i++) {
-                ResourceLocation aId = categoryTips.get(i);
-                ResourceLocation bId = categoryTips.get((i + 1) % categoryTips.size());
+                ResourceLocation aId = ringNodes.get(i);
+                ResourceLocation bId = ringNodes.get((i + 1) % ringNodes.size());
                 String keyAB = aId + "->" + bId;
                 String keyBA = bId + "->" + aId;
                 boolean freshAB = seenEdgeKeys.add(keyAB);
@@ -406,11 +448,31 @@ public final class SkillTreeGraph {
                 : null;
     }
 
+    /** All Mythical V rune IDs ordered clockwise by polar angle around the Nexus. */
+    private static List<ResourceLocation> runeOnlyIdsByPolarAngle(
+            final Map<ResourceLocation, SkillTreeNode> resolved,
+            final Map<ResourceLocation, RuneDefinition> defsById) {
+        List<ResourceLocation> out = new ArrayList<>();
+        for (RuneDefinition def : defsById.values()) {
+            if (def.rarity() == RuneRarity.MYTHICAL && resolved.containsKey(def.id())) {
+                out.add(def.id());
+            }
+        }
+        out.sort(Comparator
+                .comparingDouble((ResourceLocation id) -> {
+                    SkillTreeNode n = resolved.get(id);
+                    double a = Math.atan2(n.y(), n.x());
+                    return a < -Math.PI / 2.0D ? a + 2.0D * Math.PI : a;
+                })
+                .thenComparing(ResourceLocation::toString));
+        return out;
+    }
+
     private static double categoryAngle(final int index, final int count) {
         if (count <= 1) {
             return -Math.PI / 2.0D;
         }
-        // Four categories sit in the four diagonal quadrants (NW, NE, SE, SW).
+        // Four categories sit in diagonal quadrants; eight categories form a compass rose (N, NE, E, ...).
         double start = count == 4 ? -3.0D * Math.PI / 4.0D : -Math.PI / 2.0D;
         return start + index * (2.0D * Math.PI / count);
     }

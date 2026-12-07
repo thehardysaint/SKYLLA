@@ -1,0 +1,9 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:venom",
+  "entities": [
+    "minecraft:spider",
+    "minecraft:cave_spider"
+  ],
+  "chance_percent": 1.5
+}

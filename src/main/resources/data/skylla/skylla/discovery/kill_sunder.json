@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:sunder",
+  "entities": [
+    "minecraft:ravager"
+  ],
+  "chance_percent": 12.0
+}

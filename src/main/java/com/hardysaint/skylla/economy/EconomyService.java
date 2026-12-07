@@ -71,6 +71,10 @@ public final class EconomyService {
             sendPurchaseFeedback(player, PurchaseResult.ALREADY_OWNED, definition, 0L);
             return PurchaseResult.ALREADY_OWNED;
         }
+        if (profile.ownsEqualOrHigherTier(runeId)) {
+            sendPurchaseFeedback(player, PurchaseResult.HIGHER_TIER_OWNED, definition, 0L);
+            return PurchaseResult.HIGHER_TIER_OWNED;
+        }
 
         long price = Math.max(0L, RuneMetadataService.storePrice(definition));
         if (price > 0L && !profile.trySpendCoins(price)) {
@@ -80,9 +84,11 @@ public final class EconomyService {
 
         // Atomic on the server thread: coins already deducted; grant discovery + ownership together.
         profile.unlock(runeId);
+        com.hardysaint.skylla.data.ProfileService.revealNextTier(profile, definition);
         if (SkyllaConfig.autoActivateOnUnlock() && SkyllaConfig.requireActivation()) {
             profile.setActive(runeId, true, SkyllaConfig.maxActiveRunes());
         }
+        com.hardysaint.skylla.rune.ability.RunePassiveTicker.refreshPlayer(player);
         ProfileService.sync(player, profile);
         sendPurchaseFeedback(player, PurchaseResult.PURCHASED, definition, price);
         return PurchaseResult.PURCHASED;

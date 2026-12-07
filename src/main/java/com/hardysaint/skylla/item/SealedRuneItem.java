@@ -4,6 +4,7 @@ import com.hardysaint.skylla.client.ClientEconomyCache;
 import com.hardysaint.skylla.client.ClientProfileCache;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.discovery.TomeService;
+import com.hardysaint.skylla.rune.RuneCatalog;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneMetadataService;
 import com.hardysaint.skylla.rune.RuneRegistry;
@@ -37,6 +38,8 @@ import java.util.Optional;
  */
 public final class SealedRuneItem extends Item {
     public static final String TAG_RUNE = "SkyllaRune";
+    public static final String TAG_SCHEMA = "SkyllaRuneSchema";
+    public static final int CURRENT_SCHEMA = 2;
 
     public SealedRuneItem(final Properties properties) {
         super(properties);
@@ -44,7 +47,9 @@ public final class SealedRuneItem extends Item {
 
     public static ItemStack forRune(final ResourceLocation runeId, final int count) {
         ItemStack stack = new ItemStack(SkyllaItems.SEALED_RUNE.get(), Math.max(1, Math.min(16, count)));
-        stack.getOrCreateTag().putString(TAG_RUNE, runeId.toString());
+        CompoundTag tag = stack.getOrCreateTag();
+        tag.putString(TAG_RUNE, runeId.toString());
+        tag.putInt(TAG_SCHEMA, CURRENT_SCHEMA);
         return stack;
     }
 
@@ -53,7 +58,21 @@ public final class SealedRuneItem extends Item {
         if (tag == null || !tag.contains(TAG_RUNE, Tag.TAG_STRING)) {
             return Optional.empty();
         }
-        return Optional.ofNullable(ResourceLocation.tryParse(tag.getString(TAG_RUNE)));
+        ResourceLocation parsed = ResourceLocation.tryParse(tag.getString(TAG_RUNE));
+        if (parsed == null) {
+            return Optional.empty();
+        }
+        // Tomes created before v0.2.1 carry no schema tag and used the old single-tier IDs; upgrade them
+        // once in place to the matching leveled tier (new v2 level-I tomes are explicitly stamped 2).
+        if (!tag.contains(TAG_SCHEMA, Tag.TAG_INT) || tag.getInt(TAG_SCHEMA) < CURRENT_SCHEMA) {
+            ResourceLocation upgraded = RuneCatalog.upgradeLegacyV1(parsed);
+            if (upgraded != null) {
+                parsed = upgraded;
+            }
+            tag.putString(TAG_RUNE, parsed.toString());
+            tag.putInt(TAG_SCHEMA, CURRENT_SCHEMA);
+        }
+        return Optional.of(parsed);
     }
 
     @Override
@@ -150,7 +169,7 @@ public final class SealedRuneItem extends Item {
             return new ClientView(
                     economy.synced(),
                     profile.isDiscovered(runeId),
-                    profile.isOwned(runeId),
+                    profile.ownsEqualOrHigherTier(runeId),
                     economy.isRuneEnabled(runeId),
                     economy.displayTuning().tomeSalvageCoins(price));
         });

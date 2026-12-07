@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:spellblade",
+  "entities": [
+    "minecraft:evoker"
+  ],
+  "chance_percent": 12.0
+}

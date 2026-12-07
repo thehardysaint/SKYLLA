@@ -1,21 +1,19 @@
 package com.hardysaint.skylla.rune;
 
 import com.hardysaint.skylla.Skylla;
-import com.hardysaint.skylla.rune.ability.AegisAbility;
-import com.hardysaint.skylla.rune.ability.BloodrushAbility;
-import com.hardysaint.skylla.rune.ability.ExecutionAbility;
-import com.hardysaint.skylla.rune.ability.LifestealAbility;
-import com.hardysaint.skylla.rune.ability.ShuraAbility;
-import com.hardysaint.skylla.rune.ability.StoneguardAbility;
+import com.hardysaint.skylla.rune.ability.LeveledRuneAbility;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Registers the built-in runes shipped with SKYLLA (v0.1.0: 6 runes across 4 categories).
+ * Registers all 120 built-in runes shipped with SKYLLA v0.2.1: 24 rune families across 8 categories,
+ * each with levels I–V (Uncommon, Rare, Epic, Legendary, Mythical).
  *
- * <p>Aegis is registered before Stoneguard so heavy-hit absorption resolves before passive flat
- * mitigation; display order is governed independently by category + rarity in {@link RuneRegistry}.</p>
+ * <p>Level I keeps the clean base ID ({@code skylla:lifesteal}); levels II–V append {@code _2}..{@code _5}.
+ * Levels I–IV are purchasable in the Rune Store by default; level V Mythical keystones are earned through
+ * Rune Chests, world tomes, boss kills, and advancements (datapacks may override store availability).</p>
  */
 public final class SkyllaRunes {
+    // Original v0.2.0 base IDs (= level I of their family).
     public static final ResourceLocation LIFESTEAL_ID = Skylla.id("lifesteal");
     public static final ResourceLocation SHURA_ID = Skylla.id("shura");
     public static final ResourceLocation EXECUTION_ID = Skylla.id("execution");
@@ -34,40 +32,22 @@ public final class SkyllaRunes {
         }
         bootstrapped = true;
 
-        RuneRegistry.register(RuneDefinition.builder(LIFESTEAL_ID, RuneCategories.VITALITY, RuneRarity.MYTHICAL)
-                .accentColor(0xE05360)
-                .store(true, 500L)
-                .ability(new LifestealAbility())
-                .build());
+        for (RuneFamily family : RuneCatalog.families()) {
+            for (int level = 1; level <= RuneLevelSpec.MAX_LEVEL; level++) {
+                ResourceLocation runeId = RuneCatalog.runeId(family.id(), level);
+                RuneRegistry.register(RuneDefinition
+                        .builder(runeId, family.category(), RuneLevelSpec.runeRarityForLevel(level))
+                        .lineage(family.id(), level)
+                        .accentColor(family.accentColor())
+                        .store(family.storePurchasableByDefault(level), family.defaultStorePrice(level))
+                        .ability(new LeveledRuneAbility(runeId, family))
+                        .build());
+            }
+        }
+    }
 
-        RuneRegistry.register(RuneDefinition.builder(SHURA_ID, RuneCategories.SOUL, RuneRarity.MYTHICAL)
-                .accentColor(0xB36BFF)
-                .store(true, 1500L)
-                .ability(new ShuraAbility())
-                .build());
-
-        RuneRegistry.register(RuneDefinition.builder(EXECUTION_ID, RuneCategories.FURY, RuneRarity.RARE)
-                .accentColor(0xF0783C)
-                .store(true, 800L)
-                .ability(new ExecutionAbility())
-                .build());
-
-        RuneRegistry.register(RuneDefinition.builder(BLOODRUSH_ID, RuneCategories.FURY, RuneRarity.EPIC)
-                .accentColor(0xFF5A36)
-                .store(true, 1200L)
-                .ability(new BloodrushAbility())
-                .build());
-
-        RuneRegistry.register(RuneDefinition.builder(AEGIS_ID, RuneCategories.BULWARK, RuneRarity.LEGENDARY)
-                .accentColor(0xF0D78C)
-                .store(true, 2200L)
-                .ability(new AegisAbility())
-                .build());
-
-        RuneRegistry.register(RuneDefinition.builder(STONEGUARD_ID, RuneCategories.BULWARK, RuneRarity.UNCOMMON)
-                .accentColor(0x7FB3C8)
-                .store(true, 600L)
-                .ability(new StoneguardAbility())
-                .build());
+    /** Resolves the registered rune ID for {@code familyPath} at {@code level} (1..5). */
+    public static ResourceLocation id(final String familyPath, final int level) {
+        return RuneCatalog.runeId(Skylla.id(familyPath), level);
     }
 }

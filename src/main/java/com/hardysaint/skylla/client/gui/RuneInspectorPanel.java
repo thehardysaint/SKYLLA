@@ -11,7 +11,6 @@ import com.hardysaint.skylla.rune.RuneCategories;
 import com.hardysaint.skylla.rune.RuneCategory;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneRegistry;
-import com.hardysaint.skylla.rune.SkyllaRunes;
 import com.hardysaint.skylla.rune.ability.AbilityTuning;
 import com.hardysaint.skylla.rune.tree.SkillTreeGraph;
 import com.hardysaint.skylla.rune.tree.SkillTreeNode;
@@ -52,8 +51,21 @@ public final class RuneInspectorPanel {
         void playUiClick(float pitch);
     }
 
-    private sealed interface Block permits TextBlock, HeaderBlock, BarBlock, RuneRowBlock, LiveStatusBlock {
+    private sealed interface Block permits TextBlock, HeaderBlock, BarBlock, RuneRowBlock, LiveStatusBlock, LevelTrackBlock {
         int height();
+    }
+
+    public record TierPip(
+            ResourceLocation runeId, String roman, int color, boolean current, boolean revealed) {
+    }
+
+    private record LevelTrackBlock(String title, List<TierPip> tiers) implements Block {
+        static final int CELL_W = 28;
+
+        @Override
+        public int height() {
+            return 32;
+        }
     }
 
     private record TextBlock(List<FormattedCharSequence> lines, int color, int gapAfter) implements Block {
@@ -313,6 +325,28 @@ public final class RuneInspectorPanel {
         }
 
         AbilityTuning tuning = economy.displayTuning();
+
+        var familyOpt = com.hardysaint.skylla.rune.RuneCatalog.familyOfRune(def.id());
+        if (familyOpt.isPresent()) {
+            var family = familyOpt.get();
+            List<TierPip> pips = new ArrayList<>();
+            for (RuneDefinition tierDef : RuneRegistry.byFamily(family.id())) {
+                RuneUiStateCache.RuneVisual tv = states.get(tierDef.id());
+                boolean tierRevealed = storeMode || (tv != null && tv.discovered());
+                int pipColor = tv == null ? RuneTheme.TEXT_LOCKED
+                        : tv.disabled() ? RuneTheme.STATUS_LOCKED
+                        : tv.active() ? RuneTheme.STATUS_ACTIVE
+                        : tv.owned() ? RuneTheme.opaque(tierDef.accentColor())
+                        : tierRevealed ? RuneTheme.opaque(tierDef.rarity().accentColor())
+                        : RuneTheme.STATUS_LOCKED;
+                pips.add(new TierPip(tierDef.id(), tierDef.romanLevel(), pipColor,
+                        tierDef.id().equals(def.id()), tierRevealed));
+            }
+            String familyTitle = Component.translatable("gui.skylla.inspector.lineage",
+                    Component.translatable(family.familyNameKey())).getString();
+            out.add(new LevelTrackBlock(familyTitle, List.copyOf(pips)));
+        }
+
         addText(out, font, Component.translatable(def.descriptionKey()), RuneTheme.TEXT_PRIMARY, 6);
         if (def.ability() != null) {
             addText(out, font, Component.translatable("gui.skylla.inspector.stats_header"),
@@ -327,11 +361,33 @@ public final class RuneInspectorPanel {
             }
         }
 
-        if (active && (def.id().equals(SkyllaRunes.AEGIS_ID) || def.id().equals(SkyllaRunes.BLOODRUSH_ID))) {
+        if (familyOpt.isPresent()
+                && familyOpt.get().mechanic().liveKind() != com.hardysaint.skylla.rune.RuneMechanic.LiveKind.NONE
+                && (active || owned)) {
             out.add(new LiveStatusBlock(def.id()));
         }
 
-        if (!owned) {
+        // Preview the next tier's power once revealed (unlocking tier N reveals tier N+1).
+        if (def.level() < com.hardysaint.skylla.rune.RuneLevelSpec.MAX_LEVEL) {
+            ResourceLocation nextId = com.hardysaint.skylla.rune.RuneCatalog.runeId(def.familyId(), def.level() + 1);
+            RuneDefinition nextDef = RuneRegistry.get(nextId).orElse(null);
+            RuneUiStateCache.RuneVisual nextVis = states.get(nextId);
+            boolean nextRevealed = nextDef != null && nextDef.ability() != null
+                    && (storeMode || (nextVis != null && nextVis.discovered()));
+            if (nextRevealed) {
+                List<Component> nextStats = nextDef.ability().statLines(tuning);
+                if (!nextStats.isEmpty()) {
+                    addText(out, font, Component.translatable("gui.skylla.inspector.next_tier",
+                            Component.translatable(nextDef.translationKey()), nextStats.get(0))
+                            .withStyle(ChatFormatting.ITALIC), RuneTheme.ACCENT_PURPLE, 5);
+                }
+            }
+        }
+
+        if (!owned && profile.ownsEqualOrHigherTier(def.id())) {
+            addText(out, font, Component.translatable("message.skylla.store.higher_tier_owned",
+                    Component.translatable(def.translationKey())), RuneTheme.STATUS_OWNED, 4);
+        } else if (!owned) {
             var listing = economy.listing(def.id()).orElse(null);
             if (listing != null && listing.purchasable() && economy.storeEnabled()) {
                 addText(out, font, listing.price() == 0L
@@ -503,6 +559,8 @@ public final class RuneInspectorPanel {
                     ? "gui.skylla.status.undiscovered" : "gui.skylla.store.disabled"));
         } else if (owned) {
             primaryButton.setMessage(Component.translatable("gui.skylla.store.owned"));
+        } else if (profile.ownsEqualOrHigherTier(runeDef.id())) {
+            primaryButton.setMessage(Component.translatable("gui.skylla.store.superseded"));
         } else if (storeMode && disabled) {
             primaryButton.setMessage(Component.translatable("gui.skylla.status.disabled"));
         } else {
@@ -631,6 +689,20 @@ public final class RuneInspectorPanel {
             }
         } else if (block instanceof LiveStatusBlock lb) {
             renderLiveStatus(g, font, lb.runeId(), x, y, w);
+        } else if (block instanceof LevelTrackBlock lt) {
+            g.drawString(font, lt.title(), x, y + 1, RuneTheme.TEXT_MUTED, false);
+            for (int i = 0; i < lt.tiers().size(); i++) {
+                TierPip pip = lt.tiers().get(i);
+                int cx = x + i * LevelTrackBlock.CELL_W + 10;
+                int cy = y + 21;
+                boolean hover = GuiDraw.inside(mouseX, mouseY, cx - 12, cy - 9, 24, 18);
+                g.fill(cx - 12, cy - 9, cx + 12, cy + 9,
+                        pip.current() ? RuneTheme.ROW_SELECTED : hover ? RuneTheme.ROW_HOVER : RuneTheme.PANEL_INNER);
+                g.renderOutline(cx - 12, cy - 9, 24, 18,
+                        pip.current() ? RuneTheme.TEXT_PRIMARY : RuneTheme.withAlpha(pip.color(), 170));
+                String token = pip.revealed() ? pip.roman() : "?";
+                g.drawString(font, token, cx - font.width(token) / 2, cy - 4, pip.color(), false);
+            }
         }
     }
 
@@ -643,28 +715,39 @@ public final class RuneInspectorPanel {
         ClientEconomySnapshot economy = ClientEconomyCache.get();
         AbilityTuning tuning = economy.displayTuning();
         long now = mc.level.getGameTime();
-        if (runeId.equals(SkyllaRunes.AEGIS_ID) && ClientRuneStatusCache.isSynced()) {
-            long rem = ClientRuneStatusCache.remainingAegisCooldownTicks(now);
-            String label = rem <= 0L ? Component.translatable("gui.skylla.hud.ready").getString()
-                    : HudStatusMath.formatSeconds((int) Math.min(Integer.MAX_VALUE, rem));
-            double frac = rem <= 0L ? 1.0D : HudStatusMath.progressFraction(rem, tuning.aegisCooldownTicks());
-            int col = rem <= 0L ? RuneTheme.STATUS_ACTIVE : RuneTheme.COIN_GOLD;
-            g.drawString(font, Component.translatable("gui.skylla.inspector.cooldown"), x, y + 2, RuneTheme.TEXT_MUTED, false);
-            g.drawString(font, label, x + w - font.width(label), y + 2, col, false);
-            GuiDraw.progressBar(g, x, y + 14, w, 4, frac, col, RuneTheme.PANEL_INNER);
-        } else if (runeId.equals(SkyllaRunes.BLOODRUSH_ID)) {
-            int surge = HudStatusMath.surgeRemainingTicks(
-                    mc.player.getEffect(net.minecraft.world.effect.MobEffects.MOVEMENT_SPEED),
-                    mc.player.getEffect(net.minecraft.world.effect.MobEffects.DAMAGE_BOOST),
-                    tuning.bloodrushSpeedAmplifier(), tuning.bloodrushStrengthAmplifier(),
-                    tuning.bloodrushDurationTicks());
-            String label = surge > 0 ? HudStatusMath.formatSeconds(surge)
-                    : Component.translatable("gui.skylla.inspector.surge_idle").getString();
-            double frac = HudStatusMath.progressFraction(surge, tuning.bloodrushDurationTicks());
-            g.drawString(font, Component.translatable("gui.skylla.inspector.surge"), x, y + 2, RuneTheme.TEXT_MUTED, false);
-            g.drawString(font, label, x + w - font.width(label), y + 2, RuneTheme.DANGER, false);
-            GuiDraw.progressBar(g, x, y + 14, w, 4, frac, 0xFFFF7A52, RuneTheme.PANEL_INNER);
+        com.hardysaint.skylla.client.RuneLiveStatus.Entry entry = com.hardysaint.skylla.client.RuneLiveStatus.inspect(
+                runeId, tuning, ClientRuneStatusCache.isSynced(), now, mc.player::getEffect,
+                mc.player.getHealth(), mc.player.getMaxHealth());
+        if (entry == null) {
+            return;
         }
+        String titleKey;
+        String label;
+        int col;
+        switch (entry.kind()) {
+            case SURGE -> {
+                titleKey = "gui.skylla.inspector.surge";
+                label = entry.remainingTicks() > 0L
+                        ? HudStatusMath.formatSeconds(entry.remainingTicks())
+                        : Component.translatable("gui.skylla.inspector.surge_idle").getString();
+                col = 0xFFFF7A52;
+            }
+            case STANCE -> {
+                titleKey = "gui.skylla.inspector.stance";
+                label = Component.translatable(entry.remainingTicks() > 0L
+                        ? "state.skylla.active" : "gui.skylla.inspector.surge_idle").getString();
+                col = entry.remainingTicks() > 0L ? 0xFFFF6B4A : RuneTheme.TEXT_MUTED;
+            }
+            default -> {
+                titleKey = "gui.skylla.inspector.cooldown";
+                label = entry.ready() ? Component.translatable("gui.skylla.hud.ready").getString()
+                        : HudStatusMath.formatSeconds(entry.remainingTicks());
+                col = entry.ready() ? RuneTheme.STATUS_ACTIVE : RuneTheme.COIN_GOLD;
+            }
+        }
+        g.drawString(font, Component.translatable(titleKey), x, y + 2, RuneTheme.TEXT_MUTED, false);
+        g.drawString(font, label, x + w - font.width(label), y + 2, col, false);
+        GuiDraw.progressBar(g, x, y + 14, w, 4, entry.fraction(), col, RuneTheme.PANEL_INNER);
     }
 
     public boolean mouseScrolled(final double mouseX, final double mouseY, final double delta) {
@@ -697,6 +780,17 @@ public final class RuneInspectorPanel {
             if (block instanceof BarBlock bb && bb.navId() != null) {
                 host.playUiClick(0.9F);
                 host.inspectorNavigate(bb.navId());
+                return true;
+            }
+            if (block instanceof LevelTrackBlock lt) {
+                for (int t = 0; t < lt.tiers().size(); t++) {
+                    int cx = baseX + t * LevelTrackBlock.CELL_W + 10;
+                    if (GuiDraw.inside(mouseX, mouseY, cx - 12, y + 12, 24, 18)) {
+                        host.playUiClick(0.95F);
+                        host.inspectorNavigate(lt.tiers().get(t).runeId());
+                        return true;
+                    }
+                }
                 return true;
             }
         }
