@@ -18,8 +18,8 @@ public record RuneFamily(
         int branchIndex,
         List<RuneLevelSpec> levels
 ) {
-    /** Price growth per level I..IV; level V is a discovery-only Mythical keystone by default. */
-    private static final long[] PRICE_MULTIPLIERS_PERMILLE = {1000L, 2200L, 4500L, 9000L};
+    /** Price growth per level I..V (level V is a discovery-only Mythical keystone by default). */
+    private static final long[] PRICE_MULTIPLIERS_PERMILLE = {1000L, 2200L, 4500L, 9000L, 25000L};
 
     public RuneFamily {
         Objects.requireNonNull(id, "id");
@@ -53,12 +53,15 @@ public record RuneFamily(
         if (level <= 1) {
             return baseStorePrice;
         }
-        long mul = PRICE_MULTIPLIERS_PERMILLE[Math.min(level, RuneLevelSpec.MAX_LEVEL) - 1];
+        long mul = PRICE_MULTIPLIERS_PERMILLE[Math.max(1, Math.min(level, RuneLevelSpec.MAX_LEVEL)) - 1];
         // Round to the nearest 25 coins for clean store prices; saturate instead of overflowing.
         if (baseStorePrice > Long.MAX_VALUE / mul) {
             return Long.MAX_VALUE;
         }
         long raw = (baseStorePrice * mul) / 1000L;
+        if (raw > Long.MAX_VALUE - 24L) {
+            return Long.MAX_VALUE;
+        }
         long rounded = ((raw + 12L) / 25L) * 25L;
         return Math.max(baseStorePrice, rounded);
     }
