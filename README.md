@@ -13,7 +13,8 @@ dedicated servers.
 
 ## Current Release — v0.2.2 (Abyssal Constellation Renderer & Performance Overhaul)
 
-Artifact: **`skylla-0.2.2-forge-1.20.1.jar`** (install on both client and server for multiplayer;
+Artifact: **[`skylla-0.2.2-forge-1.20.1.jar`](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.2)**
+(+ `.sha256`; install on both client and server for multiplayer;
 network protocol **`7`** — drop-in compatible with v0.2.1 saves, configs, tomes, and datapacks; v0.2.0 and
 older use protocol `6` and cannot cross-connect). Existing v0.2.0 profiles and Sealed Rune tomes still
 migrate automatically to the matching leveled tier (schema `2`): Stoneguard → II, Execution → II,
