@@ -3323,7 +3323,7 @@ public final class SkyllaGameTests {
 
             // Datapack tree overrides actually change coordinates through the cache (no stale layout reuse).
             ResourceLocation aegis1 = SkyllaRunes.id("aegis", 1);
-            SkillTreeGraph.TreeOverride moved = new SkillTreeGraph.TreeOverride(1234, -876, List.of());
+            SkillTreeGraph.TreeOverride moved = new SkillTreeGraph.TreeOverride(1234, -876, java.util.List.of());
             SkillTreeGraph g3 = SkillTreeGraphCache.getOrBuild(
                     snapB, runeCount, 2L, cats, runes,
                     id -> id.equals(aegis1) ? moved : SkillTreeGraph.TreeOverride.NONE);
