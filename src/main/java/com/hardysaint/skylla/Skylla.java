@@ -91,6 +91,7 @@ public final class Skylla {
                             ProfileService.sync(player, profile);
                         }
                     });
+                    com.hardysaint.skylla.rune.ability.RunePassiveTicker.refreshPlayer(player);
                     RuneStatusService.sync(player);
                 }
             });

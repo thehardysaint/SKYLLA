@@ -21,7 +21,7 @@ public final class SkyllaClientConfig {
     private static final ForgeConfigSpec.EnumValue<HudLayoutMath.Anchor> HUD_ANCHOR;
     private static final ForgeConfigSpec.DoubleValue HUD_SCALE;
     private static final ForgeConfigSpec.BooleanValue HUD_COMPACT;
-    private static final ForgeConfigSpec.BooleanValue HUD_SHOW_READY_AEGIS;
+    private static final ForgeConfigSpec.BooleanValue HUD_SHOW_READY_COOLDOWNS;
     private static final ForgeConfigSpec.BooleanValue UI_REDUCED_MOTION;
     private static final ForgeConfigSpec.BooleanValue UI_REMEMBER_CAMERA;
     private static final ForgeConfigSpec.BooleanValue UI_TREE_LABELS;
@@ -31,7 +31,7 @@ public final class SkyllaClientConfig {
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
-        builder.comment("In-game SKYLLA ability status HUD (Aegis cooldown & Bloodrush surge timer)").push("hud");
+        builder.comment("In-game SKYLLA ability status HUD (family cooldowns, timed surges, and rage stance)").push("hud");
         HUD_ENABLED = builder
                 .comment("Show compact active-rune status indicators while playing.")
                 .define("enabled", true);
@@ -44,9 +44,9 @@ public final class SkyllaClientConfig {
         HUD_COMPACT = builder
                 .comment("Compact mode: icon-only square chips with timer overlay (less screen space).")
                 .define("compact", false);
-        HUD_SHOW_READY_AEGIS = builder
-                .comment("Keep the Aegis chip visible when off cooldown ('Ready'). If false, only show during cooldown.")
-                .define("showReadyAegis", true);
+        HUD_SHOW_READY_COOLDOWNS = builder
+                .comment("Keep ready cooldown chips (Aegis, Undying, Tempest, etc.) visible when off cooldown. If false, only show during cooldown.")
+                .define("showReadyCooldowns", true);
         HUD_OFFSET_X = builder
                 .comment("Horizontal HUD offset in GUI pixels from the chosen anchor.")
                 .defineInRange("offsetX", 0, -2000, 2000);
@@ -114,8 +114,8 @@ public final class SkyllaClientConfig {
         return loaded() && Boolean.TRUE.equals(HUD_COMPACT.get());
     }
 
-    public static boolean hudShowReadyAegis() {
-        return !loaded() || Boolean.TRUE.equals(HUD_SHOW_READY_AEGIS.get());
+    public static boolean hudShowReadyCooldowns() {
+        return !loaded() || Boolean.TRUE.equals(HUD_SHOW_READY_COOLDOWNS.get());
     }
 
     public static boolean reducedMotion() {
@@ -158,9 +158,9 @@ public final class SkyllaClientConfig {
         }
     }
 
-    public static void setHudShowReadyAegis(final boolean value) {
+    public static void setHudShowReadyCooldowns(final boolean value) {
         if (loaded()) {
-            HUD_SHOW_READY_AEGIS.set(value);
+            HUD_SHOW_READY_COOLDOWNS.set(value);
             saveIfLoaded();
         }
     }

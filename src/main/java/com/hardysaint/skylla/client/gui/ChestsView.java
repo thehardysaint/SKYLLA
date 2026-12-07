@@ -330,7 +330,7 @@ public final class ChestsView implements MenuView {
             for (var entry : tier.eligibleRuneWeights(economy::isRuneEligibleForChests).entrySet()) {
                 RuneDefinition rune = RuneRegistry.get(entry.getKey()).orElse(null);
                 if (rune == null) continue;
-                boolean owned = profile.isOwned(rune.id());
+                boolean owned = profile.ownsEqualOrHigherTier(rune.id());
                 String pct = String.format(Locale.ROOT, "%.1f%%", entry.getValue() * 100.0D / total);
                 rows.add(new OddsRow(rune.icon(),
                         Component.translatable(rune.translationKey()),

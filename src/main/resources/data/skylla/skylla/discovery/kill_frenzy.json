@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:frenzy",
+  "entities": [
+    "minecraft:magma_cube"
+  ],
+  "chance_percent": 2.5
+}

@@ -73,7 +73,7 @@ public final class DiscoveryService {
         Set<ResourceLocation> datapackRuneTargets = new HashSet<>();
         for (DiscoveryRule rule : orderedRules) {
             if (rule.source() != DiscoverySource.ENTITY_KILL
-                    || profile.isOwned(rule.runeId())
+                    || profile.ownsEqualOrHigherTier(rule.runeId())
                     || datapackRuneTargets.contains(rule.runeId())
                     || !rule.matchesKill(type)) {
                 continue;
@@ -100,14 +100,18 @@ public final class DiscoveryService {
             final PlayerRuneProfile profile,
             long syncedRevision,
             final Set<ResourceLocation> datapackRuneTargets) {
-        if (!profile.isOwned(SkyllaRunes.LIFESTEAL_ID)
-                && !datapackRuneTargets.contains(SkyllaRunes.LIFESTEAL_ID)
+        if (!datapackRuneTargets.contains(SkyllaRunes.LIFESTEAL_ID)
                 && target instanceof Monster
                 && target.getMobType() == MobType.UNDEAD) {
-            profile.addDiscoveryProgress(Skylla.id("fallback/undead_kills"), 1L);
-            if (RuneMath.rollChance(killer.getRandom(), SkyllaConfig.lifestealKillDiscoveryChanceFraction())
-                    && ProfileService.unlockRune(killer, SkyllaRunes.LIFESTEAL_ID, DiscoverySource.ENTITY_KILL).changed()) {
-                syncedRevision = profile.revision();
+            List<ResourceLocation> tierOnePool = unownedPool(profile, datapackRuneTargets, 1, 1);
+            if (!tierOnePool.isEmpty()) {
+                profile.addDiscoveryProgress(Skylla.id("fallback/undead_kills"), 1L);
+                if (RuneMath.rollChance(killer.getRandom(), SkyllaConfig.lifestealKillDiscoveryChanceFraction())) {
+                    ResourceLocation pick = tierOnePool.get(killer.getRandom().nextInt(tierOnePool.size()));
+                    if (ProfileService.unlockRune(killer, pick, DiscoverySource.ENTITY_KILL).changed()) {
+                        syncedRevision = profile.revision();
+                    }
+                }
             }
         }
 
@@ -116,16 +120,56 @@ public final class DiscoveryService {
                 || type == EntityType.WITHER
                 || type == EntityType.WARDEN
                 || type == EntityType.ELDER_GUARDIAN;
-        if (!profile.isOwned(SkyllaRunes.SHURA_ID)
-                && !datapackRuneTargets.contains(SkyllaRunes.SHURA_ID)
-                && boss) {
-            profile.addDiscoveryProgress(Skylla.id("fallback/boss_kills"), 1L);
-            if (RuneMath.rollChance(killer.getRandom(), SkyllaConfig.shuraKillDiscoveryChanceFraction())
-                    && ProfileService.unlockRune(killer, SkyllaRunes.SHURA_ID, DiscoverySource.ENTITY_KILL).changed()) {
-                syncedRevision = profile.revision();
+        if (boss && !datapackRuneTargets.contains(SkyllaRunes.SHURA_ID)) {
+            List<ResourceLocation> bossPool = unownedPool(profile, datapackRuneTargets, 2, 5);
+            if (!bossPool.isEmpty()) {
+                profile.addDiscoveryProgress(Skylla.id("fallback/boss_kills"), 1L);
+                if (RuneMath.rollChance(killer.getRandom(), SkyllaConfig.shuraKillDiscoveryChanceFraction())) {
+                    ResourceLocation pick = pickWeightedByTier(killer.getRandom(), bossPool);
+                    if (ProfileService.unlockRune(killer, pick, DiscoverySource.ENTITY_KILL).changed()) {
+                        syncedRevision = profile.revision();
+                    }
+                }
             }
         }
         return syncedRevision;
+    }
+
+    /** Deterministically ordered unowned, enabled built-in rune IDs in [minLevel..maxLevel]. */
+    private static List<ResourceLocation> unownedPool(
+            final PlayerRuneProfile profile,
+            final Set<ResourceLocation> excluded,
+            final int minLevel,
+            final int maxLevel) {
+        return com.hardysaint.skylla.rune.RuneRegistry.all().stream()
+                .filter(com.hardysaint.skylla.rune.RuneMetadataService::isEnabled)
+                .map(com.hardysaint.skylla.rune.RuneDefinition::id)
+                .filter(id -> com.hardysaint.skylla.rune.RuneCatalog.levelOf(id) >= minLevel
+                        && com.hardysaint.skylla.rune.RuneCatalog.levelOf(id) <= maxLevel)
+                .filter(id -> !profile.ownsEqualOrHigherTier(id) && !excluded.contains(id))
+                .sorted(Comparator.comparing(ResourceLocation::toString))
+                .toList();
+    }
+
+    /** Weights II/III/IV/V as 40/25/20/6 so boss fallback upgrades stay tier-appropriate. */
+    static ResourceLocation pickWeightedByTier(
+            final net.minecraft.util.RandomSource random, final java.util.List<ResourceLocation> pool) {
+        int[] weights = {0, 0, 40, 25, 20, 6};
+        long total = 0L;
+        for (ResourceLocation id : pool) {
+            total += weights[Math.max(0, Math.min(5, com.hardysaint.skylla.rune.RuneCatalog.levelOf(id)))];
+        }
+        if (total <= 0L) {
+            return pool.get(random.nextInt(pool.size()));
+        }
+        long roll = (long) (random.nextDouble() * total);
+        for (ResourceLocation id : pool) {
+            roll -= weights[Math.max(0, Math.min(5, com.hardysaint.skylla.rune.RuneCatalog.levelOf(id)))];
+            if (roll < 0L) {
+                return id;
+            }
+        }
+        return pool.get(pool.size() - 1);
     }
 
     public static void onAdvancementEarned(final ServerPlayer player, final ResourceLocation advancementId) {
@@ -138,7 +182,7 @@ public final class DiscoveryService {
         }
         for (DiscoveryRule rule : orderedRules) {
             if (rule.source() != DiscoverySource.ADVANCEMENT
-                    || profile.isOwned(rule.runeId())
+                    || profile.ownsEqualOrHigherTier(rule.runeId())
                     || !rule.matchesAdvancement(advancementId)) {
                 continue;
             }

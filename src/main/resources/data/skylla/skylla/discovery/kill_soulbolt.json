@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:soulbolt",
+  "entities": [
+    "minecraft:vex"
+  ],
+  "chance_percent": 8.0
+}

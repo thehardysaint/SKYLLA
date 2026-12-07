@@ -1,0 +1,5 @@
+{
+  "source": "advancement",
+  "rune": "skylla:wither",
+  "advancement": "minecraft:nether/summon_wither"
+}

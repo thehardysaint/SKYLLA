@@ -139,23 +139,45 @@ def main() -> int:
                         f"{path}: {key} passes {arg_count} arg(s) but en_us.json expects {expected}"
                     )
 
+    # v0.2.1: built-in rune IDs come from RuneCatalog's 24 families x 5 levels (level I = base ID,
+    # levels II..V = <base>_2..<base>_5), plus any literal IDs still declared in SkyllaRunes.
+    families_defined: set[str] = set()
+    catalog_src = pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneCatalog.java")
+    if catalog_src.exists():
+        families_defined = set(re.findall(
+            r'register\("([\w/]+)"\s*,\s*RuneCategories\.', catalog_src.read_text(encoding="utf-8")
+        ))
+        if len(families_defined) != 24:
+            errors.append(f"RuneCatalog: expected 24 built-in rune families, found {len(families_defined)}")
     runes_src = pathlib.Path("src/main/java/com/hardysaint/skylla/rune/SkyllaRunes.java")
-    runes_defined = set(re.findall(r'Skylla\.id\("([\w/]+)"\)', runes_src.read_text(encoding="utf-8"))) if runes_src.exists() else set()
+    runes_defined: set[str] = set()
+    for fam in families_defined:
+        runes_defined.add(fam)
+        for lvl in range(2, 6):
+            runes_defined.add(f"{fam}_{lvl}")
+    if runes_src.exists():
+        runes_defined |= set(re.findall(r'Skylla\.id\("([\w/]+)"\)', runes_src.read_text(encoding="utf-8")))
+    if len(runes_defined) != 120:
+        errors.append(f"Catalog expansion: expected 120 built-in runes, found {len(runes_defined)}")
 
-    # Data-driven completeness: every built-in rune, category, and chest tier must have all of its
+    # Data-driven completeness: every built-in rune, family, category, and chest tier must have all of its
     # dynamically constructed translation keys and texture assets present.
     if lang_path.exists():
         lang = json.loads(lang_path.read_text(encoding="utf-8"))
-        runes_src = pathlib.Path("src/main/java/com/hardysaint/skylla/rune/SkyllaRunes.java")
-        if runes_src.exists():
-            for rune_id in sorted(set(re.findall(r'Skylla\.id\("([\w/]+)"\)', runes_src.read_text(encoding="utf-8")))):
-                for suffix in ("", ".desc", ".lore", ".hint"):
-                    key = f"rune.skylla.{rune_id}{suffix}"
-                    if key not in lang:
-                        errors.append(f"SkyllaRunes: missing dynamic lang key '{key}'")
-                icon = pathlib.Path(f"src/main/resources/assets/skylla/textures/gui/runes/{rune_id}.png")
-                if not icon.is_file():
-                    errors.append(f"SkyllaRunes: missing icon {icon}")
+        for fam in sorted(families_defined):
+            for key in (f"rune_family.skylla.{fam}", f"message.skylla.proc.{fam}"):
+                if key not in lang or not str(lang[key]).strip():
+                    errors.append(f"RuneCatalog: missing dynamic lang key '{key}'")
+        for rune_id in sorted(runes_defined):
+            for suffix in ("", ".desc", ".lore", ".hint"):
+                key = f"rune.skylla.{rune_id}{suffix}"
+                if key not in lang or not str(lang[key]).strip():
+                    errors.append(f"SkyllaRunes: missing dynamic lang key '{key}'")
+            icon = pathlib.Path(f"src/main/resources/assets/skylla/textures/gui/runes/{rune_id}.png")
+            if not icon.is_file():
+                errors.append(f"SkyllaRunes: missing icon {icon}")
+            elif _png_size(icon) != (32, 32):
+                errors.append(f"SkyllaRunes: rune icon {icon} must be 32x32, got {_png_size(icon)}")
 
         cats_src = pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneCategories.java")
         if cats_src.exists():
@@ -182,9 +204,8 @@ def main() -> int:
                         errors.append(f"{chest_json}: references unregistered built-in rune {ref}")
 
     # BUG 3 regression guard: client UI/HUD must never read local SkyllaConfig (dedicated-server desync).
+    # v0.2.1: ZERO client classes may reference SkyllaConfig — unsynced fallbacks use AbilityTuning.defaults().
     for path in pathlib.Path("src/main/java/com/hardysaint/skylla/client").rglob("*.java"):
-        if path.name == "ClientEconomySnapshot.java":
-            continue  # Single audited pre-sync fallback point.
         text = path.read_text(encoding="utf-8")
         if "SkyllaConfig" in text:
             errors.append(
@@ -259,9 +280,16 @@ def main() -> int:
         "textures/gui/categories/soul.png": (32, 32),
         "textures/gui/categories/fury.png": (32, 32),
         "textures/gui/categories/bulwark.png": (32, 32),
+        "textures/gui/categories/storm.png": (32, 32),
+        "textures/gui/categories/venom.png": (32, 32),
+        "textures/gui/categories/gale.png": (32, 32),
+        "textures/gui/categories/astral.png": (32, 32),
+        "meta/skylla_logo.png": (256, 256),
+        "meta/pack.png": (256, 256),
     }
     for rel, (exp_w, exp_h) in expected_sprites.items():
-        sprite = pathlib.Path(f"src/main/resources/assets/skylla/{rel}")
+        base_dir = "src/main/resources" if rel.startswith("meta/") else "src/main/resources/assets/skylla"
+        sprite = pathlib.Path(f"{base_dir}/{rel.removeprefix('meta/')}")
         if not sprite.is_file():
             errors.append(f"v0.2.0 UI: missing sprite {sprite} (run tools/generate_tree_textures.py)")
             continue
@@ -273,9 +301,38 @@ def main() -> int:
         if (w, h) != (exp_w, exp_h):
             errors.append(f"{sprite}: expected {exp_w}x{exp_h}, got {w}x{h}")
 
-    # v0.2.0: pure math/layout modules must stay free of client-only imports so GameTests run headlessly.
+    # Datapack discovery rules: valid chances and registered rune targets.
+    discovery_dir = pathlib.Path("src/main/resources/data/skylla/skylla/discovery")
+    if discovery_dir.exists():
+        for rule_path in sorted(discovery_dir.glob("*.json")):
+            data = json.loads(rule_path.read_text(encoding="utf-8"))
+            source = data.get("source")
+            rune = data.get("rune", "")
+            if rune.startswith("skylla:") and rune.split(":", 1)[1] not in runes_defined:
+                errors.append(f"{rule_path}: references unregistered built-in rune {rune}")
+            chance = data.get("chance_percent", 100.0)
+            if not isinstance(chance, (int, float)) or not (0.0 <= chance <= 100.0):
+                errors.append(f"{rule_path}: chance_percent {chance} out of [0, 100]")
+            if source == "entity_kill":
+                if not data.get("entities") and not data.get("entity_tag"):
+                    errors.append(f"{rule_path}: entity_kill rule requires entities or entity_tag")
+            elif source == "advancement":
+                if not re.fullmatch(r"[a-z0-9_.-]+:[a-z0-9_/.-]+", data.get("advancement", "")):
+                    errors.append(f"{rule_path}: invalid advancement ID {data.get('advancement')!r}")
+            else:
+                errors.append(f"{rule_path}: unknown discovery source {source!r}")
+
+    # Pure math/layout/catalog modules must stay free of client-only imports so GameTests run headlessly.
     pure_math_files = [
         pathlib.Path("src/main/java/com/hardysaint/skylla/client/HudLayoutMath.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/client/HudStatusMath.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/client/RuneLiveStatus.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/client/ClientRuneStatusCache.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneCatalog.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneFamily.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneLevelSpec.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneMechanic.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneLoadout.java"),
         *sorted(pathlib.Path("src/main/java/com/hardysaint/skylla/rune/tree").glob("*.java")),
         pathlib.Path("src/main/java/com/hardysaint/skylla/economy/CoinFormat.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/economy/SellConfirmationPolicy.java"),

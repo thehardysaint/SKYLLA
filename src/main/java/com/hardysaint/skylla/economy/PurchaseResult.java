@@ -10,6 +10,7 @@ public enum PurchaseResult {
     RUNE_DISABLED("message.skylla.activation.rune_disabled", false, true),
     NOT_PURCHASABLE("message.skylla.store.not_purchasable", false, true),
     ALREADY_OWNED("message.skylla.store.already_owned", false, true),
+    HIGHER_TIER_OWNED("message.skylla.store.higher_tier_owned", false, true),
     INSUFFICIENT_COINS("message.skylla.store.insufficient_coins", false, true);
 
     private final String translationKey;

@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:wither",
+  "entities": [
+    "minecraft:wither"
+  ],
+  "chance_percent": 35.0
+}

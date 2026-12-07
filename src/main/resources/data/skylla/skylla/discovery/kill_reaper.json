@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:reaper",
+  "entities": [
+    "minecraft:wither_skeleton"
+  ],
+  "chance_percent": 3.0
+}

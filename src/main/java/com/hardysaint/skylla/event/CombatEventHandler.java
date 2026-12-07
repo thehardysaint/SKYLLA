@@ -5,10 +5,14 @@ import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.PlayerProfileCapability;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.discovery.DiscoveryService;
+import com.hardysaint.skylla.rune.RuneCatalog;
 import com.hardysaint.skylla.rune.RuneDefinition;
+import com.hardysaint.skylla.rune.RuneLoadout;
 import com.hardysaint.skylla.rune.RuneMetadataService;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.rune.ability.RuneAbility;
+import com.hardysaint.skylla.rune.ability.RuneCombatContext;
+import com.hardysaint.skylla.rune.ability.RuneCooldowns;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -23,11 +27,14 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import java.util.List;
+
 /**
- * Server-authoritative combat hooks for rune abilities and kill-based rune discovery.
+ * Server-authoritative combat hooks for leveled rune abilities and kill-based rune discovery.
  *
  * <p>Listening at {@link EventPriority#LOWEST} (ignoring canceled events) ensures other mods have
- * finished modifying or canceling damage/death before SKYLLA reacts.</p>
+ * finished modifying or canceling damage/death before SKYLLA reacts. Each event resolves at most one
+ * effective rune per family in O(owned) time rather than scanning all 120 registered runes.</p>
  */
 @Mod.EventBusSubscriber(modid = Skylla.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class CombatEventHandler {
@@ -36,7 +43,7 @@ public final class CombatEventHandler {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onLivingDamage(final LivingDamageEvent event) {
-        if (event.isCanceled() || event.getAmount() <= 0.0F) {
+        if (event.isCanceled() || event.getAmount() <= 0.0F || RuneCombatContext.isSuppressed()) {
             return;
         }
         LivingEntity target = event.getEntity();
@@ -52,17 +59,20 @@ public final class CombatEventHandler {
             boolean directHit = event.getSource().getDirectEntity() == attacker;
             PlayerRuneProfile profile = PlayerProfileCapability.get(attacker).orElse(null);
             if (profile != null) {
-                for (RuneAbility ability : RuneRegistry.abilities()) {
+                List<ResourceLocation> effective = RuneLoadout.forPhase(
+                        RuneLoadout.resolveEffective(
+                                profile.ownedRunes(), profile.activeRunes(), requireActivation,
+                                CombatEventHandler::isRegisteredAndEnabled),
+                        RuneLoadout.Phase.OFFENSIVE_HIT);
+                for (ResourceLocation runeId : effective) {
                     if (event.getAmount() <= 0.0F) {
                         break;
                     }
-                    if (!isAbilityUsable(profile, ability.runeId(), requireActivation)) {
+                    RuneDefinition def = RuneRegistry.get(runeId).orElse(null);
+                    if (def == null || def.ability() == null || !allowsHitSource(runeId, def.ability(), directHit)) {
                         continue;
                     }
-                    if (!directHit && !ability.allowsProjectiles()) {
-                        continue;
-                    }
-                    ability.onSuccessfulHit(attacker, target, event);
+                    def.ability().onSuccessfulHit(attacker, target, event);
                 }
             }
         }
@@ -78,15 +88,27 @@ public final class CombatEventHandler {
                 && !(livingSource instanceof ArmorStand)
                 && !(livingSource instanceof FakePlayer)
                 && !isAlliedOrOwnedBy(livingSource, victim)) {
+            RuneCooldowns.markHurt(victim);
             PlayerRuneProfile victimProfile = PlayerProfileCapability.get(victim).orElse(null);
             if (victimProfile != null) {
-                for (RuneAbility ability : RuneRegistry.abilities()) {
-                    if (event.getAmount() <= 0.0F) {
-                        break;
+                List<ResourceLocation> effective = RuneLoadout.forPhase(
+                        RuneLoadout.resolveEffective(
+                                victimProfile.ownedRunes(), victimProfile.activeRunes(), requireActivation,
+                                CombatEventHandler::isRegisteredAndEnabled),
+                        RuneLoadout.Phase.DEFENSIVE);
+                RuneCombatContext.beginMitigation(event.getAmount());
+                try {
+                    for (ResourceLocation runeId : effective) {
+                        if (event.getAmount() <= 0.0F) {
+                            break;
+                        }
+                        RuneDefinition def = RuneRegistry.get(runeId).orElse(null);
+                        if (def != null && def.ability() != null) {
+                            def.ability().onDamaged(victim, livingSource, event);
+                        }
                     }
-                    if (isAbilityUsable(victimProfile, ability.runeId(), requireActivation)) {
-                        ability.onDamaged(victim, livingSource, event);
-                    }
+                } finally {
+                    RuneCombatContext.endMitigation();
                 }
             }
         }
@@ -112,19 +134,35 @@ public final class CombatEventHandler {
         }
 
         boolean directHit = event.getSource().getDirectEntity() == killer;
-        boolean requireActivation = SkyllaConfig.requireActivation();
-        for (RuneAbility ability : RuneRegistry.abilities()) {
-            if (!isAbilityUsable(profile, ability.runeId(), requireActivation)) {
+        List<ResourceLocation> effective = RuneLoadout.forPhase(
+                RuneLoadout.resolveEffective(
+                        profile.ownedRunes(), profile.activeRunes(), SkyllaConfig.requireActivation(),
+                        CombatEventHandler::isRegisteredAndEnabled),
+                RuneLoadout.Phase.KILL);
+        for (ResourceLocation runeId : effective) {
+            RuneDefinition def = RuneRegistry.get(runeId).orElse(null);
+            if (def == null || def.ability() == null) {
                 continue;
             }
-            if (!directHit && !ability.allowsProjectiles()) {
+            if (!directHit && !def.ability().allowsProjectiles()) {
                 continue;
             }
-            ability.onValidKill(killer, target, event);
+            def.ability().onValidKill(killer, target, event);
         }
 
         // Discovery depends on a valid player kill, not on owning/activating ability runes.
         DiscoveryService.onEntityKilledByPlayer(killer, target);
+    }
+
+    private static boolean allowsHitSource(
+            final ResourceLocation runeId, final RuneAbility ability, final boolean directHit) {
+        boolean requiresProjectile = RuneCatalog.familyOfRune(runeId)
+                .map(f -> f.mechanic().requiresProjectile())
+                .orElse(false);
+        if (requiresProjectile) {
+            return !directHit;
+        }
+        return directHit || ability.allowsProjectiles();
     }
 
     /**
@@ -132,7 +170,7 @@ public final class CombatEventHandler {
      * teammates, or the attacker's own tamed/owned entities (prevents wolf/team kill-farming exploits).
      */
     public static boolean isValidOffensiveTarget(final ServerPlayer attacker, final LivingEntity target) {
-        if (target instanceof ArmorStand || target instanceof FakePlayer) {
+        if (target instanceof ArmorStand || target instanceof FakePlayer || target == attacker) {
             return false;
         }
         return !isAlliedOrOwnedBy(target, attacker);
@@ -154,15 +192,7 @@ public final class CombatEventHandler {
         return player;
     }
 
-    private static boolean isAbilityUsable(
-            final PlayerRuneProfile profile,
-            final ResourceLocation runeId,
-            final boolean requireActivation) {
-        if (!profile.isEffectivelyActive(runeId, requireActivation)) {
-            return false;
-        }
-        return RuneRegistry.get(runeId)
-                .map(RuneMetadataService::isEnabled)
-                .orElse(false);
+    private static boolean isRegisteredAndEnabled(final ResourceLocation runeId) {
+        return RuneRegistry.get(runeId).map(RuneMetadataService::isEnabled).orElse(false);
     }
 }

@@ -172,7 +172,7 @@ public final class SkillTreeView implements MenuView {
 
     private void rebuildToolbar() {
         categoryChips.clear();
-        boolean twoRows = area.w() < 430;
+        boolean twoRows = area.w() < (listMode ? 720 : 650);
         toolbarH = twoRows ? 41 : 22;
         int y0 = area.y();
 
@@ -242,16 +242,27 @@ public final class SkillTreeView implements MenuView {
         int count = cats.size() + 1;
         int avail = Math.max(40, chipRight - chipX);
         int gap = 3;
-        int chipW = Math.max(24, Math.min(74, (avail - gap * (count - 1)) / Math.max(1, count)));
+        int perRow = Math.max(1, Math.min(count, (avail + gap) / (24 + gap)));
+        int chipRows = (count + perRow - 1) / perRow;
+        toolbarH += (chipRows - 1) * 20;
         for (int i = 0; i < count; i++) {
+            int row = i / perRow;
+            int col = i % perRow;
+            int rowCount = Math.min(perRow, count - row * perRow);
+            int chipW = Math.max(24, Math.min(74, (avail - gap * (rowCount - 1)) / Math.max(1, rowCount)));
             ResourceLocation catId = i == 0 ? null : cats.get(i - 1).id();
             int accent = i == 0 ? RuneTheme.ACCENT_PURPLE : cats.get(i - 1).accentColor();
-            Component label = i == 0 ? Component.translatable("gui.skylla.filter.all_short")
+            Component fullName = i == 0 ? Component.translatable("gui.skylla.filter.all_short")
                     : Component.translatable(cats.get(i - 1).translationKey());
+            Component label = chipW < 40 && i > 0 ? Component.literal("") : fullName;
             final ResourceLocation captured = catId;
             RuneMenuButton btn = host.addViewWidget(new RuneMenuButton(
-                    chipX + i * (chipW + gap), chipY, chipW, 17, label, accent,
+                    chipX + col * (chipW + gap), chipY + row * 20, chipW, 17, label, accent,
                     () -> selectCategoryFilter(captured)));
+            if (i > 0) {
+                btn.icon(RuneTheme.categoryIcon(catId));
+            }
+            btn.tooltip(fullName);
             btn.setSelected(java.util.Objects.equals(host.selectedCategory(), catId));
             categoryChips.add(new CategoryChip(catId, btn));
         }
@@ -924,16 +935,18 @@ public final class SkillTreeView implements MenuView {
         float ny = (float) camera.worldToScreenY(0.0D, vpCy);
         GuiDraw.softGlow(g, nx, ny, (float) (260.0D * zoom), RuneTheme.withAlpha(RuneTheme.ACCENT_PURPLE, 26));
 
-        double[] ringRadii = {SkillTreeGraph.HUB_RADIUS, SkillTreeGraph.FIRST_RUNE_RADIUS,
-                SkillTreeGraph.FIRST_RUNE_RADIUS + SkillTreeGraph.RUNE_RADIUS_STEP};
-        if (zoom >= 0.38D) {
-            for (double r : ringRadii) {
+        if (zoom >= 0.16D) {
+            int ringCount = 2 + com.hardysaint.skylla.rune.RuneLevelSpec.MAX_LEVEL;
+            for (int k = 0; k < ringCount; k++) {
+                double r = k == 0 ? SkillTreeGraph.HUB_RADIUS
+                        : SkillTreeGraph.FIRST_RUNE_RADIUS + (k - 1) * SkillTreeGraph.RUNE_RADIUS_STEP;
                 float sr = (float) (r * zoom);
                 if (sr < 12.0F || sr > 6000.0F) {
                     continue;
                 }
-                int segs = Math.max(24, Math.min(96, (int) (Math.PI * 2.0D * sr / 22.0D)));
-                GuiDraw.arc(g, nx, ny, sr, 0.0D, Math.PI * 2.0D, segs, 1.0F, 0x1E4A3D68);
+                int segs = Math.max(24, Math.min(128, (int) (Math.PI * 2.0D * sr / 22.0D)));
+                int ringColor = k == ringCount - 1 ? 0x282F5A48 : 0x1E4A3D68;
+                GuiDraw.arc(g, nx, ny, sr, 0.0D, Math.PI * 2.0D, segs, 1.0F, ringColor);
             }
         }
     }
@@ -1138,7 +1151,7 @@ public final class SkillTreeView implements MenuView {
         float discD = sr * 2.02F;
         GuiDraw.glow(g, RuneTheme.TEX_OCT_DISC, 64, sx, sy, discD, 0xE614101F);
 
-        float iconSize = Math.max(4.0F, (node.radius() * 2.0F - 5.0F) * zf);
+        float iconSize = Math.max(zf < 0.25F ? 2.5F : 4.0F, (node.radius() * 2.0F - 5.0F) * zf);
         ResourceLocation icon = revealed ? vis.displayIcon() : RuneTheme.UNKNOWN_RUNE_ICON;
         RuneTheme.drawRuneIconScaled(g, icon, sx - iconSize * 0.5F, sy - iconSize * 0.5F, iconSize);
         g.flush();
@@ -1194,23 +1207,42 @@ public final class SkillTreeView implements MenuView {
             final double minX, final double minY, final double maxX, final double maxY) {
         Font font = host.uiFont();
         RuneUiStateCache states = host.uiState();
-        boolean showAll = SkyllaClientConfig.treeLabels() && zoom >= 0.48D;
+        boolean overview = zoom < 0.28D;
+        boolean showAll = SkyllaClientConfig.treeLabels() && zoom >= 0.52D;
         for (SkillTreeNode node : graph.nodes()) {
-            if (!node.intersectsViewport(minX, minY, maxX, maxY, 40.0D)) {
+            boolean isHub = node.kind() != SkillTreeNode.Kind.RUNE;
+            if (!isHub && !node.intersectsViewport(minX, minY, maxX, maxY, 40.0D)) {
                 continue;
             }
             boolean hovered = node.id().equals(hoveredNodeId);
             boolean selected = node.id().equals(selectedNodeId);
             boolean matched = filterActive && matchSet.contains(node.id());
-            if (!showAll && !hovered && !selected && !matched && node.kind() != SkillTreeNode.Kind.NEXUS) {
+            RuneUiStateCache.RuneVisual runeVis = node.runeId() != null ? states.get(node.runeId()) : null;
+            boolean ownedOrActive = runeVis != null && (runeVis.owned() || runeVis.active()) && zoom >= 0.34D;
+            boolean highlighted = hovered || selected || matched || ownedOrActive;
+            if (isHub) {
+                if (node.kind() == SkillTreeNode.Kind.CATEGORY && filterActive && !matchPath.contains(node.id())) {
+                    continue;
+                }
+            } else if (!showAll && !highlighted) {
                 continue;
             }
-            if (zoom < 0.36D && node.kind() == SkillTreeNode.Kind.RUNE && !hovered && !selected && !matched) {
+            if (overview && node.kind() == SkillTreeNode.Kind.RUNE && !(hovered || selected || matched)) {
                 continue;
             }
             float sx = (float) camera.worldToScreenX(node.x(), vpCx);
             float sy = (float) camera.worldToScreenY(node.y(), vpCy);
             float sr = (float) (node.radius() * zoom);
+            if (overview && node.kind() == SkillTreeNode.Kind.CATEGORY) {
+                // Project category titles out to the constellation rim so 8 spokes never bunch up at center.
+                double ang = Math.atan2(node.y(), node.x());
+                double rimR = SkillTreeGraph.FIRST_RUNE_RADIUS
+                        + (com.hardysaint.skylla.rune.RuneLevelSpec.MAX_LEVEL - 1) * SkillTreeGraph.RUNE_RADIUS_STEP
+                        + 110.0D;
+                sx = (float) camera.worldToScreenX(Math.cos(ang) * rimR, vpCx);
+                sy = (float) camera.worldToScreenY(Math.sin(ang) * rimR, vpCy);
+                sr = 6.0F;
+            }
             String label;
             int color;
             String sub = null;

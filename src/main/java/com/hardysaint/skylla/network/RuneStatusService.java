@@ -1,11 +1,14 @@
 package com.hardysaint.skylla.network;
 
 import com.hardysaint.skylla.network.packet.S2CSyncRuneStatusPacket;
-import com.hardysaint.skylla.rune.ability.AegisAbility;
+import com.hardysaint.skylla.rune.ability.RuneCooldowns;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.PacketDistributor;
 
-/** Server-side sender for lightweight ability status snapshots. */
+import java.util.Map;
+
+/** Server-side sender for lightweight, event-driven ability cooldown snapshots. */
 public final class RuneStatusService {
     private RuneStatusService() {
     }
@@ -14,9 +17,10 @@ public final class RuneStatusService {
         if (player == null || player.connection == null) {
             return;
         }
-        long remaining = AegisAbility.remainingCooldownTicks(player);
+        Map<ResourceLocation, Long> remaining = RuneCooldowns.activeCooldowns(player);
+        Map<ResourceLocation, Long> totals = RuneCooldowns.activeTotals(player);
         SkyllaNetwork.CHANNEL.send(
                 PacketDistributor.PLAYER.with(() -> player),
-                new S2CSyncRuneStatusPacket(player.level().getGameTime(), remaining));
+                new S2CSyncRuneStatusPacket(player.level().getGameTime(), remaining, totals));
     }
 }

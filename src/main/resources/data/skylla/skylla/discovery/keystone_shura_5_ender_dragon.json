@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:shura_5",
+  "entities": [
+    "minecraft:ender_dragon"
+  ],
+  "chance_percent": 8.0
+}

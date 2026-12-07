@@ -20,11 +20,15 @@ public final class RuneDefinition {
     private final long defaultStorePrice;
     private final String defaultDiscoveryHintKey;
     private final RuneAbility ability;
+    private final ResourceLocation familyId;
+    private final int level;
 
     private RuneDefinition(final Builder builder) {
         this.id = Objects.requireNonNull(builder.id, "id");
         this.category = Objects.requireNonNull(builder.category, "category");
         this.rarity = Objects.requireNonNull(builder.rarity, "rarity");
+        this.familyId = builder.familyId != null ? builder.familyId : RuneCatalog.familyKeyOf(this.id);
+        this.level = builder.level > 0 ? builder.level : Math.max(1, RuneCatalog.levelOf(this.id));
         this.accentColor = builder.accentColor & 0xFFFFFF;
         this.icon = builder.icon != null
                 ? builder.icon
@@ -83,6 +87,20 @@ public final class RuneDefinition {
         return ability;
     }
 
+    /** Lineage / activation-group ID shared by levels I–V of the same rune family. */
+    public ResourceLocation familyId() {
+        return familyId;
+    }
+
+    /** Rune level in 1..5 (1 for standalone external runes). */
+    public int level() {
+        return level;
+    }
+
+    public String romanLevel() {
+        return RuneCatalog.roman(level);
+    }
+
     public String translationKey() {
         return "rune." + id.getNamespace() + "." + id.getPath();
     }
@@ -105,6 +123,8 @@ public final class RuneDefinition {
         private long defaultStorePrice = 500L;
         private String discoveryHintKey;
         private RuneAbility ability;
+        private ResourceLocation familyId;
+        private int level;
 
         private Builder(final ResourceLocation id, final RuneCategory category, final RuneRarity rarity) {
             this.id = id;
@@ -136,6 +156,12 @@ public final class RuneDefinition {
 
         public Builder ability(final RuneAbility runeAbility) {
             this.ability = runeAbility;
+            return this;
+        }
+
+        public Builder lineage(final ResourceLocation runeFamilyId, final int runeLevel) {
+            this.familyId = runeFamilyId;
+            this.level = runeLevel;
             return this;
         }
 

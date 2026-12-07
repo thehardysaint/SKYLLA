@@ -81,7 +81,7 @@ public final class SkyllaCommand {
         return SharedSuggestionProvider.suggestResource(RuneRegistry.all().stream()
                 .filter(RuneMetadataService::isStorePurchasable)
                 .filter(RuneMetadataService::isEnabled)
-                .filter(def -> profile == null || !profile.isOwned(def.id()))
+                .filter(def -> profile == null || !profile.ownsEqualOrHigherTier(def.id()))
                 .map(RuneDefinition::id), builder);
     };
 
@@ -271,10 +271,10 @@ public final class SkyllaCommand {
         CommandSourceStack src = ctx.getSource();
         src.sendSuccess(() -> Component.translatable("message.skylla.rune_list.header")
                 .withStyle(ChatFormatting.LIGHT_PURPLE), false);
+        int hidden = 0;
         for (RuneDefinition def : RuneRegistry.all()) {
             if (!privileged && !profile.isDiscovered(def.id())) {
-                src.sendSuccess(() -> Component.translatable("message.skylla.rune_list.undiscovered")
-                        .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC), false);
+                hidden++;
                 continue;
             }
             String stateKey = profile.isEffectivelyActive(def.id(), SkyllaConfig.requireActivation())
@@ -284,6 +284,11 @@ public final class SkyllaCommand {
                     .append(Component.translatable(def.translationKey()).withStyle(def.rarity().chatFormatting()))
                     .append(Component.literal(" [" + def.id() + "] ").withStyle(ChatFormatting.DARK_GRAY))
                     .append(Component.translatable(stateKey).withStyle(ChatFormatting.GRAY)), false);
+        }
+        if (hidden > 0) {
+            int hiddenCount = hidden;
+            src.sendSuccess(() -> Component.translatable("message.skylla.rune_list.hidden", hiddenCount)
+                    .withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.ITALIC), false);
         }
         return 1;
     }
@@ -309,6 +314,10 @@ public final class SkyllaCommand {
         src.sendSuccess(() -> Component.translatable("message.skylla.rune_info.meta",
                 Component.translatable(def.rarity().translationKey()),
                 Component.translatable(def.category().translationKey())).withStyle(ChatFormatting.GRAY), false);
+        com.hardysaint.skylla.rune.RuneCatalog.familyOfRune(runeId).ifPresent(family ->
+                src.sendSuccess(() -> Component.translatable("message.skylla.rune_info.lineage",
+                        Component.translatable(family.familyNameKey()), def.romanLevel())
+                        .withStyle(ChatFormatting.GRAY), false));
         src.sendSuccess(() -> Component.translatable(def.descriptionKey()).withStyle(ChatFormatting.WHITE), false);
         if (def.ability() != null) {
             for (Component stat : def.ability().statLines()) {

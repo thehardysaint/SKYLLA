@@ -28,7 +28,8 @@ without losing context. Nothing is marked "verified" here until an actual build/
    - `RuneDefinition` holds immutable, locale-independent metadata (translation keys, category, rarity,
      accent color, icon path, default store settings, and an optional `RuneAbility`).
    - `RuneCategories` and `RuneRegistry` are open for new categories/runes without changing persistence,
-     networking, commands, or UI. Only implemented categories (`vitality`, `soul`) are registered.
+     networking, commands, or UI. As of v0.2.1, 8 categories and 120 runes (`RuneCatalog`: 24 families × 5
+     levels) are registered.
    - Datapacks can override presentation/store metadata in `data/<ns>/skylla/runes/<rune>.json`.
      Datapacks cannot invent rune abilities, preventing "fake" runes with no behavior.
 

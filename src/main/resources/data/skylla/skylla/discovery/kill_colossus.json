@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:colossus",
+  "entities": [
+    "minecraft:warden"
+  ],
+  "chance_percent": 20.0
+}

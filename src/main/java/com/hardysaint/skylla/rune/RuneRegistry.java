@@ -21,9 +21,12 @@ public final class RuneRegistry {
     private static final Map<ResourceLocation, RuneDefinition> RUNES = new LinkedHashMap<>();
     private static final Map<ResourceLocation, RuneAbility> ABILITIES = new LinkedHashMap<>();
 
+    /** Category -> family -> level I..V so every lineage reads as a contiguous progression in lists. */
     private static final Comparator<RuneDefinition> DISPLAY_ORDER = Comparator
             .comparingInt((RuneDefinition def) -> def.category().sortOrder())
-            .thenComparing(Comparator.comparingInt((RuneDefinition def) -> def.rarity().sortOrder()).reversed())
+            .thenComparing(def -> def.category().id().toString())
+            .thenComparing(def -> def.familyId().toString())
+            .thenComparingInt(RuneDefinition::level)
             .thenComparing(def -> def.id().toString());
 
     private RuneRegistry() {
@@ -64,6 +67,16 @@ public final class RuneRegistry {
         return RUNES.values().stream()
                 .filter(def -> def.category().id().equals(categoryId))
                 .sorted(DISPLAY_ORDER)
+                .toList();
+    }
+
+    public static synchronized List<RuneDefinition> byFamily(final ResourceLocation familyId) {
+        if (familyId == null) {
+            return List.of();
+        }
+        return RUNES.values().stream()
+                .filter(def -> def.familyId().equals(familyId))
+                .sorted(Comparator.comparingInt(RuneDefinition::level).thenComparing(def -> def.id().toString()))
                 .toList();
     }
 

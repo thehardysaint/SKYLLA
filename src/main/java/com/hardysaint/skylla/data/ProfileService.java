@@ -41,6 +41,10 @@ public final class ProfileService {
         long startingCoins = SkyllaConfig.startingRunicCoins();
         profile.grantStartingBalanceIfNeeded(startingCoins);
         profile.normalize(SkyllaConfig.maxActiveRunes());
+        for (ResourceLocation ownedId : java.util.List.copyOf(profile.ownedRunes())) {
+            RuneRegistry.get(ownedId).ifPresent(def -> revealNextTier(profile, def));
+        }
+        com.hardysaint.skylla.rune.ability.RunePassiveTicker.refreshPlayer(player);
         sync(player, profile);
         RuneStatusService.sync(player);
 
@@ -106,8 +110,12 @@ public final class ProfileService {
         boolean newlyOwned = false;
         if (grantOwnership) {
             newlyOwned = profile.unlock(runeId);
-            if (newlyOwned && SkyllaConfig.autoActivateOnUnlock() && SkyllaConfig.requireActivation()) {
-                profile.setActive(runeId, true, SkyllaConfig.maxActiveRunes());
+            if (newlyOwned) {
+                revealNextTier(profile, definition);
+                if (SkyllaConfig.autoActivateOnUnlock() && SkyllaConfig.requireActivation()) {
+                    profile.setActive(runeId, true, SkyllaConfig.maxActiveRunes());
+                }
+                com.hardysaint.skylla.rune.ability.RunePassiveTicker.refreshPlayer(player);
             }
         } else {
             profile.discover(runeId);
@@ -138,6 +146,7 @@ public final class ProfileService {
         if (profile == null || !profile.revoke(runeId)) {
             return false;
         }
+        com.hardysaint.skylla.rune.ability.RunePassiveTicker.refreshPlayer(player);
         sync(player, profile);
         return true;
     }
@@ -163,6 +172,8 @@ public final class ProfileService {
 
         ActivationResult result = profile.setActive(runeId, active, SkyllaConfig.maxActiveRunes());
         if (result.changed()) {
+            com.hardysaint.skylla.rune.ability.RunePassiveTicker.refreshPlayer(player);
+            RuneStatusService.sync(player);
             sync(player, profile);
         }
         Component runeName = Component.translatable(definition.translationKey())
@@ -172,6 +183,24 @@ public final class ProfileService {
             player.displayClientMessage(Component.translatable(result.translationKey(), runeName).withStyle(feedbackColor), true);
         }
         return result;
+    }
+
+    /**
+     * Progressive spoiler-safe reveal: unlocking level N of a family reveals level N+1's inscription
+     * (without granting ownership) so the constellation always shows your next attainable goal.
+     */
+    public static void revealNextTier(final PlayerRuneProfile profile, final RuneDefinition unlockedDef) {
+        int nextLevel = unlockedDef.level() + 1;
+        if (nextLevel > com.hardysaint.skylla.rune.RuneLevelSpec.MAX_LEVEL) {
+            return;
+        }
+        ResourceLocation nextId = com.hardysaint.skylla.rune.RuneCatalog.runeId(unlockedDef.familyId(), nextLevel);
+        if (profile.isDiscovered(nextId)) {
+            return;
+        }
+        RuneRegistry.get(nextId)
+                .filter(RuneMetadataService::isEnabled)
+                .ifPresent(nextDef -> profile.discover(nextDef.id()));
     }
 
     public static long addCoins(final ServerPlayer player, final long amount, final CoinReason reason) {
