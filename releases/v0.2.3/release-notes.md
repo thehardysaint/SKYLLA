@@ -1,5 +1,7 @@
 # SKYLLA v0.2.3 — Transparent HUD & Glass Interface, QoL Presets & Bug-Fix Pass
 
+![SKYLLA v0.2.3 — Rune Constellation & Skill Tree](https://github.com/thehardysaint/SKYLLA/releases/download/v0.2.3/skylla-v0.2.3-constellation.png)
+
 *Discover. Collect. Empower. Transcend.*
 
 SKYLLA **0.2.3** is a customization, quality-of-life, and stability release for **Minecraft 1.20.1 (Forge 47.4.27+, Java 17)**. It makes both the in-world Ability HUD and the Astral Constellation Rune Menu fully transparency-adjustable — from crisp classic obsidian panels to floating chromeless HUD icons and a live-world glass menu — alongside one-click presets, a live draggable HUD preview, low-GPU toggles, and **10 audited bug fixes**.

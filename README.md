@@ -393,7 +393,15 @@ python3 tools/check_static.py  # JSON/PNG/atlas/package/import/client-leak/clien
 - **Releases** (`.github/workflows/release.yml`) trigger on `v*` tags (or manual dispatch), re-run static
   checks + build + GameTests, verify `mod_version`, release notes, and internal jar contents (manifest,
   `mods.toml`, lang JSON, icons, rune atlas PNG/index UV bounds, tree sprites, core classes), and attach `skylla-<version>-forge-1.20.1.jar` plus its
-  SHA-256 checksum to the GitHub Release.
+  SHA-256 checksum **and a giant 3200×1800 version-authentic constellation poster**
+  (`skylla-v<version>-constellation.png`, embedded at the top of the release notes) to the GitHub Release.
+- **Release constellation posters** (`tools/render_release_trees.py`, `tools/sync_release_art.py`): each poster
+  reads that tag's actual Java rune/category catalog and datapack chest odds via `git show`, ports
+  `SkillTreeGraph` + `SkillTreeEdge` + the 72-step relaxation verbatim, and composites that tag's own pixel-art
+  sprites with era-specific framing. Re-render with `pip install Pillow numpy` then
+  `python3 tools/render_release_trees.py --tags v0.2.3` (OFL Cinzel/Inter fonts bundled in `tools/fonts/`);
+  backfill or republish existing releases via the **Release Constellation Art** workflow
+  (`.github/workflows/release-art-backfill.yml`).
 
 See [`docs/DEVLOG.md`](docs/DEVLOG.md) for the development log and architectural decisions.
 

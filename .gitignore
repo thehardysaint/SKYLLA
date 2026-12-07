@@ -2,6 +2,7 @@
 .gradle/
 build/
 repo/
+out/
 
 # Minecraft / ForgeGradle run directories
 run/

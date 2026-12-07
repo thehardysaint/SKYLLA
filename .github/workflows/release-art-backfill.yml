@@ -1,0 +1,62 @@
+name: Release Constellation Art
+
+on:
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: 'Space-separated release tags to upload & embed (blank = all)'
+        required: false
+        default: 'v0.0.1 v0.0.2 v0.0.3 v0.1.0 v0.1.1 v0.2.0 v0.2.1 v0.2.2 v0.2.3'
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-art
+  cancel-in-progress: false
+
+jobs:
+  publish-art:
+    name: Upload & Embed Constellation Posters
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install poster renderer dependencies
+        run: python3 -m pip install --disable-pip-version-check "Pillow>=10" "numpy>=1.26"
+
+      - name: Upload posters & embed in release notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          read -r -a TAGS <<< "${{ inputs.tags }}"
+          python3 tools/sync_release_art.py --tags "${TAGS[@]}" --render-missing --update-notes-files --upload
+
+      - name: Verify every release has its uploaded poster & embedded image
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          for TAG in ${{ inputs.tags }}; do
+            ASSET="skylla-${TAG}-constellation.png"
+            STATE=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" \
+              --jq ".assets[] | select(.name == \"${ASSET}\") | .state")
+            if [ "$STATE" != "uploaded" ]; then
+              echo "::error::${TAG}: asset ${ASSET} state='${STATE}'"
+              exit 1
+            fi
+            BODY=$(gh release view "$TAG" --json body --jq .body)
+            if ! grep -q "releases/download/${TAG}/${ASSET}" <<< "$BODY"; then
+              echo "::error::${TAG}: release body is missing embedded constellation image"
+              exit 1
+            fi
+            echo "OK ${TAG}: ${ASSET} uploaded and embedded"
+          done

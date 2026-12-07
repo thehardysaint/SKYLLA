@@ -1,5 +1,7 @@
 # SKYLLA v0.2.2 — Abyssal Constellation Renderer, Single-Bind Atlas & Frame-Rate-Independent UI
 
+![SKYLLA v0.2.2 — Rune Constellation & Skill Tree](https://github.com/thehardysaint/SKYLLA/releases/download/v0.2.2/skylla-v0.2.2-constellation.png)
+
 *Discover. Collect. Empower. Transcend.*
 
 SKYLLA **0.2.2** is a performance, atmosphere, and feel overhaul for **Minecraft 1.20.1 (Forge 47.4.27+, Java 17)**.
