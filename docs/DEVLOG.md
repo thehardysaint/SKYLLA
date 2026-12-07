@@ -920,3 +920,16 @@ works without weakening any server-authoritative gameplay/economy rule.
   2–10 as designed, while the test checked `prevR >= HARD_RADIUS` *after* the 10-step loop. Test restructured to
   assert exact `HARD_RADIUS` clamp on step 1, immediate inward spring on step 2 (which directly proves outward
   velocity cancellation), frame-1 reverse pan on a separate pinned camera, and monotonic inward spring thereafter.
+- `ade2526` (Build **`47756924829`** push & **`47756930203`** PR #11): **PASS** — static checks
+  (`120 Java classes`, 942 lang keys), clean build (`skylla-0.2.3-forge-1.20.1.jar`, 1,014,976 B), and
+  **`All 65 required tests passed :)`** on both runs.
+- PR #11 merged into `main` @ **`762e18d`** (main Build **`47757256341`** **SUCCESS**); annotated tag
+  **`v0.2.3`** pushed on `762e18d` (tag Build **`47757275320`** **SUCCESS**); Release **`47757275276`**
+  **SUCCESS** — static checks, clean build, **`All 65 required tests passed :)`**, `Stage release artifacts`
+  (`verify_release_jar.py` hard gate: manifest/`mods.toml` `0.2.3`, `ClientLang.class`, `>=940` lang keys,
+  120 runes + 8 sigils + 5 chests, 11 tree sprites, 134-slot atlas PNG/index UV bounds), published
+  **`skylla-0.2.3-forge-1.20.1.jar` (1,014,976 bytes)** + `.sha256` (100 bytes), both `uploaded`, at
+  `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.3`.
+- Manual in-client visual QA recommended before CurseForge featuring: drag/scroll ⚙ Preferences at GUI
+  scales 1–4 & window resize, Glass/Minimal HUD against bright sky & caves, F3 auto-hide, live-world
+  backdrop in singleplayer & multiplayer, language switching without restart, and rebound menu/inventory keys.
