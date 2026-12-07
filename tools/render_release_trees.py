@@ -15,6 +15,7 @@ after that version's own UI era:
   v0.2.1  120-Rune Expansion       Exact 129-node tree, clean astral cartography & 8 sigil hubs
   v0.2.2  Abyssal Constellation    Exact 129-node tree + nebula veils, twin Nexus halos, V coronae
   v0.2.3  Glass & Transparency     Exact 129-node tree in translucent glass UI over live-world dusk + HUD
+  v0.2.4  Zero-Freeze Hotfix       Glass UI + cached graph/config reads, color-only depth & culled overdraw
 
 Requires: Pillow >= 10, numpy (`python3 -m venv /tmp/skylla-venv && pip install Pillow numpy`).
 Optional fonts: place Cinzel.ttf / Inter.ttf in tools/fonts/ (falls back to Pillow's embedded font).
@@ -173,6 +174,19 @@ RELEASES = {
             "35–100% glass panels & live-world backdrop",
             "0–100% HUD opacity, horizontal flow & +N overflow chips",
             "Draggable HUD preview, one-click presets & 10 audit fixes",
+        ],
+    ),
+    "v0.2.4": dict(
+        title="Zero-Freeze Menu & HUD Hotfix",
+        tagline="Instant Rune Menu Opens & Fluid Constellation Frames",
+        accent=0x6FD3FF,
+        secondary=0x7CF79B,
+        era="tree_v023",
+        protocol="7",
+        bullets=[
+            "Single cached 129-node DAG — no double graph build on open",
+            "Volatile config snapshot & shared UI-state memo tables",
+            "Color-only GUI depth, culled glows & coalesced TOML saves",
         ],
     ),
 }
@@ -634,7 +648,7 @@ def make_background(tag: str, accent: int, secondary: int) -> Image.Image:
     nx, ny = xx / W, yy / H
     rng = random.Random(9001 + sum(ord(c) for c in tag))
 
-    if tag == "v0.2.3":
+    if tag in ("v0.2.3", "v0.2.4"):
         # Live-world twilight valley behind translucent glass: dusk sky, distant mountains, misty forest floor.
         top = np.array([0.16, 0.21, 0.33], dtype=np.float32)
         mid = np.array([0.38, 0.30, 0.42], dtype=np.float32)
@@ -1405,6 +1419,12 @@ def draw_detail_panel(
             "0–100% HUD opacity & 35–100% glass panel opacity",
             "ClientLang runtime locale switching (en_us + template)",
         ]),
+        "v0.2.4": ("ZERO-FREEZE HOTFIX · 67/67 GAMETESTS", [
+            "SkillTreeGraphCache: build & relax the 129-node DAG once",
+            "ReadCache replaces per-primitive NightConfig lookups",
+            "COLOR_WRITE on all 2D render types + off-screen glow cull",
+            "250 ms coalesced preference saves; protocol 7 / schema 2",
+        ]),
     }
     heading, lines = cards.get(tag, ("RELEASE HIGHLIGHTS", meta["bullets"]))
     if tag == "v0.0.3":
@@ -1490,7 +1510,7 @@ def draw_menu_chrome(
     d.text((ax + 18, 64), f"{min(6, rune_count)} Active Runes", font=fp, fill=(124, 247, 155, 255))
 
     for bx, glyph in [(W - 235, "gear"), (W - 165, "L"), (W - 95, "×")]:
-        active_btn = glyph == "gear" and tag == "v0.2.3"
+        active_btn = glyph == "gear" and tag in ("v0.2.3", "v0.2.4")
         chamfer_rect(d, (bx, 52, bx + 52, 104), 5,
                      fill=(52, 40, 76, 235) if active_btn else (29, 25, 40, 230),
                      outline=rgba(meta["accent"] if active_btn else 0x6A5890, 230), width=2)
