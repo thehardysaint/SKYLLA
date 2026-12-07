@@ -933,3 +933,19 @@ works without weakening any server-authoritative gameplay/economy rule.
 - Manual in-client visual QA recommended before CurseForge featuring: drag/scroll ⚙ Preferences at GUI
   scales 1–4 & window resize, Glass/Minimal HUD against bright sky & caves, F3 auto-hide, live-world
   backdrop in singleplayer & multiplayer, language switching without restart, and rebound menu/inventory keys.
+
+### Release Constellation Posters (v0.0.1 – v0.2.3)
+- Added `tools/render_release_trees.py` (Pillow + NumPy): renders a giant **3200×1800** rune-constellation poster
+  per release tag using that tag's real Java catalog (`SkyllaRunes` / `RuneCatalog` / `RuneCategories`), exact
+  `SkillTreeGraph` + `SkillTreeEdge` + 72-iteration relaxation math, real tag sprites (`runes/`, `categories/`,
+  `chests/`, `item/sealed_rune.png`, `tree/*`), and exact datapack chest odds (`data/skylla/skylla/chests/*.json`).
+- Era-authentic differentiation: `v0.0.1` twin-spoke first spark; `v0.0.2` Runic Coin orbit + store prices;
+  `v0.0.3` pentagonal 5-chest fate wheel + odds table; `v0.1.0` 6-rune / 4-category rose; `v0.1.1` Sealed Tome
+  orbit + first Aegis/Bloodrush HUD chips; `v0.2.0` 11-node tree + live minimap; `v0.2.1` clean 129-node astral
+  chart; `v0.2.2` Abyssal nebula veils, twin Nexus halos & Mythical-V spike coronae; `v0.2.3` translucent glass
+  Rune Menu over a live-world twilight valley + low-opacity horizontal Glass HUD dock.
+- Bundled OFL Cinzel & Inter fonts + licenses under `tools/fonts/` for deterministic offline CI rendering;
+  added `tools/sync_release_art.py` (stdlib, idempotent asset upload + verbatim-preserving notes embed).
+- `release.yml` now stages `skylla-v<version>-constellation.png` automatically on every future release;
+  `release-art-backfill.yml` (`workflow_dispatch`) uploads & embeds posters across all existing releases and
+  verifies `state == uploaded` + embedded body link for every tag.

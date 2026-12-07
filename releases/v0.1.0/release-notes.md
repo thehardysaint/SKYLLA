@@ -1,5 +1,7 @@
 # SKYLLA v0.1.0 — Rune Roster Expansion: Fury & Bulwark (Milestone 7)
 
+![SKYLLA v0.1.0 — Rune Constellation & Skill Tree](https://github.com/thehardysaint/SKYLLA/releases/download/v0.1.0/skylla-v0.1.0-constellation.png)
+
 *Discover. Collect. Empower. Transcend.*
 
 SKYLLA is a vanilla+ Rune Collection & Ability System for **Minecraft 1.20.1 (Forge 47.4.27+, Java 17)**.

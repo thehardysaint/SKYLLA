@@ -1,5 +1,7 @@
 # SKYLLA v0.2.1 — The 120-Rune Expansion
 
+![SKYLLA v0.2.1 — Rune Constellation & Skill Tree](https://github.com/thehardysaint/SKYLLA/releases/download/v0.2.1/skylla-v0.2.1-constellation.png)
+
 *Discover. Collect. Empower. Transcend.*
 
 SKYLLA is a vanilla+ Rune Collection & Ability System for **Minecraft 1.20.1 (Forge 47.4.27+, Java 17)**.

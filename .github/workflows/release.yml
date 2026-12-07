@@ -26,6 +26,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Resolve release version
         id: meta
@@ -96,6 +98,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 .github/scripts/publish_check_log.py
 
+      - name: Set up Python for constellation poster
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install poster renderer dependencies
+        run: python3 -m pip install --disable-pip-version-check "Pillow>=10" "numpy>=1.26"
+
       - name: Stage release artifacts
         run: |
           mkdir -p out
@@ -109,6 +119,9 @@ jobs:
           python3 tools/verify_release_jar.py "build/libs/$JAR" "${{ steps.meta.outputs.version }}"
           cp "build/libs/$JAR" "out/$JAR"
           sha256sum "out/$JAR" > "out/$JAR.sha256"
+          TAG="${{ steps.meta.outputs.tag }}"
+          python3 tools/sync_release_art.py --tags "$TAG" --render-missing --update-notes-files
+          cp "releases/${TAG}/constellation.png" "out/skylla-${TAG}-constellation.png"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
