@@ -102,11 +102,23 @@ def main() -> int:
                 print(f"Updated {notes_path.relative_to(ROOT)}")
 
         if args.upload:
-            subprocess.run(
-                ["gh", "release", "upload", tag, f"{poster}#{asset_name(tag)}", "--clobber"],
-                cwd=ROOT,
-                check=True,
-            )
+            # `gh release upload path#label` sets a display label, NOT the asset filename.
+            # Stage under the real versioned filename so download URLs & user downloads match.
+            with tempfile.TemporaryDirectory(prefix="skylla_art_") as tmpdir:
+                staged = pathlib.Path(tmpdir) / asset_name(tag)
+                staged.write_bytes(poster.read_bytes())
+                subprocess.run(["gh", "release", "upload", tag, str(staged), "--clobber"], cwd=ROOT, check=True)
+
+            assets = json.loads(subprocess.check_output(
+                ["gh", "release", "view", tag, "--json", "assets"], cwd=ROOT, text=True
+            ))["assets"]
+            if any(a.get("name") == "constellation.png" for a in assets):
+                subprocess.run(
+                    ["gh", "release", "delete-asset", tag, "constellation.png", "--yes"],
+                    cwd=ROOT,
+                    check=True,
+                )
+
             info = json.loads(subprocess.check_output(
                 ["gh", "release", "view", tag, "--json", "body"], cwd=ROOT, text=True
             ))
