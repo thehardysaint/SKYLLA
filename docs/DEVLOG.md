@@ -691,3 +691,114 @@ works without weakening any server-authoritative gameplay/economy rule.
   256² logo/pack, 5 loot rules, 52 discovery rules & 5 chests; published
   **`skylla-0.2.1-forge-1.20.1.jar` (748,559 bytes)** + `.sha256` at
   `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.1`.
+---
+
+## Milestone 11 — v0.2.2: Abyssal Constellation Renderer, Single-Bind Atlas & Frame-Rate-Independent UI (2026-12-07)
+
+### Scope & Architecture
+- **Zero-flush batched 2D pipeline (`client/gui/SkyllaRenderTypes`, `GuiDraw`):**
+  - MC 1.20.1 `GuiGraphics` defaults to `managed = false`, so every `fill` / `fillGradient` / `renderOutline` /
+    `blit` calls `flushIfUnmanaged()` (full buffer draw per call), while `applyScissor` only calls
+    `flushIfManaged()` (no-op). SKYLLA now emits per-vertex ARGB into custom `RenderType`s: `SOLID`
+    (`POSITION_COLOR`, 4096-byte buffer) and memoized `texturedLinear` / `additiveLinear`
+    (`POSITION_COLOR_TEX`, 2048-byte buffer, `TextureStateShard(tex, blur=true, mipmap=false)`, no cull,
+    `GL_LEQUAL`). `TRANSLUCENT` / `ADDITIVE` / `LEQUAL_DEPTH` / `NO_CULL` shards are constructed directly
+    because `RenderType`'s built-in shards are `protected static final` (JLS 6.6.2).
+  - **Painter's-order rule verified against 1.20.1 `MultiBufferSource.BufferSource`:** all non-fixed types
+    share one buffer; `getBuffer(rt)` auto-`endBatch`es the previous type on switch, so draw calls equal
+    contiguous same-type runs. Every visual layer groups its primitives by render type instead of
+    interleaving per node → ~16 draw calls for the whole 129-node constellation.
+  - **`GuiDraw.withScissor`:** flushes unmanaged vertices before `enableScissor` and before exit, and keeps
+    a zero-allocation `int[8][4]` nested scissor stack (intersects child rects with parent; restores parent
+    scissor on exit so the minimap scissor inside the canvas scissor cannot disable canvas clipping).
+  - **Zero unmanaged `g.fill`/`g.blit` remain** anywhere in `client/` (all 93 former calls migrated to
+    `GuiDraw`, plus rewritten primitives: miter polylines, beziers, arcs, octagons, rotated quads, glows,
+    cached `trimmedString` / `wrapCached` 512-entry LRUs).
+- **Single-bind rune icon atlas (`RuneIconAtlas`, `client/RuneAtlasMath`, `tools/build_icon_atlas.py`):**
+  - Packs 134 icons (120 runes + `rune_unknown` + 8 category sigils + 5 chest tiers) into
+    `runes_atlas.png` (**576×324**, 16×9 grid of 36px cells, 2px gutters, 32px glyphs) + `runes_atlas.index`.
+  - `RuneAtlasMath` is headless-safe (pure UV math + strict `BufferedReader` parser rejecting missing
+    headers, dup IDs, grid overflow, bad pad/icon geometry, out-of-bounds slots). Addon icons fall back to
+    `GuiDraw.sprite`. Reload listener (`RegisterClientReloadListenersEvent`) invalidates `RuneUiStateCache`
+    (now epoch-guarded so resource-pack swaps refresh resolved icons), `GuiDraw` text caches, and trims
+    render-type caches. `RuneTheme.categoryIcon` memoizes `ResourceLocation`s.
+- **`SkillTreeView` full rewrite (129 nodes):**
+  - **Split filter vs. path keys:** search/category/sort/revision/economy rebuild `matchSet`/`matchPath`/
+    `visibleList`/base edge colors ONLY when those inputs change; hover/selection updates ONLY
+    `pathHighlight` + `edgeOnPath`/`edgeColors` in O(edges). Hovering never re-sorts 120 runes.
+  - **Reused render scratch arrays** (`visNodes`, `visSx/Sy/Sr/Scale/Phase/Accent/Flags/Icons`, `label*`)
+    eliminate per-frame `LabelDraw`/record allocations; per-node `UiAnimMath.Spring` map drives hover/select.
+  - **Passes A–M:** nebula veils (additive `nebula_veil`) → starfield + LOD grid + orbit rings (`SOLID`) →
+    category/node soft bloom (additive `soft_glow`) → twin counter-rotating Nexus halos + ley-line pulse
+    waves (`halo_rune`) → parallax star dust + star knots + 4-sample tapered comets (`star_dust`) →
+    miter bezier underlays + strokes (`SOLID`) → octagonal medallion discs + Nexus sigil → **all rune &
+    category icons in one atlas batch** → rarity octagon rings (`oct_ring`) → Mythical-V `corona_spikes` +
+    focused `halo_rune` bands + selection shockwave + spring-snapped `rune_reticle` brackets → vector arcs &
+    status pips (`SOLID`) → `vignette` → label backplates (`SOLID`) + consecutive font strings.
+  - Opaque `CANVAS_BG` floor emitted before `withScissor` batches with the preceding shell `SOLID` pass.
+  - Minimap node/edge projection cached per `(graphEpoch, minimap Rect)`; only the camera viewport rect is
+    recomputed per frame. Breadcrumbs, match counts, Nexus sublines, and hover/list tooltips memoized.
+- **Motion & partial ticks (`client/UiClock`, `client/UiAnimMath`):**
+  - `UiClock.onFrameStart()` (on `RenderGuiEvent.Pre` / `ScreenEvent.Render.Pre`) advances a monotonic
+    nanosecond clock clamped to `MAX_FRAME_DT_SECONDS = 0.1`; `dt()` = 1.0 and `timeSec()` = 0 under
+    Reduced Motion; `timeSecDouble()` preserves precision for multi-hour rotations.
+  - `UiAnimMath`: `damp` (`float` for UI values; **`double` overload for 64-bit coin/payout roll-ups** —
+    `float` ULP exceeds 1 coin above 16.7M so `displayedCoins`/`displayedPayout` now use `double`),
+    exact critically damped `Spring` (`step`, `snap`, `isSettled(target)`, `isSettled()` = zero residual
+    velocity after convergence snap), cubic/back easings, `smoothRemainingTicks`, `staggerProgress`.
+  - `TreeCamera.step(rawDt, reducedMotion)` + WASD glide run on the render clock instead of 20 Hz ticks;
+    `zoomResetButton` updates its label only when rounded zoom % changes. List/Store/Chests/Inspector
+    scrolls use exponential damping. `HudStatusMath.formatSecondsContinuous`/`progressFractionContinuous`
+    + `ClientRuneStatusCache.computeRemainingPartial` drive sub-tick HUD/Inspector bars & text (paused =
+    frozen; final active tick stays > 0, never flashes `0.0s`).
+  - `RuneMenuScreen` caches subtitle/balance/delta/active-pill/footer strings & coin/active tooltips;
+    view switch crossfades header accent + seam sweep and shifts view content **and** its `AbstractWidget`
+    Y coordinates together (`IdentityHashMap` base Y) so hitboxes match pixels. `SettingsPopover` shifts
+    its toggle buttons with `openSpring` similarly. `SkyllaHudOverlay` memoizes chip collection, animates
+    per-chip appear/Y springs, fixes hidden-ready pulse & iterator eviction, resets on logout.
+- **Client view caches:** `StoreView` (`StoreCard` cache, field-keyed filter invalidation, per-economy
+  candidate cache), `SellView` (inventory-fingerprint-gated 36-slot scan + `slotQuotes`, change-gated
+  buttons, memoized selection quote), `ChestsView` (`TierCard`, `ClientEconomySnapshot.chestTable` memo,
+  `detailSwitchSpring`), `RuneInspectorPanel` (springs, damped scroll, cached headers).
+  `ClientEconomySnapshot` adds `listingOrNull`, `ChestTable` memo, per-`Item` blacklist memo, and
+  `clearDerivedCaches()` on logout.
+- **Server caches & bug fixes:**
+  - `SkyllaConfig`: immutable `RuntimeSnapshot` + monotonic `configVersion()`; `invalidateRuntimeCaches()`
+    cascades to `AbilityTuning`, `ItemValueService`, `EconomyService`.
+  - `EconomyService.createEconomySyncPacket()` memoized on `(configVersion, overridesVersion, allTiers()
+    identity, currentTables() identity)` — O(1) per login after first build.
+  - `RuneLoadout`: single canonical `isServerUsable` predicate; `forProfile(profile, requireActivation)`
+    `WeakHashMap` cache keyed by `(revision, requireActivation, configVersion, overridesVersion)`;
+    `EffectiveLoadout.firstOfMechanic(Phase, RuneMechanic)` fixes Colossus lookup (`PASSIVE_ORDER` lists
+    `RENEWAL` before `COLOSSUS`, so `all().get(0)` was wrong and predicate-keyed caches risked poisoning).
+  - `AbilityTuning` versioned snapshot + `defaults()`; `RuneMetadataService.overridesVersion()`;
+    `ItemValueService` LRU caches; `DiscoveryService` `RuleIndex` / `PoolSnapshot`; `RuneTriggerEffects`
+    `Map<UUID, long[]>` (cleared by `PlayerLifecycleEvents` on death/logout/stop).
+- **Protocol & compatibility:** `SkyllaNetwork.PROTOCOL_VERSION` stays **`"7"`**; schema `2` saves, configs,
+  tomes, and datapacks are untouched. Zero gameplay balance changes.
+
+### Verification Expansion (53 → 61 GameTests)
+- 8 new `@GameTest`s: `v22_ui_anim_damp_frame_rate_and_64bit_precision` (30 vs 240 Hz, 987,654,321-coin
+  roll-up, NaN/stall clamps), `v22_ui_anim_spring_no_overshoot_and_stall_safety` (30/60/240 Hz monotonic
+  convergence, 10s stall = one 0.1s step, `omega*dt > 40` snap, easing bounds),
+  `v22_partial_tick_hud_and_cooldown_math`, `v22_atmosphere_math_lattice_and_envelopes` (10-hour wrapped
+  angles, lattice overflow clamps, comet head→tail ordering/envelope, Nexus pulse alpha/radius),
+  `v22_shipped_rune_atlas_index_and_uv_gutters` (reads real shipped index, checks 134 slots, 32px glyphs
+  inside 2px gutters, rejects 4 corrupt indexes), `v22_loadout_cache_not_poisoned_by_mechanic_queries`,
+  `v22_economy_sync_packet_memoized_and_invalidated`, and
+  `v22_client_economy_derived_caches_and_edge_math`.
+- `tools/check_static.py` adds `UiAnimMath` & `RuneAtlasMath` to `pure_math_files` (`rune/tree/*.java`
+  already covers `AtmosphereMath`), checks the 6 new tree sprite dimensions + 576×324 atlas PNG, validates
+  index header vs. PNG dimensions, uniqueness, capacity, 120 runes + unknown + 8 categories + 5 chests
+  coverage, and individual texture existence. `tools/verify_release_jar.py` verifies the new classes,
+  all 11 tree sprites with exact dimensions, and every atlas slot's UV bounds inside the jar.
+
+### v0.2.2 Build / Test History
+- `a309ec1` (Build `47749823492` push / `47749873441` PR #9): static checks PASS (`119 Java classes`);
+  `:compileJava` failed on **1** lossy `double`→`float` conversion in `SkillTreeView.renderNexusBackHalos`
+  (`SkillTreeGraph.RUNE_RADIUS_STEP` is `double`) — fixed by explicit `(float)` cast on `outerWorld`.
+- `1f383dc` (Build `47750175684` push): `build` SUCCESS (`skylla-0.2.2-forge-1.20.1.jar`, 981,249 B);
+  **60/61** GameTests passed. Sole failure was a test-direction bug in
+  `v22_atmosphere_math_lattice_and_envelopes`: `cometTailT(headT, k, 4, 0.085)` trails *behind* the head
+  (`k=0` is head, increasing `k` subtracts `frac * tailFraction`), while the test asserted non-decreasing
+  samples. Assertion corrected to non-increasing and `<= headT`.

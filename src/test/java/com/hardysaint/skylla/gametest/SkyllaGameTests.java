@@ -2822,11 +2822,12 @@ public final class SkyllaGameTests {
         for (double t : new double[]{-5.5D, 0.0D, 0.37D, 36_000.25D}) {
             double head = AtmosphereMath.cometHeadT(t, 0.30D, 0.143D);
             helper.assertTrue(head >= 0.0D && head < 1.0D, "cometHeadT must wrap into [0, 1)");
-            float prev = -1.0F;
+            float prev = 2.0F;
             for (int k = 0; k < 4; k++) {
+                // trailIndex 0 is the head; larger trailIndex trails further behind toward the tail tip.
                 float tail = (float) AtmosphereMath.cometTailT(head, k, 4, 0.085D);
-                helper.assertTrue(tail >= 0.0F && tail <= 1.0F && tail >= prev - EPS,
-                        "Comet tail samples must be monotonic and clamped");
+                helper.assertTrue(tail >= 0.0F && tail <= 1.0F && tail <= head + EPS && tail <= prev + EPS,
+                        "Comet tail samples must trail behind the head monotonically within [0, 1]");
                 prev = tail;
             }
         }
