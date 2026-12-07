@@ -27,6 +27,22 @@ public final class HudStatusMath {
         return (tenths / 10L) + "." + (tenths % 10L) + "s";
     }
 
+    /**
+     * Continuous-tick variant for smooth partial-tick HUD readouts. Ceiling-tenths below 10s so a
+     * smoothly interpolated 0.4 ticks still reads "0.1s" and never flashes "0.0s" while active.
+     */
+    public static String formatSecondsContinuous(final double remainingTicks) {
+        if (Double.isNaN(remainingTicks) || remainingTicks <= 0.0D) {
+            return "0.0s";
+        }
+        if (remainingTicks >= 199.999D) {
+            long secs = (long) Math.ceil(remainingTicks / 20.0D - 1.0E-9D);
+            return secs + "s";
+        }
+        long tenths = (long) Math.ceil(remainingTicks / 2.0D - 1.0E-9D);
+        return (tenths / 10L) + "." + (tenths % 10L) + "s";
+    }
+
     /** True if an effect matches Bloodrush's configured amplifier and short surge duration window. */
     public static boolean isBloodrushSurge(
             @Nullable final MobEffectInstance effect,
@@ -57,5 +73,13 @@ public final class HudStatusMath {
             return 0.0D;
         }
         return Math.min(1.0D, (double) remaining / (double) total);
+    }
+
+    /** Sub-tick continuous bar drain fraction in [0.0, 1.0] for partial-tick HUD sweeps. */
+    public static double progressFractionContinuous(final double remaining, final long total) {
+        if (total <= 0L || Double.isNaN(remaining) || remaining <= 0.0D) {
+            return 0.0D;
+        }
+        return Math.min(1.0D, remaining / (double) total);
     }
 }

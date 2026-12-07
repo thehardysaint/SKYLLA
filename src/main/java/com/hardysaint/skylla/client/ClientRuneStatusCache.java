@@ -64,6 +64,34 @@ public final class ClientRuneStatusCache {
         return elapsed >= syncedCooldownTicks ? 0L : syncedCooldownTicks - elapsed;
     }
 
+    /**
+     * Smooth sub-tick countdown from the last server sync. {@code currentGameTime} may include the
+     * render partial tick (e.g. {@code level.getGameTime() + partialTick}) when the game is unpaused.
+     * While any positive fraction remains, the result stays strictly above 0 until fully elapsed.
+     */
+    public static double computeRemainingPartial(
+            final long syncedGameTime,
+            final long syncedCooldownTicks,
+            final double currentGameTime) {
+        if (syncedGameTime < 0L || syncedCooldownTicks <= 0L || Double.isNaN(currentGameTime)) {
+            return Math.max(0L, syncedGameTime < 0L ? 0L : syncedCooldownTicks);
+        }
+        if (currentGameTime <= syncedGameTime) {
+            return syncedCooldownTicks;
+        }
+        double elapsed = currentGameTime - syncedGameTime;
+        if (elapsed >= syncedCooldownTicks) {
+            return 0.0D;
+        }
+        return Math.max(1.0E-4D, syncedCooldownTicks - elapsed);
+    }
+
+    public static double remainingCooldownPartial(
+            final ResourceLocation familyId, final double currentGameTime) {
+        return computeRemainingPartial(
+                syncedServerGameTime, syncedCooldowns.getOrDefault(familyId, 0L), currentGameTime);
+    }
+
     public static void clear() {
         syncedServerGameTime = -1L;
         syncedCooldowns = Map.of();

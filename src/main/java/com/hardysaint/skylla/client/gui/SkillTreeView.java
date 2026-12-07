@@ -2,13 +2,18 @@ package com.hardysaint.skylla.client.gui;
 
 import com.hardysaint.skylla.client.ClientEconomySnapshot;
 import com.hardysaint.skylla.client.ClientRuneSnapshot;
+import com.hardysaint.skylla.client.UiAnimMath;
+import com.hardysaint.skylla.client.UiClock;
 import com.hardysaint.skylla.config.SkyllaClientConfig;
 import com.hardysaint.skylla.economy.CoinFormat;
 import com.hardysaint.skylla.rune.RuneCategories;
 import com.hardysaint.skylla.rune.RuneCategory;
 import com.hardysaint.skylla.rune.RuneDefinition;
+import com.hardysaint.skylla.rune.RuneLevelSpec;
 import com.hardysaint.skylla.rune.RuneListFilter;
+import com.hardysaint.skylla.rune.RuneLoadout;
 import com.hardysaint.skylla.rune.RuneRegistry;
+import com.hardysaint.skylla.rune.tree.AtmosphereMath;
 import com.hardysaint.skylla.rune.tree.MinimapMath;
 import com.hardysaint.skylla.rune.tree.SkillTreeEdge;
 import com.hardysaint.skylla.rune.tree.SkillTreeGraph;
@@ -30,25 +35,28 @@ import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
- * v0.2.0 flagship view: an infinite pan/zoom astral constellation skill tree with an accessible
- * list-mode fallback.
+ * Flagship view: an infinite pan/zoom Abyssal Constellation skill tree with an accessible list-mode fallback.
  *
- * <p>Performance discipline:</p>
+ * <p>v0.2.2 performance &amp; rendering architecture:</p>
  * <ul>
- *   <li>Graph layout, edge visuals, search spotlight, and ancestor chains are recomputed only when their
- *       inputs change (economy sync, profile revision, selection, query) — never per frame.</li>
- *   <li>Edges, star knots, and nodes outside the visible world rectangle are culled in O(1).</li>
- *   <li>Bezier segment count adapts to on-screen length; grid LOD prevents sub-pixel moiré at low zoom.</li>
- *   <li>Labels always render at native GUI scale so text stays crisp at every zoom level.</li>
+ *   <li><b>Split derived keys:</b> expensive search/sort/filter work keys only on
+ *       (query, category, sort, profile revision, economy, graph epoch, list mode). Hover/selection
+ *       updates ONLY ancestor-path booleans &amp; edge alphas — hovering never re-sorts 120 runes.</li>
+ *   <li><b>Render-dt camera:</b> pan, inertia, zoom, WASD glide, and per-node hover/selection springs
+ *       step on the render clock ({@link UiClock}) at native refresh rate instead of 20 Hz ticks.</li>
+ *   <li><b>Painter's-order batching:</b> {@code GuiGraphics} shares ONE {@code BufferBuilder} across all
+ *       non-fixed render types in 1.20.1, so switching render types draws immediately. Every canvas layer
+ *       is therefore emitted grouped by render type in strict back-to-front order — zero per-node flushes
+ *       and ~14 draw calls total for all 129 nodes, edges, nebulas, halos, coronae, and labels.</li>
+ *   <li><b>Single-bind atlas:</b> all 120 rune icons + 8 category emblems render in ONE quad batch.</li>
  * </ul>
  */
 public final class SkillTreeView implements MenuView {
@@ -58,13 +66,24 @@ public final class SkillTreeView implements MenuView {
     private static final double CLICK_DRAG_THRESHOLD_SQ = 16.0D;
     private static final long DOUBLE_CLICK_MS = 320L;
 
+    // Visible-node flag bits
+    private static final int F_HOVERED = 1;
+    private static final int F_SELECTED = 1 << 1;
+    private static final int F_MATCHED = 1 << 2;
+    private static final int F_DIMMED = 1 << 3;
+    private static final int F_ACTIVE = 1 << 4;
+    private static final int F_OWNED = 1 << 5;
+    private static final int F_REVEALED = 1 << 6;
+    private static final int F_DISABLED = 1 << 7;
+    private static final int F_MYTHICAL = 1 << 8;
+
+    private static final String NEXUS_PLAIN = Component.translatable("gui.skylla.tree.nexus").getString();
+    private static final String ACTIVE_PLAIN = Component.translatable("state.skylla.active").getString();
+
     private static boolean sessionCameraValid;
     private static double sessionCamX;
     private static double sessionCamY;
     private static double sessionCamZoom = 1.0D;
-
-    private record EdgeVisual(int lineColor, int flowColor, boolean flowing, boolean onPath, boolean dimmed) {
-    }
 
     private record CategoryChip(@Nullable ResourceLocation categoryId, RuneMenuButton button) {
     }
@@ -78,10 +97,20 @@ public final class SkillTreeView implements MenuView {
     private int toolbarH = 22;
 
     private SkillTreeGraph graph = SkillTreeGraph.buildDefault();
-    private String graphKey = "";
+    @Nullable
+    private ClientEconomySnapshot graphEconomy;
+    private int graphRegistrySize = -1;
+    private long graphEpoch;
     private boolean cameraInitialized;
-    private List<EdgeVisual> edgeVisuals = List.of();
     private final Set<ResourceLocation> knownCategoryIcons = new LinkedHashSet<>();
+
+    // Parallel per-edge visuals (no per-hover record churn)
+    private int[] baseEdgeColors = new int[0];
+    private int[] edgeColors = new int[0];
+    private int[] edgeFlowColors = new int[0];
+    private boolean[] edgeFlowing = new boolean[0];
+    private boolean[] edgeOnPath = new boolean[0];
+    private boolean[] edgeDimmed = new boolean[0];
 
     @Nullable
     private RuneInspectorPanel inspector;
@@ -93,12 +122,44 @@ public final class SkillTreeView implements MenuView {
     private ResourceLocation hoveredNodeId;
     private Set<ResourceLocation> pathHighlight = Set.of();
 
+    // Filter key (recomputed ONLY when filter inputs change — never on hover)
+    private boolean filterDirty = true;
+    @Nullable
+    private String builtQuery;
+    @Nullable
+    private ResourceLocation builtCategory;
+    @Nullable
+    private RuneListFilter.SortMode builtSort;
+    private long builtRevision = Long.MIN_VALUE;
+    @Nullable
+    private ClientEconomySnapshot builtEconomy;
+    private long builtGraphEpoch = -1L;
+    private boolean builtListMode;
+
+    // Path key (cheap: updates pathHighlight + edge onPath flags only)
+    @Nullable
+    private ResourceLocation builtHover;
+    @Nullable
+    private ResourceLocation builtSelection;
+    private Set<ResourceLocation> builtMatchPath = Set.of();
+    private long builtPathRevision = Long.MIN_VALUE;
+
     private Set<ResourceLocation> matchSet = Set.of();
     private Set<ResourceLocation> matchPath = Set.of();
     private List<ResourceLocation> orderedMatches = List.of();
     private boolean filterActive;
-    private String filterKey = "";
     private int matchCycleIndex;
+    private String matchCountText = "";
+    private String nexusSubText = "";
+
+    // Per-node springs & selection pulse
+    private final Map<ResourceLocation, UiAnimMath.Spring> nodeSprings = new HashMap<>();
+    @Nullable
+    private ResourceLocation lastPulseSelection;
+    @Nullable
+    private ResourceLocation pulseNodeId;
+    private double pulseStartSec;
+    private int lastZoomPercent = -1;
 
     @Nullable
     private EditBox searchBox;
@@ -131,13 +192,55 @@ public final class SkillTreeView implements MenuView {
     private long lastClickMs;
     @Nullable
     private ResourceLocation lastClickNode;
-    private long lastTickMs;
 
     // List-mode scroll state
     private List<RuneDefinition> visibleList = List.of();
     private double listScroll;
+    private double listScrollTarget;
     private boolean listScrollbarDragging;
     private Rect listRect = new Rect(0, 0, 0, 0);
+
+    // Minimap projection cache keyed by (graphEpoch, minimap rect)
+    private long mmGraphEpoch = -1L;
+    @Nullable
+    private Rect mmRect;
+    private int[] mmEdgeXY = new int[0];
+    private int[] mmNodeXY = new int[0];
+    private int[] mmNodeSize = new int[0];
+
+    // Breadcrumb & tooltip caches
+    @Nullable
+    private ResourceLocation crumbNodeId;
+    private long crumbRevision = Long.MIN_VALUE;
+    private Component cachedCrumb = Component.empty();
+    @Nullable
+    private ResourceLocation tipNodeId;
+    private long tipRevision = Long.MIN_VALUE;
+    @Nullable
+    private ClientEconomySnapshot tipEconomy;
+    private boolean tipListMode;
+    private List<Component> cachedTooltip = List.of();
+
+    // Reused render-thread scratch buffers for visible nodes & text labels (zero per-frame allocation)
+    private SkillTreeNode[] visNodes = new SkillTreeNode[160];
+    private float[] visSx = new float[160];
+    private float[] visSy = new float[160];
+    private float[] visSr = new float[160];
+    private float[] visScale = new float[160];
+    private double[] visPhase = new double[160];
+    private int[] visAccent = new int[160];
+    private int[] visFlags = new int[160];
+    private ResourceLocation[] visIcons = new ResourceLocation[160];
+    private int visCount;
+
+    private String[] labelMain = new String[160];
+    private String[] labelSub = new String[160];
+    private int[] labelX = new int[160];
+    private int[] labelY = new int[160];
+    private int[] labelW = new int[160];
+    private int[] labelColor = new int[160];
+    private int[] labelSubColor = new int[160];
+    private int labelCount;
 
     public SkillTreeView(final RuneMenuScreen host) {
         this.host = host;
@@ -154,7 +257,6 @@ public final class SkillTreeView implements MenuView {
         this.panDragging = false;
         this.minimapDragging = false;
         this.listScrollbarDragging = false;
-        lastTickMs = Util.getMillis();
 
         ensureGraph();
         rebuildToolbar();
@@ -254,7 +356,7 @@ public final class SkillTreeView implements MenuView {
             int accent = i == 0 ? RuneTheme.ACCENT_PURPLE : cats.get(i - 1).accentColor();
             Component fullName = i == 0 ? Component.translatable("gui.skylla.filter.all_short")
                     : Component.translatable(cats.get(i - 1).translationKey());
-            Component label = chipW < 40 && i > 0 ? Component.literal("") : fullName;
+            Component label = chipW < 40 && i > 0 ? Component.empty() : fullName;
             final ResourceLocation captured = catId;
             RuneMenuButton btn = host.addViewWidget(new RuneMenuButton(
                     chipX + col * (chipW + gap), chipY + row * 20, chipW, 17, label, accent,
@@ -263,7 +365,7 @@ public final class SkillTreeView implements MenuView {
                 btn.icon(RuneTheme.categoryIcon(catId));
             }
             btn.tooltip(fullName);
-            btn.setSelected(java.util.Objects.equals(host.selectedCategory(), catId));
+            btn.setSelected(Objects.equals(host.selectedCategory(), catId));
             categoryChips.add(new CategoryChip(catId, btn));
         }
     }
@@ -284,7 +386,7 @@ public final class SkillTreeView implements MenuView {
     private void selectCategoryFilter(@Nullable final ResourceLocation catId) {
         host.selectCategory(catId);
         for (CategoryChip chip : categoryChips) {
-            chip.button().setSelected(java.util.Objects.equals(chip.categoryId(), catId));
+            chip.button().setSelected(Objects.equals(chip.categoryId(), catId));
         }
         matchCycleIndex = 0;
         invalidateFilter();
@@ -343,12 +445,12 @@ public final class SkillTreeView implements MenuView {
 
     public void selectAndFocus(final ResourceLocation nodeId, final boolean openInspectorPanel) {
         selectedNodeId = nodeId;
-        updatePathHighlight();
         inspectorOpen = openInspectorPanel;
         if (inspector != null && !openInspectorPanel) {
             inspector.setVisible(false);
         }
         layoutContent();
+        refreshDerivedState();
         graph.node(nodeId).ifPresent(n -> {
             ensureNodeOnScreen(n);
             if (openInspectorPanel && n.kind() == SkillTreeNode.Kind.RUNE && n.runeId() != null) {
@@ -357,30 +459,54 @@ public final class SkillTreeView implements MenuView {
         });
     }
 
+    /** Graph layout depends ONLY on the immutable economy snapshot & registry contents — O(1) check. */
     private void ensureGraph() {
         ClientEconomySnapshot economy = host.economy();
-        StringBuilder key = new StringBuilder();
-        key.append(economy.synced()).append('|').append(RuneRegistry.size()).append('|');
-        for (RuneDefinition def : RuneRegistry.all()) {
-            SkillTreeGraph.TreeOverride ov = economy.treeOverride(def.id());
-            key.append(def.id()).append(':').append(ov.x()).append(',').append(ov.y())
-                    .append(',').append(ov.parents()).append(';');
+        int regSize = RuneRegistry.size();
+        if (economy == graphEconomy && regSize == graphRegistrySize) {
+            return;
         }
-        String newKey = key.toString();
-        if (!newKey.equals(graphKey)) {
-            graphKey = newKey;
-            graph = SkillTreeGraph.build(RuneCategories.all(), RuneRegistry.all(), economy::treeOverride);
-            knownCategoryIcons.clear();
-            var rm = Minecraft.getInstance().getResourceManager();
-            for (RuneCategory cat : RuneCategories.all()) {
-                ResourceLocation icon = RuneTheme.categoryIcon(cat.id());
-                if (rm.getResource(icon).isPresent()) {
-                    knownCategoryIcons.add(cat.id());
-                }
+        graphEconomy = economy;
+        graphRegistrySize = regSize;
+        graphEpoch++;
+        graph = SkillTreeGraph.build(RuneCategories.all(), RuneRegistry.all(), economy::treeOverride);
+        knownCategoryIcons.clear();
+        var rm = Minecraft.getInstance().getResourceManager();
+        for (RuneCategory cat : RuneCategories.all()) {
+            ResourceLocation icon = RuneTheme.categoryIcon(cat.id());
+            if (rm.getResource(icon).isPresent()) {
+                knownCategoryIcons.add(cat.id());
             }
-            edgeVisuals = List.of();
-            filterKey = "";
         }
+        int n = graph.nodes().size();
+        if (visNodes.length < n) {
+            visNodes = new SkillTreeNode[n];
+            visSx = new float[n];
+            visSy = new float[n];
+            visSr = new float[n];
+            visScale = new float[n];
+            visPhase = new double[n];
+            visAccent = new int[n];
+            visFlags = new int[n];
+            visIcons = new ResourceLocation[n];
+            labelMain = new String[n];
+            labelSub = new String[n];
+            labelX = new int[n];
+            labelY = new int[n];
+            labelW = new int[n];
+            labelColor = new int[n];
+            labelSubColor = new int[n];
+        }
+        int e = graph.edges().size();
+        baseEdgeColors = new int[e];
+        edgeColors = new int[e];
+        edgeFlowColors = new int[e];
+        edgeFlowing = new boolean[e];
+        edgeOnPath = new boolean[e];
+        edgeDimmed = new boolean[e];
+        nodeSprings.clear();
+        mmGraphEpoch = -1L;
+        invalidateFilter();
     }
 
     private void layoutContent() {
@@ -514,7 +640,6 @@ public final class SkillTreeView implements MenuView {
         if (viewport.w() < 10 || viewport.h() < 10) {
             return;
         }
-        // Reserve bottom-right minimap space so fitted nodes never hide beneath the minimap.
         double effectiveH = showMinimap() ? Math.max(40.0D, viewport.h() - minimap.h() * 0.65D) : viewport.h();
         if (snap) {
             camera.snapFit(graph.bounds(), viewport.w(), effectiveH, 36.0D);
@@ -537,7 +662,6 @@ public final class SkillTreeView implements MenuView {
             }
         }
         if (any && !viewport.isEmpty()) {
-            // Include the path back toward the Nexus for context.
             minX = Math.min(minX, 0.0D);
             minY = Math.min(minY, 0.0D);
             maxX = Math.max(maxX, 0.0D);
@@ -550,7 +674,7 @@ public final class SkillTreeView implements MenuView {
         Set<ResourceLocation> active = host.profile().activeRunes();
         ResourceLocation currentSel = host.selectedRuneId();
         ResourceLocation target = currentSel != null && active.contains(currentSel) ? currentSel
-                : active.stream().sorted(Comparator.comparing(ResourceLocation::toString)).findFirst().orElse(null);
+                : active.stream().min(RuneLoadout::compareIds).orElse(null);
         if (target == null) {
             camera.centerOn(0.0D, 0.0D);
             return;
@@ -574,33 +698,76 @@ public final class SkillTreeView implements MenuView {
         }
     }
 
-    private void updatePathHighlight() {
-        ResourceLocation focus = hoveredNodeId != null ? hoveredNodeId : selectedNodeId;
-        pathHighlight = focus == null ? Set.of() : graph.ancestorsOf(focus);
-    }
-
     private void invalidateFilter() {
-        filterKey = "";
+        filterDirty = true;
         if (nextMatchButton != null) {
             nextMatchButton.visible = !host.searchQuery().isBlank();
         }
     }
 
+    /** Splits expensive filter/sort work from cheap hover/selection path updates. */
     private void refreshDerivedState() {
         ensureGraph();
         ClientRuneSnapshot profile = host.profile();
         ClientEconomySnapshot economy = host.economy();
-        String key = host.searchQuery() + "|" + host.selectedCategory() + "|" + host.sortMode() + "|"
-                + profile.revision() + "|" + System.identityHashCode(economy) + "|"
-                + (hoveredNodeId != null ? hoveredNodeId : selectedNodeId) + "|" + graphKey + "|" + listMode;
-        if (key.equals(filterKey)) {
-            return;
-        }
-        filterKey = key;
-
-        RuneUiStateCache states = host.uiState();
         String query = host.searchQuery();
         ResourceLocation catFilter = host.selectedCategory();
+        RuneListFilter.SortMode sort = host.sortMode();
+
+        if (filterDirty || builtRevision != profile.revision() || builtEconomy != economy
+                || builtGraphEpoch != graphEpoch || builtListMode != listMode
+                || builtSort != sort || !Objects.equals(builtQuery, query)
+                || !Objects.equals(builtCategory, catFilter)) {
+            filterDirty = false;
+            builtQuery = query;
+            builtCategory = catFilter;
+            builtSort = sort;
+            builtRevision = profile.revision();
+            builtEconomy = economy;
+            builtGraphEpoch = graphEpoch;
+            builtListMode = listMode;
+            rebuildFilterState(profile, economy, query, catFilter, sort);
+        }
+
+        if (!Objects.equals(builtHover, hoveredNodeId)
+                || !Objects.equals(builtSelection, selectedNodeId)
+                || builtMatchPath != matchPath
+                || builtPathRevision != profile.revision()) {
+            builtHover = hoveredNodeId;
+            builtSelection = selectedNodeId;
+            builtMatchPath = matchPath;
+            builtPathRevision = profile.revision();
+            ResourceLocation focus = hoveredNodeId != null ? hoveredNodeId : selectedNodeId;
+            pathHighlight = focus == null ? Set.of() : graph.ancestorsOf(focus);
+            List<SkillTreeEdge> edges = graph.edges();
+            for (int i = 0; i < edges.size(); i++) {
+                SkillTreeEdge edge = edges.get(i);
+                boolean onPath = pathHighlight.contains(edge.toId())
+                        && (edge.style() == SkillTreeEdge.Style.ASCENSION || pathHighlight.contains(edge.fromId()));
+                edgeOnPath[i] = onPath;
+                int base = baseEdgeColors[i];
+                edgeColors[i] = onPath && !edgeDimmed[i]
+                        ? RuneTheme.withAlpha(base, 255)
+                        : edgeDimmed[i] ? RuneTheme.withAlpha(base, 26) : base;
+            }
+        }
+
+        if (!Objects.equals(lastPulseSelection, selectedNodeId)) {
+            lastPulseSelection = selectedNodeId;
+            if (selectedNodeId != null) {
+                pulseNodeId = selectedNodeId;
+                pulseStartSec = UiClock.timeSecDouble();
+            }
+        }
+    }
+
+    private void rebuildFilterState(
+            final ClientRuneSnapshot profile,
+            final ClientEconomySnapshot economy,
+            final String query,
+            @Nullable final ResourceLocation catFilter,
+            final RuneListFilter.SortMode sort) {
+        RuneUiStateCache states = host.uiState();
         filterActive = !query.isBlank() || catFilter != null;
         Set<ResourceLocation> matches = new LinkedHashSet<>();
         Set<ResourceLocation> paths = new LinkedHashSet<>();
@@ -613,49 +780,59 @@ public final class SkillTreeView implements MenuView {
             boolean revealed = vis != null && vis.discovered();
             if (RuneListFilter.matchesQuery(def, query, revealed,
                     revealed ? vis.searchName() : "???",
-                    Component.translatable(def.category().translationKey()).getString())) {
+                    states.categoryPlainName(def.category().id()))) {
                 candidates.add(def);
                 matches.add(def.id());
-                paths.addAll(graph.ancestorsOf(def.id()));
+                if (filterActive) {
+                    paths.addAll(graph.ancestorsOf(def.id()));
+                }
             }
         }
         matchSet = Set.copyOf(matches);
         matchPath = Set.copyOf(paths);
-        List<ResourceLocation> ordered = candidates.stream().map(RuneDefinition::id).toList();
-        orderedMatches = ordered;
+        orderedMatches = candidates.stream().map(RuneDefinition::id).toList();
         if (nextMatchButton != null) {
             nextMatchButton.visible = !query.isBlank();
         }
+        matchCountText = filterActive
+                ? Component.translatable("gui.skylla.tree.matches", orderedMatches.size(), RuneRegistry.size()).getString()
+                : "";
+        nexusSubText = profile.ownedRunes().size() + "/" + RuneRegistry.size()
+                + (profile.activeRunes().isEmpty() ? "" : " · " + profile.activeRunes().size() + " ⚡");
 
-        // List mode uses full RuneListFilter sorting pipeline.
-        visibleList = RuneListFilter.apply(
-                candidates, "", def -> states.get(def.id()) != null && states.get(def.id()).discovered(),
-                def -> states.get(def.id()) != null ? states.get(def.id()).searchName() : "???",
-                def -> Component.translatable(def.category().translationKey()).getString(),
-                host.sortMode(),
-                def -> states.get(def.id()) != null ? states.get(def.id()).storePrice() : 0L,
-                def -> profile.isOwned(def.id()),
-                def -> profile.isEffectivelyActive(def.id(), economy.requireActivation()),
-                true);
-        listScroll = Mth.clamp(listScroll, 0.0D, maxListScroll());
+        if (listMode) {
+            visibleList = RuneListFilter.apply(
+                    candidates, "", def -> states.get(def.id()) != null && states.get(def.id()).discovered(),
+                    def -> states.get(def.id()) != null ? states.get(def.id()).searchName() : "???",
+                    def -> states.categoryPlainName(def.category().id()),
+                    sort,
+                    def -> states.get(def.id()) != null ? states.get(def.id()).storePrice() : 0L,
+                    def -> profile.isOwned(def.id()),
+                    def -> profile.isEffectivelyActive(def.id(), economy.requireActivation()),
+                    true);
+        } else {
+            visibleList = List.of();
+        }
+        listScrollTarget = Mth.clamp(listScrollTarget, 0.0D, maxListScroll());
+        if (SkyllaClientConfig.reducedMotion()) {
+            listScroll = listScrollTarget;
+        }
 
-        // Precompute edge colors/flow for this revision + path highlight.
         Map<ResourceLocation, Boolean> catHasActive = new HashMap<>();
         Map<ResourceLocation, Boolean> catHasOwned = new HashMap<>();
         for (SkillTreeNode n : graph.runeNodes()) {
             RuneUiStateCache.RuneVisual vis = states.get(n.id());
             if (vis != null && n.categoryId() != null) {
-                if (vis.active()) catHasActive.put(n.categoryId(), true);
-                if (vis.owned()) catHasOwned.put(n.categoryId(), true);
+                if (vis.active()) catHasActive.put(n.categoryId(), Boolean.TRUE);
+                if (vis.owned()) catHasOwned.put(n.categoryId(), Boolean.TRUE);
             }
         }
-        List<EdgeVisual> ev = new ArrayList<>(graph.edges().size());
-        for (SkillTreeEdge edge : graph.edges()) {
+        List<SkillTreeEdge> edges = graph.edges();
+        for (int i = 0; i < edges.size(); i++) {
+            SkillTreeEdge edge = edges.get(i);
             SkillTreeNode child = graph.node(edge.toId()).orElse(null);
             SkillTreeNode parent = graph.node(edge.fromId()).orElse(null);
-            boolean onPath = pathHighlight.contains(edge.toId())
-                    && (edge.style() == SkillTreeEdge.Style.ASCENSION || pathHighlight.contains(edge.fromId()));
-            boolean dimmed = filterActive && !matchPath.contains(edge.toId());
+            edgeDimmed[i] = filterActive && !matchPath.contains(edge.toId());
             int base;
             int flow = 0;
             boolean flowing = false;
@@ -666,6 +843,8 @@ public final class SkillTreeView implements MenuView {
                         ? RuneTheme.mixRgb(parent.accentColor(), child.accentColor(), 0.5F)
                         : RuneTheme.ACCENT_PURPLE;
                 base = RuneTheme.withAlpha(blend, aOwned && bOwned ? 165 : 62);
+                flowing = aOwned && bOwned;
+                flow = blend;
             } else if (edge.style() == SkillTreeEdge.Style.TRUNK) {
                 ResourceLocation catId = child != null ? child.categoryId() : null;
                 boolean act = catId != null && Boolean.TRUE.equals(catHasActive.get(catId));
@@ -674,8 +853,8 @@ public final class SkillTreeView implements MenuView {
                         : own ? (child != null ? child.accentColor() : RuneTheme.ACCENT_PURPLE)
                         : RuneTheme.STATUS_LOCKED;
                 base = RuneTheme.withAlpha(rgb, act ? 210 : own ? 160 : 95);
-                flowing = act;
-                flow = RuneTheme.STATUS_ACTIVE;
+                flowing = act || own;
+                flow = act ? RuneTheme.STATUS_ACTIVE : rgb;
             } else {
                 RuneUiStateCache.RuneVisual vis = child != null && child.runeId() != null
                         ? states.get(child.runeId()) : null;
@@ -686,15 +865,15 @@ public final class SkillTreeView implements MenuView {
                         : own ? (child != null ? child.accentColor() : RuneTheme.STATUS_OWNED)
                         : vis != null && vis.discovered() ? RuneTheme.STATUS_DISCOVERED : RuneTheme.STATUS_LOCKED;
                 base = RuneTheme.withAlpha(rgb, act ? 220 : own ? 175 : vis != null && vis.discovered() ? 115 : 80);
-                flowing = act;
-                flow = RuneTheme.STATUS_ACTIVE;
+                flowing = act || own;
+                flow = act ? RuneTheme.STATUS_ACTIVE : (child != null ? RuneTheme.opaque(child.accentColor()) : RuneTheme.STATUS_OWNED);
             }
-            if (onPath && !dimmed) {
-                base = RuneTheme.withAlpha(base, 255);
-            }
-            ev.add(new EdgeVisual(base, flow, flowing, onPath, dimmed));
+            baseEdgeColors[i] = base;
+            edgeFlowing[i] = flowing;
+            edgeFlowColors[i] = flow;
         }
-        edgeVisuals = List.copyOf(ev);
+        // Force path pass to refresh edgeColors/edgeOnPath against the new base arrays.
+        builtMatchPath = Set.of();
     }
 
     private void cycleToNextMatch() {
@@ -710,36 +889,8 @@ public final class SkillTreeView implements MenuView {
 
     @Override
     public void tick() {
-        long now = Util.getMillis();
-        double dt = lastTickMs == 0L ? 1.0D / 60.0D : (now - lastTickMs) / 1000.0D;
-        lastTickMs = now;
         if (searchBox != null) {
             searchBox.tick();
-        }
-        if (!listMode && !viewport.isEmpty()) {
-            Minecraft mc = Minecraft.getInstance();
-            if (!isSearchFocused() && !(inspectorOpen && inspectorOverlay)) {
-                long win = mc.getWindow().getWindow();
-                double kx = 0.0D, ky = 0.0D;
-                if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_A)) kx += 1.0D;
-                if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_D)) kx -= 1.0D;
-                if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_W)) ky += 1.0D;
-                if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_S)) ky -= 1.0D;
-                if (kx != 0.0D || ky != 0.0D) {
-                    camera.panKeyboard(kx * 340.0D, ky * 340.0D, dt);
-                }
-            }
-            camera.step(dt, SkyllaClientConfig.reducedMotion());
-            if (SkyllaClientConfig.rememberCamera()) {
-                sessionCamX = camera.x();
-                sessionCamY = camera.y();
-                sessionCamZoom = camera.zoom();
-                sessionCameraValid = true;
-            }
-            if (zoomResetButton != null) {
-                zoomResetButton.setMessage(Component.literal(
-                        Math.round(camera.zoom() * 100.0D) + "%"));
-            }
         }
         refreshDerivedState();
         if (centerActiveButton != null) {
@@ -771,6 +922,13 @@ public final class SkillTreeView implements MenuView {
 
     @Override
     public void render(final GuiGraphics g, final int mouseX, final int mouseY, final float partialTick) {
+        // Resolve hover BEFORE derived state so ancestor-path edges light up on the very same frame.
+        if (!listMode && !viewport.isEmpty()) {
+            SkillTreeNode under = panDragging ? null : nodeUnderMouse(mouseX, mouseY);
+            hoveredNodeId = under != null ? under.id() : null;
+        } else {
+            hoveredNodeId = null;
+        }
         refreshDerivedState();
         renderToolbarBackground(g, mouseX, mouseY);
         if (listMode) {
@@ -780,7 +938,7 @@ public final class SkillTreeView implements MenuView {
         }
         if (inspectorOpen && inspector != null) {
             if (inspectorOverlay) {
-                g.fill(viewport.x(), viewport.y(), viewport.right(), viewport.bottom(), 0x5506050B);
+                GuiDraw.rect(g, viewport.x(), viewport.y(), viewport.right(), viewport.bottom(), 0x5506050B);
             }
             inspector.render(g, mouseX, mouseY);
         }
@@ -802,12 +960,46 @@ public final class SkillTreeView implements MenuView {
 
     // ------------------------------------------------------------------ Canvas rendering
 
-    private void renderCanvas(final GuiGraphics g, final int mouseX, final int mouseY) {
+    private void stepCameraOnRenderClock() {
         if (viewport.isEmpty()) {
             return;
         }
         boolean reduced = SkyllaClientConfig.reducedMotion();
-        float timeSec = reduced ? 0.0F : (Util.getMillis() % 1_000_000L) / 1000.0F;
+        double rawDt = UiClock.rawDt();
+        if (!isSearchFocused() && !(inspectorOpen && inspectorOverlay)) {
+            long win = Minecraft.getInstance().getWindow().getWindow();
+            double kx = 0.0D, ky = 0.0D;
+            if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_A)) kx += 1.0D;
+            if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_D)) kx -= 1.0D;
+            if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_W)) ky += 1.0D;
+            if (InputConstants.isKeyDown(win, GLFW.GLFW_KEY_S)) ky -= 1.0D;
+            if (kx != 0.0D || ky != 0.0D) {
+                double norm = (kx != 0.0D && ky != 0.0D) ? 0.70710678D : 1.0D;
+                camera.panKeyboard(kx * 340.0D * norm, ky * 340.0D * norm, rawDt);
+            }
+        }
+        camera.step(rawDt, reduced);
+        if (SkyllaClientConfig.rememberCamera()) {
+            sessionCamX = camera.x();
+            sessionCamY = camera.y();
+            sessionCamZoom = camera.zoom();
+            sessionCameraValid = true;
+        }
+        int pct = (int) Math.round(camera.zoom() * 100.0D);
+        if (zoomResetButton != null && pct != lastZoomPercent) {
+            lastZoomPercent = pct;
+            zoomResetButton.setMessage(Component.literal(pct + "%"));
+        }
+    }
+
+    private void renderCanvas(final GuiGraphics g, final int mouseX, final int mouseY) {
+        if (viewport.isEmpty()) {
+            return;
+        }
+        stepCameraOnRenderClock();
+        boolean reduced = SkyllaClientConfig.reducedMotion();
+        double timeSec = UiClock.timeSecDouble();
+        double dt = UiClock.dt();
         double vpCx = viewport.centerX();
         double vpCy = viewport.centerY();
         double zoom = camera.zoom();
@@ -816,63 +1008,173 @@ public final class SkillTreeView implements MenuView {
         double worldMinY = camera.screenToWorldY(viewport.y(), vpCy);
         double worldMaxY = camera.screenToWorldY(viewport.bottom(), vpCy);
 
-        g.fillGradient(viewport.x(), viewport.y(), viewport.right(), viewport.bottom(), 0xFF0C0A16, 0xFF07060D);
+        // Gather visible nodes & advance their springs ONCE per frame.
+        collectVisibleNodes(vpCx, vpCy, zoom, worldMinX, worldMinY, worldMaxX, worldMaxY, timeSec, reduced, dt);
+
+        // Opaque deep-space floor emitted with the preceding SOLID shell pass (0 extra draw calls).
+        GuiDraw.rect(g, viewport.x(), viewport.y(), viewport.right(), viewport.bottom(), RuneTheme.CANVAS_BG);
         GuiDraw.withScissor(g, viewport.x(), viewport.y(), viewport.right(), viewport.bottom(), () -> {
-            renderStarfield(g, timeSec, reduced);
-            renderGrid(g, vpCx, vpCy, zoom);
-            renderNebulasAndOrbits(g, vpCx, vpCy, zoom, worldMinX, worldMinY, worldMaxX, worldMaxY, timeSec);
-            g.flush();
-            renderEdges(g, vpCx, vpCy, zoom, worldMinX, worldMinY, worldMaxX, worldMaxY, timeSec, reduced);
-            g.flush();
-            renderNodes(g, vpCx, vpCy, zoom, worldMinX, worldMinY, worldMaxX, worldMaxY, timeSec, reduced, mouseX, mouseY);
-            g.flush();
-            renderCanvasLabels(g, vpCx, vpCy, zoom, worldMinX, worldMinY, worldMaxX, worldMaxY);
+            // Pass A: deep-space eldritch nebula veils (1 draw call: additive nebula_veil)
+            renderNebulaVeils(g, vpCx, vpCy, zoom, timeSec, reduced);
+            // Pass B: solid starfield lattice + LOD grid + tier orbit rings (1 draw call: SOLID)
+            renderStarfield(g, vpCx, vpCy, zoom, timeSec, reduced);
+            renderGridAndOrbits(g, vpCx, vpCy, zoom);
+            // Pass C: ambient spoke glows + active/owned/hover node bloom (1 draw call: additive soft_glow)
+            renderNodeGlows(g, vpCx, vpCy, zoom, timeSec);
+            // Pass D: Nexus counter-rotating rune halos & ley-line pulse waves behind edges (1 draw call: halo_rune)
+            renderNexusBackHalos(g, vpCx, vpCy, zoom, timeSec, reduced);
+            // Pass E: parallax star dust, star knots, and comet flows along owned/active edges (1 draw call: star_dust)
+            renderDustAndComets(g, vpCx, vpCy, zoom, worldMinX, worldMinY, worldMaxX, worldMaxY, timeSec, reduced);
+            // Pass F: miter-joined bezier edges + dark underlays (1 draw call: SOLID)
+            renderEdges(g, vpCx, vpCy, zoom, worldMinX, worldMinY, worldMaxX, worldMaxY, timeSec);
+            // Pass G: octagonal medallion discs + Nexus sigil (2 draw calls: oct_disc, nexus_sigil)
+            renderNodeDiscs(g);
+            // Pass H: ALL rune & category icons from the single atlas (1 draw call: runes_atlas.png)
+            renderNodeIcons(g);
+            // Pass I: octagonal rarity rings (1 draw call: oct_ring)
+            renderNodeRings(g, zoom);
+            // Pass J: Mythical-V coronae (1 draw call: corona_spikes) + rune halos (1: halo_rune) + reticles (1: rune_reticle)
+            renderCoronaeAndReticles(g, vpCx, vpCy, zoom, timeSec, reduced);
+            // Pass K: crisp vector accents — small rings, active arcs, match pulses, pips (1 draw call: SOLID)
+            renderVectorAccents(g, vpCx, vpCy, zoom, timeSec, reduced);
+            // Pass L: cinematic edge vignette over world geometry, below labels (1 draw call: vignette)
+            GuiDraw.sprite(g, RuneTheme.TEX_VIGNETTE, viewport.x(), viewport.y(), viewport.w(), viewport.h(),
+                    128, 128, RuneTheme.withAlpha(0xFFFFFFFF, 175));
+            // Pass M: label backplates (SOLID) then ALL label strings consecutively (1–2 font draw calls)
+            prepareLabels(vpCx, vpCy, zoom, worldMinX, worldMinY, worldMaxX, worldMaxY, timeSec);
+            renderLabelBackplates(g);
+            renderChromeBackplates(g, mouseX, mouseY);
+            renderLabelText(g);
+            renderChromeText(g);
         });
 
-        g.renderOutline(viewport.x(), viewport.y(), viewport.w(), viewport.h(), RuneTheme.BORDER_MID);
-
-        // Breadcrumb pill (top-left inside canvas).
-        renderBreadcrumb(g);
-        if (filterActive) {
-            String countText = Component.translatable("gui.skylla.tree.matches",
-                    orderedMatches.size(), RuneRegistry.size()).getString();
-            int tw = host.uiFont().width(countText) + 10;
-            int bx = viewport.right() - tw - 6;
-            int by = viewport.y() + 5;
-            g.fill(bx, by, bx + tw, by + 13, 0xD01B1628);
-            g.renderOutline(bx, by, tw, 13, orderedMatches.isEmpty() ? RuneTheme.DANGER : RuneTheme.BORDER_GLOW);
-            g.drawString(host.uiFont(), countText, bx + 5, by + 3,
-                    orderedMatches.isEmpty() ? RuneTheme.DANGER : RuneTheme.ACCENT_PURPLE, false);
-        }
-        if (showMinimap()) {
-            renderMinimap(g, mouseX, mouseY);
-        }
+        GuiDraw.outline(g, viewport.x(), viewport.y(), viewport.w(), viewport.h(), RuneTheme.BORDER_MID);
         if (panDragging) {
-            // Subtle border glow while panning.
-            g.renderOutline(viewport.x(), viewport.y(), viewport.w(), viewport.h(), RuneTheme.withAlpha(RuneTheme.ACCENT_PURPLE, 140));
+            GuiDraw.outline(g, viewport.x(), viewport.y(), viewport.w(), viewport.h(),
+                    RuneTheme.withAlpha(RuneTheme.ACCENT_PURPLE, 150));
         }
     }
 
-    private void renderStarfield(final GuiGraphics g, final float timeSec, final boolean reduced) {
-        double[] parallax = {0.22D, 0.48D};
+    private void collectVisibleNodes(
+            final double vpCx, final double vpCy, final double zoom,
+            final double minX, final double minY, final double maxX, final double maxY,
+            final double timeSec, final boolean reduced, final double dt) {
+        visCount = 0;
+        RuneUiStateCache states = host.uiState();
+        float zf = (float) zoom;
+        for (SkillTreeNode node : graph.nodes()) {
+            if (!node.intersectsViewport(minX, minY, maxX, maxY, 60.0D)) {
+                continue;
+            }
+            boolean hovered = node.id().equals(hoveredNodeId);
+            boolean selected = node.id().equals(selectedNodeId);
+            boolean matched = matchSet.contains(node.id());
+            boolean onMatchPath = matchPath.contains(node.id());
+            boolean dimmed = filterActive && !matched && !(node.kind() != SkillTreeNode.Kind.RUNE && onMatchPath);
+
+            UiAnimMath.Spring spring = nodeSprings.computeIfAbsent(node.id(), k -> new UiAnimMath.Spring(0.0F));
+            float target = selected ? 1.0F : hovered ? 0.85F : 0.0F;
+            float s = reduced ? target : spring.step(target, 15.0F, dt);
+
+            int idx = visCount++;
+            visNodes[idx] = node;
+            visSx[idx] = (float) camera.worldToScreenX(node.x(), vpCx);
+            visSy[idx] = (float) camera.worldToScreenY(node.y(), vpCy);
+            visSr[idx] = node.radius() * zf;
+            visScale[idx] = 1.0F + 0.09F * s;
+            visPhase[idx] = AtmosphereMath.saltPhase(node.id().hashCode());
+
+            int flags = (hovered ? F_HOVERED : 0) | (selected ? F_SELECTED : 0)
+                    | (matched ? F_MATCHED : 0) | (dimmed ? F_DIMMED : 0);
+            int accent = RuneTheme.opaque(node.accentColor());
+            ResourceLocation icon = null;
+            if (node.kind() == SkillTreeNode.Kind.CATEGORY) {
+                if (node.categoryId() != null && knownCategoryIcons.contains(node.categoryId())) {
+                    icon = RuneTheme.categoryIcon(node.categoryId());
+                }
+            } else if (node.runeId() != null) {
+                RuneDefinition def = RuneRegistry.get(node.runeId()).orElse(null);
+                RuneUiStateCache.RuneVisual vis = states.get(node.runeId());
+                if (def != null && vis != null) {
+                    if (vis.active()) flags |= F_ACTIVE;
+                    if (vis.owned()) flags |= F_OWNED;
+                    if (vis.discovered()) flags |= F_REVEALED;
+                    if (vis.disabled()) flags |= F_DISABLED;
+                    if (def.level() >= RuneLevelSpec.MAX_LEVEL) flags |= F_MYTHICAL;
+                    accent = vis.disabled() ? RuneTheme.STATUS_LOCKED
+                            : vis.active() ? RuneTheme.STATUS_ACTIVE
+                            : vis.owned() ? RuneTheme.opaque(def.accentColor())
+                            : vis.discovered() ? RuneTheme.opaque(def.rarity().accentColor())
+                            : RuneTheme.STATUS_LOCKED;
+                    icon = vis.discovered() ? vis.displayIcon() : RuneTheme.UNKNOWN_RUNE_ICON;
+                }
+            }
+            visFlags[idx] = flags;
+            visAccent[idx] = accent;
+            visIcons[idx] = icon;
+        }
+    }
+
+    /** Pass A: two parallax planes of rotating, tinted eldritch nebula veils on a world lattice. */
+    private void renderNebulaVeils(
+            final GuiGraphics g, final double vpCx, final double vpCy, final double zoom,
+            final double timeSec, final boolean reduced) {
+        float dimFactor = filterActive ? 0.45F : 1.0F;
+        for (int layer = 0; layer < 2; layer++) {
+            float depth = AtmosphereMath.PARALLAX_DEPTHS[layer];
+            double offX = AtmosphereMath.parallaxOffset(camera.x(), zoom, depth, vpCx);
+            double offY = AtmosphereMath.parallaxOffset(camera.y(), zoom, depth, vpCy);
+            int c0 = AtmosphereMath.firstCell(viewport.x(), offX, AtmosphereMath.NEBULA_CELL);
+            int c1 = AtmosphereMath.lastCell(viewport.right(), offX, AtmosphereMath.NEBULA_CELL, c0, 8);
+            int r0 = AtmosphereMath.firstCell(viewport.y(), offY, AtmosphereMath.NEBULA_CELL);
+            int r1 = AtmosphereMath.lastCell(viewport.bottom(), offY, AtmosphereMath.NEBULA_CELL, r0, 8);
+            float cellPx = (float) (AtmosphereMath.NEBULA_CELL * (0.45D + 0.55D * zoom));
+            for (int cy = r0; cy <= r1; cy++) {
+                for (int cx = c0; cx <= c1; cx++) {
+                    float ux = StarfieldMath.unit(cx, cy, 911L + layer * 37L);
+                    float uy = StarfieldMath.unit(cx, cy, 577L + layer * 53L);
+                    float driftPhase = StarfieldMath.unit(cx, cy, 233L) * 6.2831853F;
+                    float sx = AtmosphereMath.nebulaCenter(cx, offX, ux,
+                            reduced ? 0.0D : Math.cos(timeSec * 0.03D + driftPhase), 24.0F);
+                    float sy = AtmosphereMath.nebulaCenter(cy, offY, uy,
+                            reduced ? 0.0D : Math.sin(timeSec * 0.025D + driftPhase), 24.0F);
+                    float diameter = cellPx * (1.15F + 0.55F * StarfieldMath.unit(cx, cy, 419L));
+                    if (sx + diameter * 0.5F < viewport.x() || sx - diameter * 0.5F > viewport.right()
+                            || sy + diameter * 0.5F < viewport.y() || sy - diameter * 0.5F > viewport.bottom()) {
+                        continue;
+                    }
+                    int rgb = AtmosphereMath.nebulaColor(cx, cy, 71L + layer * 13L);
+                    float breath = reduced ? 0.6F : AtmosphereMath.breath(timeSec, 0.18D + 0.07D * layer, driftPhase);
+                    int alpha = Math.round((layer == 0 ? 46 : 30) * (0.7F + 0.3F * breath) * dimFactor);
+                    double angle = reduced ? driftPhase : AtmosphereMath.wrappedAngle(timeSec, layer == 0 ? 0.018D : -0.026D, driftPhase);
+                    GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_NEBULA_VEIL, sx, sy, diameter, angle,
+                            RuneTheme.withAlpha(rgb, alpha));
+                }
+            }
+        }
+    }
+
+    /** Pass B1: crisp background star lattice at two parallax depths, sub-pixel twinkle, zero allocations. */
+    private void renderStarfield(
+            final GuiGraphics g, final double vpCx, final double vpCy, final double zoom,
+            final double timeSec, final boolean reduced) {
         int[] cellSizes = {110, 72};
-        int[] alphas = {95, 150};
+        int[] alphas = {95, 155};
         for (int layer = 0; layer < 2; layer++) {
             int cell = cellSizes[layer];
-            double par = parallax[layer];
-            double offsetX = -camera.x() * camera.zoom() * par + viewport.centerX();
-            double offsetY = -camera.y() * camera.zoom() * par + viewport.centerY();
-            int baseCellX = (int) Math.floor((viewport.x() - offsetX) / cell);
-            int baseCellY = (int) Math.floor((viewport.y() - offsetY) / cell);
-            int cols = viewport.w() / cell + 2;
-            int rows = viewport.h() / cell + 2;
+            float depth = AtmosphereMath.PARALLAX_DEPTHS[layer + 1];
+            double offsetX = AtmosphereMath.parallaxOffset(camera.x(), zoom, depth, vpCx);
+            double offsetY = AtmosphereMath.parallaxOffset(camera.y(), zoom, depth, vpCy);
+            int baseCellX = AtmosphereMath.firstCell(viewport.x(), offsetX, cell);
+            int baseCellY = AtmosphereMath.firstCell(viewport.y(), offsetY, cell);
+            int cols = Math.min(40, viewport.w() / cell + 2);
+            int rows = Math.min(40, viewport.h() / cell + 2);
             for (int r = 0; r < rows; r++) {
                 for (int c = 0; c < cols; c++) {
                     int cx = baseCellX + c;
                     int cy = baseCellY + r;
                     float u1 = StarfieldMath.unit(cx, cy, 101L + layer);
                     float u2 = StarfieldMath.unit(cx, cy, 707L + layer);
-                    // Derive screen position from integer lattice cell so stars never jitter:
                     float sx = (float) (offsetX + (cx * (double) cell) + u1 * (cell - 6));
                     float sy = (float) (offsetY + (cy * (double) cell) + u2 * (cell - 6));
                     if (sx < viewport.x() || sx >= viewport.right() || sy < viewport.y() || sy >= viewport.bottom()) {
@@ -880,63 +1182,56 @@ public final class SkillTreeView implements MenuView {
                     }
                     float bright = StarfieldMath.unit(cx, cy, 313L + layer);
                     float twinkle = reduced ? 1.0F
-                            : 0.72F + 0.28F * (float) Math.sin(timeSec * (0.8F + bright * 1.4F) + bright * 12.0F);
+                            : 0.72F + 0.28F * GuiDraw.fastSin(timeSec * (0.8F + bright * 1.4F) + bright * 12.0F);
                     int alpha = (int) (alphas[layer] * (0.35F + 0.65F * bright) * twinkle);
                     int tint = bright > 0.86F ? 0xFFE6D8FF : bright > 0.72F ? 0xFFBFD8FF : 0xFFCFC8E0;
-                    int size = bright > 0.9F && layer == 1 ? 2 : 1;
-                    g.fill(Math.round(sx), Math.round(sy), Math.round(sx) + size, Math.round(sy) + size,
-                            RuneTheme.withAlpha(tint, alpha));
+                    float size = bright > 0.9F && layer == 1 ? 1.6F : 1.0F;
+                    GuiDraw.rect(g, sx, sy, sx + size, sy + size, RuneTheme.withAlpha(tint, alpha));
                 }
             }
         }
     }
 
-    private void renderGrid(final GuiGraphics g, final double vpCx, final double vpCy, final double zoom) {
+    /** Pass B2: sub-pixel LOD grid + concentric tier orbit rings around the Nexus. */
+    private void renderGridAndOrbits(final GuiGraphics g, final double vpCx, final double vpCy, final double zoom) {
         int minor = StarfieldMath.minorGridStep(zoom);
         int major = StarfieldMath.majorGridStep(zoom);
+        double minorPx = minor * zoom;
+        // Fade minor grid smoothly at far zoom so panning never pops or moirés.
+        float lodFade = Mth.clamp((float) ((minorPx - 7.0D) / 9.0D), 0.0F, 1.0F);
         double startWX = camera.screenToWorldX(viewport.x(), vpCx);
         double endWX = camera.screenToWorldX(viewport.right(), vpCx);
         double startWY = camera.screenToWorldY(viewport.y(), vpCy);
         double endWY = camera.screenToWorldY(viewport.bottom(), vpCy);
-
         int i0 = (int) Math.floor(startWX / minor);
-        int i1 = (int) Math.ceil(endWX / minor);
+        int i1 = Math.min(i0 + 256, (int) Math.ceil(endWX / minor));
         int j0 = (int) Math.floor(startWY / minor);
-        int j1 = (int) Math.ceil(endWY / minor);
+        int j1 = Math.min(j0 + 256, (int) Math.ceil(endWY / minor));
         for (int i = i0; i <= i1; i++) {
-            int sx = (int) Math.round(camera.worldToScreenX(i * (double) minor, vpCx));
-            int color = i == 0 ? RuneTheme.GRID_AXIS
-                    : (i * minor) % major == 0 ? RuneTheme.GRID_MAJOR : RuneTheme.GRID_MINOR;
-            g.fill(sx, viewport.y(), sx + 1, viewport.bottom(), color);
-        }
-        for (int j = j0; j <= j1; j++) {
-            int sy = (int) Math.round(camera.worldToScreenY(j * (double) minor, vpCy));
-            int color = j == 0 ? RuneTheme.GRID_AXIS
-                    : (j * minor) % major == 0 ? RuneTheme.GRID_MAJOR : RuneTheme.GRID_MINOR;
-            g.fill(viewport.x(), sy, viewport.right(), sy + 1, color);
-        }
-    }
-
-    private void renderNebulasAndOrbits(
-            final GuiGraphics g, final double vpCx, final double vpCy, final double zoom,
-            final double minX, final double minY, final double maxX, final double maxY, final float timeSec) {
-        for (SkillTreeNode hub : graph.nodes()) {
-            if (hub.kind() != SkillTreeNode.Kind.CATEGORY
-                    || !hub.intersectsViewport(minX, minY, maxX, maxY, 260.0D)) {
+            boolean isMajor = (i * minor) % major == 0;
+            if (!isMajor && lodFade <= 0.01F) {
                 continue;
             }
-            float sx = (float) camera.worldToScreenX(hub.x(), vpCx);
-            float sy = (float) camera.worldToScreenY(hub.y(), vpCy);
-            boolean dim = filterActive && !matchPath.contains(hub.id());
-            GuiDraw.softGlow(g, sx, sy, (float) (520.0D * zoom),
-                    RuneTheme.withAlpha(hub.accentColor(), dim ? 8 : 20));
+            float sx = (float) camera.worldToScreenX(i * (double) minor, vpCx);
+            int color = i == 0 ? RuneTheme.GRID_AXIS
+                    : isMajor ? RuneTheme.GRID_MAJOR : RuneTheme.scaleAlpha(RuneTheme.GRID_MINOR, lodFade);
+            GuiDraw.rect(g, sx, viewport.y(), sx + 1.0F, viewport.bottom(), color);
         }
+        for (int j = j0; j <= j1; j++) {
+            boolean isMajor = (j * minor) % major == 0;
+            if (!isMajor && lodFade <= 0.01F) {
+                continue;
+            }
+            float sy = (float) camera.worldToScreenY(j * (double) minor, vpCy);
+            int color = j == 0 ? RuneTheme.GRID_AXIS
+                    : isMajor ? RuneTheme.GRID_MAJOR : RuneTheme.scaleAlpha(RuneTheme.GRID_MINOR, lodFade);
+            GuiDraw.rect(g, viewport.x(), sy, viewport.right(), sy + 1.0F, color);
+        }
+
         float nx = (float) camera.worldToScreenX(0.0D, vpCx);
         float ny = (float) camera.worldToScreenY(0.0D, vpCy);
-        GuiDraw.softGlow(g, nx, ny, (float) (260.0D * zoom), RuneTheme.withAlpha(RuneTheme.ACCENT_PURPLE, 26));
-
         if (zoom >= 0.16D) {
-            int ringCount = 2 + com.hardysaint.skylla.rune.RuneLevelSpec.MAX_LEVEL;
+            int ringCount = 2 + RuneLevelSpec.MAX_LEVEL;
             for (int k = 0; k < ringCount; k++) {
                 double r = k == 0 ? SkillTreeGraph.HUB_RADIUS
                         : SkillTreeGraph.FIRST_RUNE_RADIUS + (k - 1) * SkillTreeGraph.RUNE_RADIUS_STEP;
@@ -944,63 +1239,479 @@ public final class SkillTreeView implements MenuView {
                 if (sr < 12.0F || sr > 6000.0F) {
                     continue;
                 }
-                int segs = Math.max(24, Math.min(128, (int) (Math.PI * 2.0D * sr / 22.0D)));
-                int ringColor = k == ringCount - 1 ? 0x282F5A48 : 0x1E4A3D68;
+                int segs = Math.max(24, Math.min(63, (int) (Math.PI * 2.0D * sr / 26.0D)));
+                int ringColor = k == ringCount - 1 ? 0x2A2F5A48 : 0x204A3D68;
+                if (filterActive) {
+                    ringColor = RuneTheme.scaleAlpha(ringColor, 0.5F);
+                }
                 GuiDraw.arc(g, nx, ny, sr, 0.0D, Math.PI * 2.0D, segs, 1.0F, ringColor);
             }
         }
     }
 
-    private void renderEdges(
+    /** Pass C: all soft radial glows (category veils, Nexus aura, active/owned/hover/match node bloom). */
+    private void renderNodeGlows(final GuiGraphics g, final double vpCx, final double vpCy, final double zoom, final double timeSec) {
+        for (SkillTreeNode hub : graph.nodes()) {
+            if (hub.kind() != SkillTreeNode.Kind.CATEGORY) {
+                continue;
+            }
+            float sx = (float) camera.worldToScreenX(hub.x(), vpCx);
+            float sy = (float) camera.worldToScreenY(hub.y(), vpCy);
+            float diameter = (float) (620.0D * zoom);
+            if (sx + diameter * 0.5F < viewport.x() || sx - diameter * 0.5F > viewport.right()
+                    || sy + diameter * 0.5F < viewport.y() || sy - diameter * 0.5F > viewport.bottom()) {
+                continue;
+            }
+            boolean dim = filterActive && !matchPath.contains(hub.id());
+            GuiDraw.softGlowAdditive(g, sx, sy, diameter,
+                    RuneTheme.withAlpha(hub.accentColor(), dim ? 10 : 26));
+        }
+
+        for (int i = 0; i < visCount; i++) {
+            SkillTreeNode node = visNodes[i];
+            int flags = visFlags[i];
+            boolean dimmed = (flags & F_DIMMED) != 0;
+            boolean active = (flags & F_ACTIVE) != 0;
+            boolean owned = (flags & F_OWNED) != 0;
+            boolean hovSel = (flags & (F_HOVERED | F_SELECTED)) != 0;
+            float sr = visSr[i];
+            float sx = visSx[i];
+            float sy = visSy[i];
+            float pulse = (float) AtmosphereMath.breath(timeSec, 2.4D, visPhase[i]);
+            if (node.kind() == SkillTreeNode.Kind.NEXUS) {
+                GuiDraw.softGlowAdditive(g, sx, sy, sr * (4.2F + 0.5F * visScale[i]),
+                        RuneTheme.withAlpha(RuneTheme.ACCENT_PURPLE, dimmed ? 28 : 62 + Math.round(28 * pulse)));
+                continue;
+            }
+            if (node.kind() == SkillTreeNode.Kind.CATEGORY) {
+                int a = dimmed ? 16 : hovSel ? 80 : 44;
+                GuiDraw.softGlowAdditive(g, sx, sy, sr * 3.3F * visScale[i], RuneTheme.withAlpha(visAccent[i], a));
+                continue;
+            }
+            if (dimmed) {
+                continue;
+            }
+            boolean matchedFilter = filterActive && (flags & F_MATCHED) != 0;
+            if (active || hovSel || matchedFilter) {
+                int glowAlpha = active ? 90 + Math.round(35 * pulse)
+                        : matchedFilter ? 80 + Math.round(45 * pulse)
+                        : Math.round(70 + 45 * (visScale[i] - 1.0F) / 0.09F);
+                int rgb = matchedFilter && !active ? RuneTheme.ACCENT_PURPLE : visAccent[i];
+                GuiDraw.softGlowAdditive(g, sx, sy, sr * 3.5F * visScale[i], RuneTheme.withAlpha(rgb, glowAlpha));
+            } else if (owned) {
+                GuiDraw.softGlowAdditive(g, sx, sy, sr * 2.8F, RuneTheme.withAlpha(visAccent[i], 38));
+            }
+        }
+    }
+
+    /** Pass D: twin counter-rotating Nexus rune halos + expanding ley-line pulse waves across the tiers. */
+    private void renderNexusBackHalos(
+            final GuiGraphics g, final double vpCx, final double vpCy, final double zoom,
+            final double timeSec, final boolean reduced) {
+        float nx = (float) camera.worldToScreenX(0.0D, vpCx);
+        float ny = (float) camera.worldToScreenY(0.0D, vpCy);
+        SkillTreeNode nexus = graph.node(SkillTreeGraph.NEXUS_ID).orElse(null);
+        if (nexus == null) {
+            return;
+        }
+        float nr = (float) (nexus.radius() * zoom);
+        float dim = filterActive ? 0.5F : 1.0F;
+        if (nr >= 4.0F) {
+            double a1 = reduced ? 0.0D : AtmosphereMath.wrappedAngle(timeSec, 0.11D, 0.0D);
+            double a2 = reduced ? Math.PI / 8.0D : AtmosphereMath.wrappedAngle(timeSec, -0.07D, Math.PI / 8.0D);
+            GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_HALO_RUNE, nx, ny, nr * 3.6F, a1,
+                    RuneTheme.withAlphaF(RuneTheme.ACCENT_PURPLE, 0.42F * dim));
+            GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_HALO_RUNE, nx, ny, nr * 4.7F, a2,
+                    RuneTheme.withAlphaF(0xFFC89DFF, 0.22F * dim));
+        }
+        if (reduced || filterActive || zoom < 0.12D) {
+            return;
+        }
+        float outerWorld = SkillTreeGraph.FIRST_RUNE_RADIUS
+                + (RuneLevelSpec.MAX_LEVEL - 1) * SkillTreeGraph.RUNE_RADIUS_STEP + 90.0F;
+        for (int w = 0; w < 2; w++) {
+            float frac = AtmosphereMath.pulseWaveFraction(timeSec, 8.5D, w * 0.5D);
+            float env = AtmosphereMath.pulseWaveAlpha(frac);
+            if (env <= 0.01F) {
+                continue;
+            }
+            float worldR = AtmosphereMath.pulseWaveRadius(frac, (float) SkillTreeGraph.HUB_RADIUS * 0.55F, outerWorld);
+            float screenR = (float) (worldR * zoom);
+            if (screenR < 8.0F || screenR > 5000.0F) {
+                continue;
+            }
+            // Thin luminous octagonal ley-line wave drawn via rotated halo ring at low opacity.
+            GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_HALO_RUNE, nx, ny, screenR * 2.0F,
+                    AtmosphereMath.wrappedAngle(timeSec, 0.04D, w),
+                    RuneTheme.withAlphaF(0xFF9E7BFF, 0.13F * env));
+        }
+    }
+
+    /** Pass E: parallax foreground dust motes, decorative star knots, and comet trails on energized edges. */
+    private void renderDustAndComets(
             final GuiGraphics g, final double vpCx, final double vpCy, final double zoom,
             final double minX, final double minY, final double maxX, final double maxY,
-            final float timeSec, final boolean reduced) {
-        float zf = (float) zoom;
+            final double timeSec, final boolean reduced) {
+        // Foreground parallax dust motes (depth 0.72).
+        int cell = AtmosphereMath.DUST_CELL;
+        float depth = AtmosphereMath.PARALLAX_DEPTHS[3];
+        double offX = AtmosphereMath.parallaxOffset(camera.x(), zoom, depth, vpCx);
+        double offY = AtmosphereMath.parallaxOffset(camera.y(), zoom, depth, vpCy);
+        int c0 = AtmosphereMath.firstCell(viewport.x(), offX, cell);
+        int c1 = AtmosphereMath.lastCell(viewport.right(), offX, cell, c0, 32);
+        int r0 = AtmosphereMath.firstCell(viewport.y(), offY, cell);
+        int r1 = AtmosphereMath.lastCell(viewport.bottom(), offY, cell, r0, 32);
+        float dustScale = filterActive ? 0.5F : 1.0F;
+        for (int cy = r0; cy <= r1; cy++) {
+            for (int cx = c0; cx <= c1; cx++) {
+                float ux = StarfieldMath.unit(cx, cy, 1319L);
+                float uy = StarfieldMath.unit(cx, cy, 1723L);
+                if (ux < 0.35F) {
+                    continue;
+                }
+                float driftY = reduced ? 0.0F : (float) ((timeSec * (3.0D + uy * 4.0D)) % cell);
+                float sx = (float) (offX + cx * (double) cell + uy * (cell - 8));
+                float sy = (float) (offY + cy * (double) cell + ((ux * (cell - 8) - driftY) % cell + cell) % cell);
+                if (sx < viewport.x() || sx >= viewport.right() || sy < viewport.y() || sy >= viewport.bottom()) {
+                    continue;
+                }
+                float tw = reduced ? 0.7F : 0.45F + 0.55F * GuiDraw.fastSin(timeSec * (0.9D + ux) + uy * 9.0D);
+                float size = 4.0F + ux * 4.0F;
+                int tint = uy > 0.7F ? 0xFFD9C8FF : 0xFFBFD4FF;
+                GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_STAR_DUST, sx, sy, size,
+                        reduced ? 0.0D : timeSec * 0.15D + ux * 6.0D,
+                        RuneTheme.withAlphaF(tint, 0.55F * tw * dustScale));
+            }
+        }
+
+        // Decorative star knots along branches.
+        for (SkillTreeGraph.StarKnot knot : graph.starKnots()) {
+            if (!knot.intersectsViewport(minX, minY, maxX, maxY)) {
+                continue;
+            }
+            float sx = (float) camera.worldToScreenX(knot.x(), vpCx);
+            float sy = (float) camera.worldToScreenY(knot.y(), vpCy);
+            float size = Math.max(4.5F, Math.min(9.5F, (knot.ascension() ? 7.5F : 6.0F) * (float) zoom));
+            int alpha = filterActive ? 40 : knot.ascension() ? 145 : 185;
+            GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_STAR_DUST, sx, sy, size,
+                    reduced ? 0.0D : timeSec * 0.25D,
+                    RuneTheme.withAlpha(knot.accentColor(), alpha));
+        }
+
+        // Comet streams with tapered 4-sample tails along owned/active edges.
+        if (reduced || zoom < 0.28D) {
+            return;
+        }
         List<SkillTreeEdge> edges = graph.edges();
-        for (int i = 0; i < edges.size() && i < edgeVisuals.size(); i++) {
+        float zf = (float) zoom;
+        for (int i = 0; i < edges.size() && i < edgeFlowing.length; i++) {
+            if (!edgeFlowing[i] || edgeDimmed[i]) {
+                continue;
+            }
             SkillTreeEdge edge = edges.get(i);
             if (!edge.intersectsViewport(minX, minY, maxX, maxY, 20.0D)) {
                 continue;
             }
-            EdgeVisual vis = edgeVisuals.get(i);
+            double phase = (i % 7) * 0.143D;
+            double speed = edgeOnPath[i] ? 0.46D : 0.30D;
+            double headT = AtmosphereMath.cometHeadT(timeSec, speed, phase);
+            float env = AtmosphereMath.cometEnvelope(headT);
+            if (env <= 0.01F) {
+                continue;
+            }
+            int rgb = edgeFlowColors[i];
+            for (int k = 3; k >= 0; k--) {
+                double t = AtmosphereMath.cometTailT(headT, k, 4, 0.085D);
+                float px = (float) camera.worldToScreenX(edge.pointX(t), vpCx);
+                float py = (float) camera.worldToScreenY(edge.pointY(t), vpCy);
+                if (px < viewport.x() - 8 || px > viewport.right() + 8
+                        || py < viewport.y() - 8 || py > viewport.bottom() + 8) {
+                    continue;
+                }
+                float fade = (4 - k) / 4.0F;
+                float size = Math.max(3.5F, Math.min(10.0F, 7.5F * zf)) * (0.45F + 0.55F * fade);
+                int a = Math.round((k == 0 ? 235 : 130) * fade * env);
+                int col = k == 0 ? RuneTheme.withAlpha(RuneTheme.mixRgb(rgb, 0xFFFFFF, 0.45F), a)
+                        : RuneTheme.withAlpha(rgb, a);
+                GuiDraw.glowAdditive(g, RuneTheme.TEX_STAR_DUST, px, py, size, col);
+            }
+        }
+    }
+
+    /** Pass F: all bezier edges (underlay + colored stroke) in ONE SOLID batch. */
+    private void renderEdges(
+            final GuiGraphics g, final double vpCx, final double vpCy, final double zoom,
+            final double minX, final double minY, final double maxX, final double maxY, final double timeSec) {
+        float zf = (float) zoom;
+        List<SkillTreeEdge> edges = graph.edges();
+        // First emit all dark underlays for thick edges so overlapping branches never shadow later strokes.
+        for (int i = 0; i < edges.size() && i < edgeColors.length; i++) {
+            SkillTreeEdge edge = edges.get(i);
+            if (!edge.intersectsViewport(minX, minY, maxX, maxY, 20.0D)) {
+                continue;
+            }
+            boolean dashed = edge.style() == SkillTreeEdge.Style.ASCENSION
+                    || (!edgeFlowing[i] && (baseEdgeColors[i] & 0xFFFFFF) == (RuneTheme.STATUS_LOCKED & 0xFFFFFF));
+            float thick = Math.max(1.0F, Math.min(3.2F,
+                    (edgeFlowing[i] ? 2.1F : edgeOnPath[i] ? 2.0F : 1.35F) * zf));
+            if (thick > 1.5F && !dashed) {
+                float x0 = (float) camera.worldToScreenX(edge.x0(), vpCx);
+                float y0 = (float) camera.worldToScreenY(edge.y0(), vpCy);
+                float cx = (float) camera.worldToScreenX(edge.ctrlX(), vpCx);
+                float cy = (float) camera.worldToScreenY(edge.ctrlY(), vpCy);
+                float x1 = (float) camera.worldToScreenX(edge.x1(), vpCx);
+                float y1 = (float) camera.worldToScreenY(edge.y1(), vpCy);
+                GuiDraw.bezier(g, x0, y0, cx, cy, x1, y1, thick + 2.0F,
+                        RuneTheme.withAlpha(RuneTheme.BORDER_DARK, edgeDimmed[i] ? 50 : 170), false, 0.0F);
+            }
+        }
+        for (int i = 0; i < edges.size() && i < edgeColors.length; i++) {
+            SkillTreeEdge edge = edges.get(i);
+            if (!edge.intersectsViewport(minX, minY, maxX, maxY, 20.0D)) {
+                continue;
+            }
+            boolean dashed = edge.style() == SkillTreeEdge.Style.ASCENSION
+                    || (!edgeFlowing[i] && (baseEdgeColors[i] & 0xFFFFFF) == (RuneTheme.STATUS_LOCKED & 0xFFFFFF));
+            float thick = Math.max(1.0F, Math.min(3.2F,
+                    (edgeFlowing[i] ? 2.1F : edgeOnPath[i] ? 2.0F : 1.35F) * zf));
             float x0 = (float) camera.worldToScreenX(edge.x0(), vpCx);
             float y0 = (float) camera.worldToScreenY(edge.y0(), vpCy);
             float cx = (float) camera.worldToScreenX(edge.ctrlX(), vpCx);
             float cy = (float) camera.worldToScreenY(edge.ctrlY(), vpCy);
             float x1 = (float) camera.worldToScreenX(edge.x1(), vpCx);
             float y1 = (float) camera.worldToScreenY(edge.y1(), vpCy);
+            GuiDraw.bezier(g, x0, y0, cx, cy, x1, y1, thick, edgeColors[i], dashed, (float) (timeSec * 6.0D));
+        }
+    }
 
-            boolean dashed = edge.style() == SkillTreeEdge.Style.ASCENSION
-                    || (!vis.flowing() && (vis.lineColor() & 0xFFFFFF) == (RuneTheme.STATUS_LOCKED & 0xFFFFFF));
-            int color = vis.dimmed() ? RuneTheme.withAlpha(vis.lineColor(), 28) : vis.lineColor();
-            float thick = Math.max(1.0F, Math.min(3.2F, (vis.flowing() ? 2.2F : vis.onPath() ? 2.0F : 1.35F) * zf));
-            if (thick > 1.6F && !dashed) {
-                GuiDraw.bezier(g, x0, y0, cx, cy, x1, y1, thick + 2.0F,
-                        RuneTheme.withAlpha(RuneTheme.BORDER_DARK, vis.dimmed() ? 60 : 170), false, 0.0F);
+    /** Pass G: all octagonal medallion discs in one batch, then the pre-colored Nexus sigil. */
+    private void renderNodeDiscs(final GuiGraphics g) {
+        for (int i = 0; i < visCount; i++) {
+            SkillTreeNode node = visNodes[i];
+            if (node.kind() == SkillTreeNode.Kind.NEXUS) {
+                continue;
             }
-            GuiDraw.bezier(g, x0, y0, cx, cy, x1, y1, thick, color, dashed, timeSec * 6.0F);
+            boolean dimmed = (visFlags[i] & F_DIMMED) != 0;
+            float d = visSr[i] * 2.02F * visScale[i];
+            int base = node.kind() == SkillTreeNode.Kind.CATEGORY ? 0xF0171324 : 0xEC15111F;
+            if (dimmed) {
+                base = 0xF00C0A14;
+            } else if ((visFlags[i] & F_ACTIVE) != 0) {
+                base = 0xF01A1C24;
+            }
+            GuiDraw.glow(g, RuneTheme.TEX_OCT_DISC, 64, visSx[i], visSy[i], d, base);
+        }
+        for (int i = 0; i < visCount; i++) {
+            if (visNodes[i].kind() == SkillTreeNode.Kind.NEXUS) {
+                float d = visSr[i] * 2.12F * visScale[i];
+                int tint = (visFlags[i] & F_DIMMED) != 0 ? 0xFF8A8098 : 0xFFFFFFFF;
+                GuiDraw.glow(g, RuneTheme.TEX_NEXUS_SIGIL, 64, visSx[i], visSy[i], d, tint);
+            }
+        }
+    }
 
-            if (vis.flowing() && !reduced && !vis.dimmed() && zoom >= 0.35D) {
-                for (int p = 0; p < 2; p++) {
-                    double t = (timeSec * 0.32D + p * 0.5D + (i % 5) * 0.11D) % 1.0D;
-                    float px = (float) camera.worldToScreenX(edge.pointX(t), vpCx);
-                    float py = (float) camera.worldToScreenY(edge.pointY(t), vpCy);
-                    float size = Math.max(5.0F, Math.min(12.0F, 8.5F * zf));
-                    GuiDraw.glow(g, RuneTheme.TEX_SPARKLE, 16, px, py, size, RuneTheme.withAlpha(vis.flowColor(), 225));
+    /** Pass H: every rune & category icon drawn from runes_atlas.png in ONE contiguous buffer run. */
+    private void renderNodeIcons(final GuiGraphics g) {
+        for (int i = 0; i < visCount; i++) {
+            ResourceLocation icon = visIcons[i];
+            if (icon == null) {
+                if (visNodes[i].kind() == SkillTreeNode.Kind.CATEGORY && visSr[i] >= 4.0F) {
+                    // Fallback rune sigil for addon categories without an emblem.
+                    GuiDraw.glow(g, RuneTheme.TEX_NEXUS_SIGIL, 64, visSx[i], visSy[i],
+                            visSr[i] * 1.1F, RuneTheme.withAlpha(visAccent[i], 220));
+                }
+                continue;
+            }
+            int flags = visFlags[i];
+            float sr = visSr[i];
+            if (visNodes[i].kind() == SkillTreeNode.Kind.CATEGORY && sr < 5.0F) {
+                continue;
+            }
+            float iconSize = visNodes[i].kind() == SkillTreeNode.Kind.CATEGORY
+                    ? Math.max(7.0F, sr * 1.35F * visScale[i])
+                    : Math.max(2.5F, (visNodes[i].radius() * 2.0F - 5.0F) * (sr / visNodes[i].radius()) * visScale[i]);
+            int tint;
+            if ((flags & F_DIMMED) != 0) {
+                tint = 0x7A6A627A;
+            } else if ((flags & F_DISABLED) != 0) {
+                tint = 0x90706878;
+            } else if ((flags & F_REVEALED) == 0 && visNodes[i].kind() == SkillTreeNode.Kind.RUNE) {
+                tint = 0xAA8E84A4;
+            } else {
+                tint = 0xFFFFFFFF;
+            }
+            RuneIconAtlas.drawTinted(g, icon, visSx[i] - iconSize * 0.5F, visSy[i] - iconSize * 0.5F, iconSize, tint);
+        }
+    }
+
+    /** Pass I: textured rarity octagon rings (above icon threshold); tiny rings use vector pass K. */
+    private void renderNodeRings(final GuiGraphics g, final double zoom) {
+        for (int i = 0; i < visCount; i++) {
+            SkillTreeNode node = visNodes[i];
+            if (node.kind() == SkillTreeNode.Kind.NEXUS) {
+                continue;
+            }
+            float r = visSr[i] * visScale[i];
+            if (r < 7.0F) {
+                continue;
+            }
+            int flags = visFlags[i];
+            int accent = visAccent[i];
+            int ringColor = (flags & F_DIMMED) != 0 ? RuneTheme.withAlpha(accent, 85)
+                    : (flags & (F_HOVERED | F_SELECTED)) != 0 && node.kind() == SkillTreeNode.Kind.CATEGORY
+                    ? RuneTheme.TEXT_PRIMARY : accent;
+            GuiDraw.glow(g, RuneTheme.TEX_OCT_RING, 64, visSx[i], visSy[i], r * 2.02F, ringColor);
+        }
+    }
+
+    /** Pass J: Mythical-V spike coronae, rune-band halos, selection shockwave, and hover/select reticles. */
+    private void renderCoronaeAndReticles(
+            final GuiGraphics g, final double vpCx, final double vpCy, final double zoom,
+            final double timeSec, final boolean reduced) {
+        // J1: corona_spikes (Nexus heart + discovered/owned Mythical-V keystones).
+        for (int i = 0; i < visCount; i++) {
+            int flags = visFlags[i];
+            float sr = visSr[i] * visScale[i];
+            if (visNodes[i].kind() == SkillTreeNode.Kind.NEXUS) {
+                if (sr >= 8.0F && (flags & F_DIMMED) == 0) {
+                    double ang = reduced ? 0.0D : AtmosphereMath.wrappedAngle(timeSec, -0.16D, 0.0D);
+                    GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_CORONA_SPIKES, visSx[i], visSy[i],
+                            sr * 3.0F, ang, RuneTheme.withAlpha(0xFFD8B4FF, 130));
+                }
+                continue;
+            }
+            if ((flags & F_MYTHICAL) == 0 || (flags & (F_DIMMED | F_REVEALED)) != 0 || sr < 6.5F) {
+                continue;
+            }
+            boolean energized = (flags & (F_OWNED | F_ACTIVE | F_HOVERED | F_SELECTED)) != 0;
+            float pulse = (float) AtmosphereMath.breath(timeSec, 1.9D, visPhase[i]);
+            double ang = reduced ? visPhase[i] : AtmosphereMath.wrappedAngle(timeSec, 0.22D, visPhase[i]);
+            int alpha = energized ? 165 + Math.round(55 * pulse) : 90 + Math.round(30 * pulse);
+            int tint = (flags & F_ACTIVE) != 0 ? RuneTheme.STATUS_ACTIVE : RuneTheme.ACCENT_MYTHICAL;
+            GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_CORONA_SPIKES, visSx[i], visSy[i],
+                    sr * (2.75F + 0.10F * pulse), ang, RuneTheme.withAlpha(tint, alpha));
+        }
+
+        // J2: halo_rune bands around Mythical-V energized nodes & focused category hubs.
+        for (int i = 0; i < visCount; i++) {
+            int flags = visFlags[i];
+            if ((flags & F_DIMMED) != 0) {
+                continue;
+            }
+            float sr = visSr[i] * visScale[i];
+            SkillTreeNode.Kind kind = visNodes[i].kind();
+            boolean mythFocus = kind == SkillTreeNode.Kind.RUNE && (flags & F_MYTHICAL) != 0
+                    && (flags & (F_ACTIVE | F_HOVERED | F_SELECTED)) != 0 && (flags & F_REVEALED) != 0 && sr >= 7.0F;
+            boolean catFocus = kind == SkillTreeNode.Kind.CATEGORY && (flags & (F_HOVERED | F_SELECTED)) != 0 && sr >= 8.0F;
+            if (!mythFocus && !catFocus) {
+                continue;
+            }
+            double ang = reduced ? visPhase[i] : AtmosphereMath.wrappedAngle(timeSec, -0.14D, visPhase[i]);
+            int col = RuneTheme.withAlpha(mythFocus ? RuneTheme.ACCENT_MYTHICAL : visAccent[i],
+                    mythFocus ? 150 : 120);
+            GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_HALO_RUNE, visSx[i], visSy[i], sr * 3.1F, ang, col);
+        }
+
+        // Selection shockwave: a rune-circle flash expanding outward on newly selected node.
+        if (!reduced && pulseNodeId != null) {
+            double age = timeSec - pulseStartSec;
+            if (age >= 0.0D && age < 0.55D) {
+                for (int i = 0; i < visCount; i++) {
+                    if (visNodes[i].id().equals(pulseNodeId)) {
+                        float t = (float) (age / 0.55D);
+                        float ease = UiAnimMath.easeOutCubic(t);
+                        float d = visSr[i] * (2.4F + 2.2F * ease);
+                        GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_HALO_RUNE, visSx[i], visSy[i], d,
+                            AtmosphereMath.wrappedAngle(timeSec, 0.5D, 0.0D),
+                            RuneTheme.withAlphaF(visAccent[i], 0.85F * (1.0F - t)));
+                        break;
+                    }
                 }
             }
         }
 
-        for (SkillTreeGraph.StarKnot knot : graph.starKnots()) {
-            if (!knot.intersectsViewport(minX, minY, maxX, maxY)) {
+        // J3: targeting reticles on hovered & selected nodes (spring-snapped brackets).
+        for (int i = 0; i < visCount; i++) {
+            int flags = visFlags[i];
+            if ((flags & (F_HOVERED | F_SELECTED)) == 0) {
                 continue;
             }
-            boolean dim = filterActive;
-            float sx = (float) camera.worldToScreenX(knot.x(), vpCx);
-            float sy = (float) camera.worldToScreenY(knot.y(), vpCy);
-            float size = Math.max(3.5F, Math.min(8.0F, (knot.ascension() ? 6.5F : 5.5F) * zf));
-            int alpha = dim ? 35 : knot.ascension() ? 130 : 175;
-            GuiDraw.glow(g, RuneTheme.TEX_SPARKLE, 16, sx, sy, size, RuneTheme.withAlpha(knot.accentColor(), alpha));
+            boolean selected = (flags & F_SELECTED) != 0;
+            float sr = visSr[i];
+            if (sr < 3.0F) {
+                continue;
+            }
+            float springT = (visScale[i] - 1.0F) / 0.09F; // 0 at rest -> 0.85 hover -> 1.0 selected
+            float spread = (1.0F - springT) * 4.0F;
+            float d = sr * 2.35F + spread + (selected ? 3.0F : 0.0F);
+            double ang = !reduced && selected ? AtmosphereMath.wrappedAngle(timeSec, 0.35D, 0.0D) * 0.25D : 0.0D;
+            int col = selected ? RuneTheme.TEXT_PRIMARY : RuneTheme.mixRgb(visAccent[i], RuneTheme.TEXT_PRIMARY, 0.5F);
+            GuiDraw.rotatedGlowAdditive(g, RuneTheme.TEX_RUNE_RETICLE, visSx[i], visSy[i], d, ang,
+                    RuneTheme.withAlpha(col, selected ? 235 : 190));
+        }
+    }
+
+    /** Pass K: crisp SOLID vector accents (tiny rings, active orbital arcs, match pulses, owned/active pips). */
+    private void renderVectorAccents(
+            final GuiGraphics g, final double vpCx, final double vpCy, final double zoom,
+            final double timeSec, final boolean reduced) {
+        for (int i = 0; i < visCount; i++) {
+            SkillTreeNode node = visNodes[i];
+            int flags = visFlags[i];
+            float sx = visSx[i];
+            float sy = visSy[i];
+            float sr = visSr[i] * visScale[i];
+            boolean dimmed = (flags & F_DIMMED) != 0;
+            if (node.kind() == SkillTreeNode.Kind.NEXUS) {
+                if (!reduced && sr >= 10.0F && !dimmed) {
+                    double rot = AtmosphereMath.wrappedAngle(timeSec, 0.25D, 0.0D);
+                    for (int k = 0; k < 8; k++) {
+                        double a0 = rot + k * Math.PI / 4.0D;
+                        GuiDraw.arc(g, sx, sy, sr + 4.5F, a0, a0 + 0.42D, 3, 1.2F,
+                                RuneTheme.withAlpha(RuneTheme.ACCENT_PURPLE, 160));
+                    }
+                }
+                continue;
+            }
+            if (sr < 7.0F) {
+                int ringColor = dimmed ? RuneTheme.withAlpha(visAccent[i], 85) : visAccent[i];
+                GuiDraw.octagonOutline(g, sx, sy, Math.max(1.5F, sr), 1.0F, ringColor);
+            }
+            if (node.kind() == SkillTreeNode.Kind.CATEGORY) {
+                if ((flags & F_SELECTED) != 0) {
+                    GuiDraw.octagonOutline(g, sx, sy, sr + 3.0F, 1.0F, RuneTheme.withAlpha(visAccent[i], 180));
+                }
+                continue;
+            }
+
+            if ((flags & F_ACTIVE) != 0 && !dimmed && sr >= 9.0F) {
+                float orbitR = sr + 3.5F;
+                if (reduced) {
+                    GuiDraw.octagonOutline(g, sx, sy, orbitR, 1.0F, RuneTheme.withAlpha(RuneTheme.STATUS_ACTIVE, 160));
+                } else {
+                    double rot = AtmosphereMath.wrappedAngle(timeSec, 0.55D, visPhase[i]);
+                    for (int k = 0; k < 4; k++) {
+                        double a0 = rot + k * Math.PI / 2.0D;
+                        GuiDraw.arc(g, sx, sy, orbitR, a0, a0 + 0.65D, 4, 1.2F,
+                                RuneTheme.withAlpha(RuneTheme.STATUS_ACTIVE, 195));
+                    }
+                }
+            }
+
+            if (filterActive && (flags & F_MATCHED) != 0 && sr >= 8.0F) {
+                float pulse = (float) AtmosphereMath.breath(timeSec, 2.6D, visPhase[i]);
+                GuiDraw.octagonOutline(g, sx, sy, sr + 5.5F + pulse * 1.5F, 1.2F,
+                        RuneTheme.withAlpha(RuneTheme.ACCENT_PURPLE, reduced ? 220 : 130 + Math.round(110 * pulse)));
+            }
+
+            // Crisp status pip at lower-right for owned/active runes.
+            if (!dimmed && (flags & F_OWNED) != 0 && sr >= 9.0F) {
+                float px = sx + sr * 0.72F;
+                float py = sy + sr * 0.72F;
+                int pipCol = (flags & F_ACTIVE) != 0 ? RuneTheme.STATUS_ACTIVE : RuneTheme.STATUS_OWNED;
+                GuiDraw.rect(g, px - 2.0F, py - 2.0F, px + 3.0F, py + 3.0F, RuneTheme.BORDER_DARK);
+                GuiDraw.rect(g, px - 1.0F, py - 1.0F, px + 2.0F, py + 2.0F, pipCol);
+            }
         }
     }
 
@@ -1027,218 +1738,48 @@ public final class SkillTreeView implements MenuView {
         return mouseY >= viewport.bottom() - 25 && mouseX <= viewport.x() + 184;
     }
 
-    private void renderNodes(
-            final GuiGraphics g, final double vpCx, final double vpCy, final double zoom,
-            final double minX, final double minY, final double maxX, final double maxY,
-            final float timeSec, final boolean reduced, final int mouseX, final int mouseY) {
-        SkillTreeNode under = nodeUnderMouse(mouseX, mouseY);
-        ResourceLocation newHover = under != null ? under.id() : null;
-        if (!java.util.Objects.equals(newHover, hoveredNodeId)) {
-            hoveredNodeId = newHover;
-            updatePathHighlight();
-            filterKey = "";
-        }
+    // ------------------------------------------------------------------ Labels & canvas chrome
 
-        RuneUiStateCache states = host.uiState();
-        float zf = (float) zoom;
-        for (SkillTreeNode node : graph.nodes()) {
-            if (!node.intersectsViewport(minX, minY, maxX, maxY, 36.0D)) {
-                continue;
-            }
-            float sx = (float) camera.worldToScreenX(node.x(), vpCx);
-            float sy = (float) camera.worldToScreenY(node.y(), vpCy);
-            float sr = (float) (node.radius() * zoom);
-            boolean hovered = node.id().equals(hoveredNodeId);
-            boolean selected = node.id().equals(selectedNodeId);
-            boolean matched = matchSet.contains(node.id());
-            boolean onMatchPath = matchPath.contains(node.id());
-            boolean dimmed = filterActive && !matched && !(node.kind() != SkillTreeNode.Kind.RUNE && onMatchPath);
-
-            if (node.kind() == SkillTreeNode.Kind.NEXUS) {
-                renderNexusNode(g, sx, sy, sr, hovered, selected, dimmed, timeSec, reduced);
-            } else if (node.kind() == SkillTreeNode.Kind.CATEGORY) {
-                renderCategoryNode(g, node, sx, sy, sr, hovered, selected, dimmed);
-            } else if (node.runeId() != null) {
-                RuneDefinition def = RuneRegistry.get(node.runeId()).orElse(null);
-                RuneUiStateCache.RuneVisual vis = states.get(node.runeId());
-                if (def != null && vis != null) {
-                    renderRuneNode(g, node, def, vis, sx, sy, sr, zf, hovered, selected, matched, dimmed, timeSec, reduced);
-                }
-            }
-        }
-    }
-
-    private void renderNexusNode(
-            final GuiGraphics g, final float sx, final float sy, final float sr,
-            final boolean hovered, final boolean selected, final boolean dimmed,
-            final float timeSec, final boolean reduced) {
-        float pulse = reduced ? 0.5F : 0.5F + 0.5F * (float) Math.sin(timeSec * 2.0F);
-        GuiDraw.softGlow(g, sx, sy, sr * 3.8F, RuneTheme.withAlpha(RuneTheme.ACCENT_PURPLE, dimmed ? 24 : 55 + (int) (25 * pulse)));
-        float d = sr * 2.1F;
-        g.pose().pushPose();
-        g.pose().translate(sx - d * 0.5F, sy - d * 0.5F, 0.0F);
-        float scale = d / 64.0F;
-        g.pose().scale(scale, scale, 1.0F);
-        g.blit(RuneTheme.TEX_NEXUS_SIGIL, 0, 0, 0.0F, 0.0F, 64, 64, 64, 64);
-        g.pose().popPose();
-        if (!reduced && sr >= 10.0F) {
-            double rot = timeSec * 0.25D;
-            for (int k = 0; k < 8; k++) {
-                double a0 = rot + k * Math.PI / 4.0D;
-                GuiDraw.arc(g, sx, sy, sr + 4.5F, a0, a0 + 0.42D, 3, 1.2F,
-                        RuneTheme.withAlpha(RuneTheme.ACCENT_PURPLE, 150));
-            }
-        }
-        if (hovered || selected) {
-            GuiDraw.octagonOutline(g, sx, sy, sr + (selected ? 3.0F : 1.5F), 1.4F,
-                    selected ? RuneTheme.TEXT_PRIMARY : RuneTheme.ACCENT_PURPLE);
-        }
-    }
-
-    private void renderCategoryNode(
-            final GuiGraphics g, final SkillTreeNode node, final float sx, final float sy, final float sr,
-            final boolean hovered, final boolean selected, final boolean dimmed) {
-        int accent = node.accentColor();
-        GuiDraw.softGlow(g, sx, sy, sr * 3.2F, RuneTheme.withAlpha(accent, dimmed ? 14 : hovered || selected ? 75 : 42));
-        GuiDraw.glow(g, RuneTheme.TEX_OCT_DISC, 64, sx, sy, sr * 2.0F,
-                RuneTheme.withAlpha(0x151120, 235));
-        ResourceLocation catId = node.categoryId();
-        if (catId != null && knownCategoryIcons.contains(catId) && sr >= 6.0F) {
-            float iconSize = Math.max(8.0F, sr * 1.35F);
-            RuneTheme.drawRuneIconScaled(g, RuneTheme.categoryIcon(catId),
-                    sx - iconSize * 0.5F, sy - iconSize * 0.5F, iconSize);
-        } else {
-            GuiDraw.octagonOutline(g, sx, sy, sr * 0.5F, Math.max(1.0F, sr * 0.14F), RuneTheme.opaque(accent));
-        }
-        if (dimmed) {
-            GuiDraw.octagonFill(g, sx, sy, sr, 0xA8080710);
-        }
-        g.flush();
-        int ringColor = dimmed ? RuneTheme.withAlpha(accent, 90)
-                : hovered || selected ? RuneTheme.TEXT_PRIMARY : RuneTheme.opaque(accent);
-        GuiDraw.octagonOutline(g, sx, sy, sr, Math.max(1.0F, Math.min(2.5F, sr * 0.10F)), ringColor);
-        if (selected) {
-            GuiDraw.octagonOutline(g, sx, sy, sr + 3.0F, 1.0F, RuneTheme.withAlpha(accent, 180));
-        }
-    }
-
-    private void renderRuneNode(
-            final GuiGraphics g,
-            final SkillTreeNode node,
-            final RuneDefinition def,
-            final RuneUiStateCache.RuneVisual vis,
-            final float sx, final float sy, final float sr, final float zf,
-            final boolean hovered, final boolean selected, final boolean matched, final boolean dimmed,
-            final float timeSec, final boolean reduced) {
-        boolean revealed = vis.discovered();
-        int accent = vis.disabled() ? RuneTheme.STATUS_LOCKED
-                : vis.active() ? RuneTheme.STATUS_ACTIVE
-                : vis.owned() ? RuneTheme.opaque(def.accentColor())
-                : revealed ? RuneTheme.opaque(def.rarity().accentColor())
-                : RuneTheme.STATUS_LOCKED;
-
-        float pulse = reduced ? 0.5F : 0.5F + 0.5F * (float) Math.sin(timeSec * 2.6F + node.id().hashCode());
-        if (!dimmed && (vis.active() || hovered || selected || (filterActive && matched))) {
-            int glowAlpha = vis.active() ? 95 + (int) (35 * pulse)
-                    : filterActive && matched ? 85 + (int) (45 * pulse)
-                    : hovered || selected ? 85 : 40;
-            GuiDraw.softGlow(g, sx, sy, sr * 3.4F, RuneTheme.withAlpha(
-                    filterActive && matched && !vis.active() ? RuneTheme.ACCENT_PURPLE : accent, glowAlpha));
-        } else if (vis.owned() && !dimmed) {
-            GuiDraw.softGlow(g, sx, sy, sr * 2.8F, RuneTheme.withAlpha(accent, 36));
-        }
-
-        float discD = sr * 2.02F;
-        GuiDraw.glow(g, RuneTheme.TEX_OCT_DISC, 64, sx, sy, discD, 0xE614101F);
-
-        float iconSize = Math.max(zf < 0.25F ? 2.5F : 4.0F, (node.radius() * 2.0F - 5.0F) * zf);
-        ResourceLocation icon = revealed ? vis.displayIcon() : RuneTheme.UNKNOWN_RUNE_ICON;
-        RuneTheme.drawRuneIconScaled(g, icon, sx - iconSize * 0.5F, sy - iconSize * 0.5F, iconSize);
-        g.flush();
-
-        if (dimmed) {
-            GuiDraw.octagonFill(g, sx, sy, sr - 1.0F, 0xB0080711);
-        } else if (vis.disabled()) {
-            GuiDraw.octagonFill(g, sx, sy, sr - 1.0F, 0x800A0810);
-        }
-
-        int ringColor = dimmed ? RuneTheme.withAlpha(accent, 85) : accent;
-        if (sr >= 7.0F) {
-            GuiDraw.glow(g, RuneTheme.TEX_OCT_RING, 64, sx, sy, discD, ringColor);
-        } else {
-            GuiDraw.octagonOutline(g, sx, sy, sr, 1.0F, ringColor);
-        }
-
-        if (vis.active() && !dimmed && sr >= 9.0F) {
-            float orbitR = sr + 3.5F;
-            if (reduced) {
-                GuiDraw.octagonOutline(g, sx, sy, orbitR, 1.0F, RuneTheme.withAlpha(RuneTheme.STATUS_ACTIVE, 150));
-            } else {
-                double rot = timeSec * 0.55D;
-                for (int k = 0; k < 4; k++) {
-                    double a0 = rot + k * Math.PI / 2.0D;
-                    GuiDraw.arc(g, sx, sy, orbitR, a0, a0 + 0.65D, 4, 1.2F,
-                            RuneTheme.withAlpha(RuneTheme.STATUS_ACTIVE, 190));
-                }
-            }
-        }
-
-        if (filterActive && matched && sr >= 8.0F) {
-            GuiDraw.octagonOutline(g, sx, sy, sr + 5.5F + pulse * 1.5F, 1.2F,
-                    RuneTheme.withAlpha(RuneTheme.ACCENT_PURPLE, reduced ? 220 : 130 + (int) (110 * pulse)));
-        }
-        if (hovered || selected) {
-            GuiDraw.octagonOutline(g, sx, sy, sr + 2.0F, selected ? 1.8F : 1.2F,
-                    selected ? RuneTheme.TEXT_PRIMARY : RuneTheme.withAlpha(RuneTheme.TEXT_PRIMARY, 200));
-        }
-
-        // Status pip at lower-right for owned/active (screen-space crisp dot).
-        if (!dimmed && vis.owned() && sr >= 9.0F) {
-            int px = Math.round(sx + sr * 0.72F);
-            int py = Math.round(sy + sr * 0.72F);
-            int pipCol = vis.active() ? RuneTheme.STATUS_ACTIVE : RuneTheme.STATUS_OWNED;
-            g.fill(px - 2, py - 2, px + 3, py + 3, RuneTheme.BORDER_DARK);
-            g.fill(px - 1, py - 1, px + 2, py + 2, pipCol);
-        }
-    }
-
-    private void renderCanvasLabels(
-            final GuiGraphics g, final double vpCx, final double vpCy, final double zoom,
-            final double minX, final double minY, final double maxX, final double maxY) {
+    private void prepareLabels(
+            final double vpCx, final double vpCy, final double zoom,
+            final double minX, final double minY, final double maxX, final double maxY, final double timeSec) {
         Font font = host.uiFont();
         RuneUiStateCache states = host.uiState();
+        ClientRuneSnapshot profile = host.profile();
+        ClientEconomySnapshot economy = host.economy();
         boolean overview = zoom < 0.28D;
         boolean showAll = SkyllaClientConfig.treeLabels() && zoom >= 0.52D;
-        for (SkillTreeNode node : graph.nodes()) {
+        labelCount = 0;
+
+        for (int i = 0; i < visCount; i++) {
+            SkillTreeNode node = visNodes[i];
+            int flags = visFlags[i];
             boolean isHub = node.kind() != SkillTreeNode.Kind.RUNE;
-            if (!isHub && !node.intersectsViewport(minX, minY, maxX, maxY, 40.0D)) {
-                continue;
-            }
-            boolean hovered = node.id().equals(hoveredNodeId);
-            boolean selected = node.id().equals(selectedNodeId);
-            boolean matched = filterActive && matchSet.contains(node.id());
-            RuneUiStateCache.RuneVisual runeVis = node.runeId() != null ? states.get(node.runeId()) : null;
-            boolean ownedOrActive = runeVis != null && (runeVis.owned() || runeVis.active()) && zoom >= 0.34D;
+            boolean hovered = (flags & F_HOVERED) != 0;
+            boolean selected = (flags & F_SELECTED) != 0;
+            boolean matched = filterActive && (flags & F_MATCHED) != 0;
+            boolean ownedOrActive = (flags & (F_OWNED | F_ACTIVE)) != 0 && zoom >= 0.34D;
             boolean highlighted = hovered || selected || matched || ownedOrActive;
             if (isHub) {
                 if (node.kind() == SkillTreeNode.Kind.CATEGORY && filterActive && !matchPath.contains(node.id())) {
                     continue;
                 }
-            } else if (!showAll && !highlighted) {
-                continue;
+            } else {
+                if (!node.intersectsViewport(minX, minY, maxX, maxY, 40.0D)) {
+                    continue;
+                }
+                if ((!showAll && !highlighted) || (overview && !hovered && !selected && !matched)) {
+                    continue;
+                }
             }
-            if (overview && node.kind() == SkillTreeNode.Kind.RUNE && !(hovered || selected || matched)) {
-                continue;
-            }
-            float sx = (float) camera.worldToScreenX(node.x(), vpCx);
-            float sy = (float) camera.worldToScreenY(node.y(), vpCy);
-            float sr = (float) (node.radius() * zoom);
+
+            float sx = visSx[i];
+            float sy = visSy[i];
+            float sr = visSr[i];
             if (overview && node.kind() == SkillTreeNode.Kind.CATEGORY) {
-                // Project category titles out to the constellation rim so 8 spokes never bunch up at center.
                 double ang = Math.atan2(node.y(), node.x());
                 double rimR = SkillTreeGraph.FIRST_RUNE_RADIUS
-                        + (com.hardysaint.skylla.rune.RuneLevelSpec.MAX_LEVEL - 1) * SkillTreeGraph.RUNE_RADIUS_STEP
-                        + 110.0D;
+                        + (RuneLevelSpec.MAX_LEVEL - 1) * SkillTreeGraph.RUNE_RADIUS_STEP + 110.0D;
                 sx = (float) camera.worldToScreenX(Math.cos(ang) * rimR, vpCx);
                 sy = (float) camera.worldToScreenY(Math.sin(ang) * rimR, vpCy);
                 sr = 6.0F;
@@ -1248,124 +1789,207 @@ public final class SkillTreeView implements MenuView {
             String sub = null;
             int subColor = RuneTheme.TEXT_MUTED;
             if (node.kind() == SkillTreeNode.Kind.NEXUS) {
-                ClientRuneSnapshot p = host.profile();
-                label = Component.translatable("gui.skylla.tree.nexus").getString();
+                label = NEXUS_PLAIN;
                 color = RuneTheme.ACCENT_PURPLE;
-                sub = p.ownedRunes().size() + "/" + RuneRegistry.size()
-                        + (p.activeRunes().isEmpty() ? "" : " · " + p.activeRunes().size() + " ⚡");
+                sub = nexusSubText;
                 subColor = RuneTheme.STATUS_ACTIVE;
             } else if (node.kind() == SkillTreeNode.Kind.CATEGORY) {
-                RuneCategory cat = node.categoryId() != null ? RuneCategories.get(node.categoryId()).orElse(null) : null;
-                if (cat == null) {
+                if (node.categoryId() == null) {
                     continue;
                 }
-                label = Component.translatable(cat.translationKey()).getString();
-                color = RuneTheme.opaque(cat.accentColor());
+                label = states.categoryPlainName(node.categoryId());
+                color = RuneTheme.opaque(node.accentColor());
             } else {
                 RuneUiStateCache.RuneVisual vis = states.get(node.id());
-                if (vis == null) {
+                RuneUiStateCache.RowText row = states.rowText(node.id());
+                if (vis == null || row == null) {
                     continue;
                 }
-                label = vis.discovered() ? vis.name().getString() : "???";
-                color = vis.disabled() ? RuneTheme.TEXT_LOCKED
-                        : vis.discovered() ? RuneTheme.opaque(defRarityColor(node.id())) : RuneTheme.TEXT_LOCKED;
+                label = vis.searchName();
+                color = (flags & F_DISABLED) != 0 ? RuneTheme.TEXT_LOCKED
+                        : vis.discovered() ? RuneTheme.opaque(row.rarityColor()) : RuneTheme.TEXT_LOCKED;
                 if (filterActive && !matched && !hovered && !selected) {
                     color = RuneTheme.TEXT_LOCKED;
                 }
-                if (zoom >= 0.82D && !vis.owned() && vis.purchasable() && host.economy().storeEnabled()) {
-                    sub = vis.storePrice() == 0L
-                            ? Component.translatable("gui.skylla.store.free").getString()
-                            : CoinFormat.compact(vis.storePrice()) + "c";
-                    subColor = host.profile().runicCoins() >= vis.storePrice() ? RuneTheme.COIN_GOLD : RuneTheme.DANGER;
-                } else if (vis.active()) {
-                    sub = Component.translatable("state.skylla.active").getString();
+                if (zoom >= 0.82D && row.priceTag() != null && economy.storeEnabled()) {
+                    sub = row.priceTag();
+                    subColor = profile.runicCoins() >= vis.storePrice() ? RuneTheme.COIN_GOLD : RuneTheme.DANGER;
+                } else if ((flags & F_ACTIVE) != 0 && zoom >= 0.34D) {
+                    sub = ACTIVE_PLAIN;
                     subColor = RuneTheme.STATUS_ACTIVE;
                 }
             }
 
+            int li = labelCount++;
             int w = font.width(label);
-            int lx = Math.round(sx) - w / 2;
-            int ly = Math.round(sy + sr + (node.kind() == SkillTreeNode.Kind.RUNE ? 5 : 4));
-            if (sub != null) {
-                g.fill(lx - 3, ly - 2, lx + w + 3, ly + 20, 0xB0080711);
+            labelMain[li] = label;
+            labelSub[li] = sub;
+            labelW[li] = w;
+            labelX[li] = Math.round(sx) - w / 2;
+            labelY[li] = Math.round(sy + sr + (isHub ? 4 : 5));
+            labelColor[li] = color;
+            labelSubColor[li] = subColor;
+        }
+    }
+
+    private void renderLabelBackplates(final GuiGraphics g) {
+        for (int i = 0; i < labelCount; i++) {
+            int lx = labelX[i];
+            int ly = labelY[i];
+            int w = labelW[i];
+            if (labelSub[i] != null) {
+                int sw = host.uiFont().width(labelSub[i]);
+                int bw = Math.max(w, sw);
+                int bx = Math.round((lx + w * 0.5F) - bw * 0.5F);
+                GuiDraw.rect(g, bx - 3, ly - 2, bx + bw + 3, ly + 20, 0xC4090712);
             } else {
-                g.fill(lx - 2, ly - 1, lx + w + 2, ly + 9, 0x90080711);
-            }
-            g.drawString(font, label, lx, ly, color, false);
-            if (sub != null) {
-                int sw = font.width(sub);
-                g.drawString(font, sub, Math.round(sx) - sw / 2, ly + 10, subColor, false);
+                GuiDraw.rect(g, lx - 2, ly - 1, lx + w + 2, ly + 9, 0xA0090712);
             }
         }
     }
 
-    private static int defRarityColor(final ResourceLocation id) {
-        return RuneRegistry.get(id).map(d -> d.rarity().accentColor()).orElse(0xB4ACC4);
+    private void renderLabelText(final GuiGraphics g) {
+        Font font = host.uiFont();
+        for (int i = 0; i < labelCount; i++) {
+            g.drawString(font, labelMain[i], labelX[i], labelY[i], labelColor[i], false);
+            if (labelSub[i] != null) {
+                String sub = labelSub[i];
+                int sw = font.width(sub);
+                int cx = labelX[i] + labelW[i] / 2;
+                g.drawString(font, sub, cx - sw / 2, labelY[i] + 10, labelSubColor[i], false);
+            }
+        }
     }
 
-    private void renderBreadcrumb(final GuiGraphics g) {
+    private void ensureCrumb() {
+        long rev = host.profile().revision();
+        if (Objects.equals(crumbNodeId, selectedNodeId) && crumbRevision == rev) {
+            return;
+        }
+        crumbNodeId = selectedNodeId;
+        crumbRevision = rev;
         SkillTreeNode node = selectedNodeId == null ? null : graph.node(selectedNodeId).orElse(null);
         if (node == null) {
+            cachedCrumb = Component.empty();
             return;
         }
         RuneUiStateCache states = host.uiState();
-        Component crumb;
         if (node.kind() == SkillTreeNode.Kind.NEXUS) {
-            crumb = Component.translatable("gui.skylla.tree.nexus");
+            cachedCrumb = Component.translatable("gui.skylla.tree.nexus");
         } else if (node.kind() == SkillTreeNode.Kind.CATEGORY) {
             RuneCategory cat = node.categoryId() != null ? RuneCategories.get(node.categoryId()).orElse(null) : null;
-            crumb = Component.translatable("gui.skylla.tree.crumb_cat",
+            cachedCrumb = Component.translatable("gui.skylla.tree.crumb_cat",
                     Component.translatable("gui.skylla.tree.nexus"),
                     cat != null ? Component.translatable(cat.translationKey()) : Component.literal("?"));
         } else {
             RuneDefinition def = node.runeId() != null ? RuneRegistry.get(node.runeId()).orElse(null) : null;
             RuneUiStateCache.RuneVisual vis = node.runeId() != null ? states.get(node.runeId()) : null;
             Component runeName = vis != null && vis.discovered() && def != null
-                    ? Component.translatable(def.translationKey()) : Component.translatable("gui.skylla.unknown_name");
+                    ? vis.name() : Component.translatable("gui.skylla.unknown_name");
             Component catName = def != null ? Component.translatable(def.category().translationKey()) : Component.literal("?");
-            crumb = Component.translatable("gui.skylla.tree.crumb_rune",
+            cachedCrumb = Component.translatable("gui.skylla.tree.crumb_rune",
                     Component.translatable("gui.skylla.tree.nexus"), catName, runeName);
         }
-        String text = crumb.getString();
-        int tw = Math.min(viewport.w() - 12, host.uiFont().width(text) + 10);
-        if (tw < 30 || viewport.h() < 60) {
-            return;
-        }
-        int bx = viewport.x() + 5;
-        int by = viewport.y() + 5;
-        g.fill(bx, by, bx + tw, by + 13, 0xC8141120);
-        GuiDraw.drawTrimmed(g, host.uiFont(), crumb, bx + 5, by + 3, tw - 8, RuneTheme.TEXT_SECONDARY);
     }
 
-    private void renderMinimap(final GuiGraphics g, final int mouseX, final int mouseY) {
+    private void renderChromeBackplates(final GuiGraphics g, final int mouseX, final int mouseY) {
+        ensureCrumb();
+        if (!cachedCrumb.getString().isEmpty() && viewport.h() >= 60 && viewport.w() >= 42) {
+            int tw = Math.min(viewport.w() - 12, host.uiFont().width(cachedCrumb) + 10);
+            if (tw >= 30) {
+                int bx = viewport.x() + 5;
+                int by = viewport.y() + 5;
+                GuiDraw.rect(g, bx, by, bx + tw, by + 13, 0xD8141120);
+                GuiDraw.rect(g, bx, by, bx + 2, by + 13, RuneTheme.ACCENT_PURPLE_SOFT);
+            }
+        }
+        if (filterActive) {
+            int tw = host.uiFont().width(matchCountText) + 10;
+            int bx = viewport.right() - tw - 6;
+            int by = viewport.y() + 5;
+            int border = orderedMatches.isEmpty() ? RuneTheme.DANGER : RuneTheme.BORDER_GLOW;
+            GuiDraw.rect(g, bx, by, bx + tw, by + 13, 0xE01B1628);
+            GuiDraw.outline(g, bx, by, tw, 13, border);
+        }
+        if (showMinimap()) {
+            renderMinimapBackplates(g, mouseX, mouseY);
+        }
+    }
+
+    private void renderChromeText(final GuiGraphics g) {
+        Font font = host.uiFont();
+        if (!cachedCrumb.getString().isEmpty() && viewport.h() >= 60 && viewport.w() >= 42) {
+            int tw = Math.min(viewport.w() - 12, font.width(cachedCrumb) + 10);
+            if (tw >= 30) {
+                GuiDraw.drawTrimmed(g, font, cachedCrumb, viewport.x() + 10, viewport.y() + 8,
+                        tw - 11, RuneTheme.TEXT_SECONDARY);
+            }
+        }
+        if (filterActive) {
+            int tw = font.width(matchCountText) + 10;
+            int bx = viewport.right() - tw - 6;
+            g.drawString(font, matchCountText, bx + 5, viewport.y() + 8,
+                    orderedMatches.isEmpty() ? RuneTheme.DANGER : RuneTheme.ACCENT_PURPLE, false);
+        }
+    }
+
+    private void ensureMinimapProjection() {
+        if (mmGraphEpoch == graphEpoch && minimap.equals(mmRect)) {
+            return;
+        }
+        mmGraphEpoch = graphEpoch;
+        mmRect = minimap;
         SkillTreeGraph.Bounds b = graph.bounds();
         double scale = MinimapMath.scaleFor(b, minimap.w(), minimap.h(), 6);
         double mcx = minimap.centerX();
         double mcy = minimap.centerY();
+        List<SkillTreeEdge> edges = graph.edges();
+        mmEdgeXY = new int[edges.size() * 4];
+        for (int i = 0; i < edges.size(); i++) {
+            SkillTreeEdge e = edges.get(i);
+            mmEdgeXY[i * 4] = (int) Math.round(MinimapMath.worldToMapX(e.x0(), b, mcx, scale));
+            mmEdgeXY[i * 4 + 1] = (int) Math.round(MinimapMath.worldToMapY(e.y0(), b, mcy, scale));
+            mmEdgeXY[i * 4 + 2] = (int) Math.round(MinimapMath.worldToMapX(e.x1(), b, mcx, scale));
+            mmEdgeXY[i * 4 + 3] = (int) Math.round(MinimapMath.worldToMapY(e.y1(), b, mcy, scale));
+        }
+        List<SkillTreeNode> nodes = graph.nodes();
+        mmNodeXY = new int[nodes.size() * 2];
+        mmNodeSize = new int[nodes.size()];
+        for (int i = 0; i < nodes.size(); i++) {
+            SkillTreeNode n = nodes.get(i);
+            mmNodeXY[i * 2] = (int) Math.round(MinimapMath.worldToMapX(n.x(), b, mcx, scale));
+            mmNodeXY[i * 2 + 1] = (int) Math.round(MinimapMath.worldToMapY(n.y(), b, mcy, scale));
+            mmNodeSize[i] = n.kind() == SkillTreeNode.Kind.RUNE && n.keystone() ? 3 : 2;
+        }
+    }
+
+    private void renderMinimapBackplates(final GuiGraphics g, final int mouseX, final int mouseY) {
+        ensureMinimapProjection();
         boolean hovered = minimap.contains(mouseX, mouseY);
-        g.fill(minimap.x(), minimap.y(), minimap.right(), minimap.bottom(), 0xD90D0B15);
-        g.renderOutline(minimap.x(), minimap.y(), minimap.w(), minimap.h(),
+        GuiDraw.rect(g, minimap.x(), minimap.y(), minimap.right(), minimap.bottom(), 0xE60D0B15);
+        GuiDraw.outline(g, minimap.x(), minimap.y(), minimap.w(), minimap.h(),
                 hovered ? RuneTheme.BORDER_GLOW : RuneTheme.BORDER_MID);
 
         GuiDraw.withScissor(g, minimap.x() + 1, minimap.y() + 1, minimap.right() - 1, minimap.bottom() - 1, () -> {
-            for (SkillTreeEdge edge : graph.edges()) {
-                int x0 = (int) Math.round(MinimapMath.worldToMapX(edge.x0(), b, mcx, scale));
-                int y0 = (int) Math.round(MinimapMath.worldToMapY(edge.y0(), b, mcy, scale));
-                int x1 = (int) Math.round(MinimapMath.worldToMapX(edge.x1(), b, mcx, scale));
-                int y1 = (int) Math.round(MinimapMath.worldToMapY(edge.y1(), b, mcy, scale));
-                GuiDraw.thickLine(g, x0, y0, x1, y1, 1.0F, 0x703A324E);
+            for (int i = 0; i < mmEdgeXY.length; i += 4) {
+                GuiDraw.thickLine(g, mmEdgeXY[i], mmEdgeXY[i + 1], mmEdgeXY[i + 2], mmEdgeXY[i + 3], 1.0F, 0x703A324E);
             }
             RuneUiStateCache states = host.uiState();
-            for (SkillTreeNode node : graph.nodes()) {
-                int nx = (int) Math.round(MinimapMath.worldToMapX(node.x(), b, mcx, scale));
-                int ny = (int) Math.round(MinimapMath.worldToMapY(node.y(), b, mcy, scale));
+            List<SkillTreeNode> nodes = graph.nodes();
+            for (int i = 0; i < nodes.size(); i++) {
+                SkillTreeNode node = nodes.get(i);
+                int nx = mmNodeXY[i * 2];
+                int ny = mmNodeXY[i * 2 + 1];
+                RuneUiStateCache.RuneVisual vis = node.kind() == SkillTreeNode.Kind.RUNE ? states.get(node.id()) : null;
                 int col = node.kind() == SkillTreeNode.Kind.NEXUS ? RuneTheme.TEXT_PRIMARY
-                        : node.kind() == SkillTreeNode.Kind.RUNE && states.get(node.id()) != null
-                        ? states.get(node.id()).statusColor() : RuneTheme.opaque(node.accentColor());
-                int sz = node.kind() == SkillTreeNode.Kind.RUNE && node.keystone() ? 3 : 2;
-                g.fill(nx - sz / 2, ny - sz / 2, nx - sz / 2 + sz, ny - sz / 2 + sz, col);
+                        : vis != null ? vis.statusColor() : RuneTheme.opaque(node.accentColor());
+                int sz = mmNodeSize[i];
+                GuiDraw.rect(g, nx - sz / 2, ny - sz / 2, nx - sz / 2 + sz, ny - sz / 2 + sz, col);
             }
-            // Camera viewport rectangle.
+            SkillTreeGraph.Bounds b = graph.bounds();
+            double scale = MinimapMath.scaleFor(b, minimap.w(), minimap.h(), 6);
+            double mcx = minimap.centerX();
+            double mcy = minimap.centerY();
             double vw = MinimapMath.viewportWorldWidth(viewport.w(), camera.zoom());
             double vh = MinimapMath.viewportWorldHeight(viewport.h(), camera.zoom());
             int rx0 = (int) Math.round(MinimapMath.worldToMapX(camera.x() - vw * 0.5D, b, mcx, scale));
@@ -1377,7 +2001,8 @@ public final class SkillTreeView implements MenuView {
             int x1 = Math.max(minimap.x() + 2, Math.min(minimap.right() - 1, Math.max(rx0, rx1)));
             int y1 = Math.max(minimap.y() + 2, Math.min(minimap.bottom() - 1, Math.max(ry0, ry1)));
             if (x1 > x0 && y1 > y0) {
-                g.renderOutline(x0, y0, x1 - x0, y1 - y0, RuneTheme.withAlpha(RuneTheme.TEXT_PRIMARY, 210));
+                GuiDraw.rect(g, x0, y0, x1, y1, 0x1AC8B4FF);
+                GuiDraw.outline(g, x0, y0, x1 - x0, y1 - y0, RuneTheme.withAlpha(RuneTheme.TEXT_PRIMARY, 215));
             }
         });
     }
@@ -1391,6 +2016,15 @@ public final class SkillTreeView implements MenuView {
     private void renderListMode(final GuiGraphics g, final int mouseX, final int mouseY) {
         if (listRect.isEmpty()) {
             return;
+        }
+        listScrollTarget = Mth.clamp(listScrollTarget, 0.0D, maxListScroll());
+        if (listScrollbarDragging || SkyllaClientConfig.reducedMotion()) {
+            listScroll = listScrollTarget;
+        } else {
+            listScroll = UiAnimMath.damp((float) listScroll, (float) listScrollTarget, 22.0F, UiClock.rawDt());
+            if (Math.abs(listScrollTarget - listScroll) < 0.05D) {
+                listScroll = listScrollTarget;
+            }
         }
         RuneTheme.drawInset(g, listRect.x(), listRect.y(), listRect.w(), listRect.h(), false, RuneTheme.PANEL_INNER);
         int barSpace = maxListScroll() > 0.0D ? 6 : 2;
@@ -1413,53 +2047,48 @@ public final class SkillTreeView implements MenuView {
                 }
                 RuneDefinition def = visibleList.get(i);
                 RuneUiStateCache.RuneVisual vis = states.get(def.id());
-                if (vis == null) {
+                RuneUiStateCache.RowText row = states.rowText(def.id());
+                if (vis == null || row == null) {
                     continue;
                 }
                 boolean sel = def.id().equals(selectedNodeId);
                 int bg = sel ? RuneTheme.ROW_SELECTED : i == hoveredIdx ? RuneTheme.ROW_HOVER : RuneTheme.ROW_BG;
-                g.fill(listRect.x() + 2, ry, listRect.x() + 2 + rowW, ry + ROW_H - 1, bg);
+                GuiDraw.rect(g, listRect.x() + 2, ry, listRect.x() + 2 + rowW, ry + ROW_H - 1, bg);
                 if (sel) {
-                    g.fill(listRect.x() + 2, ry, listRect.x() + 4, ry + ROW_H - 1, vis.statusColor());
+                    GuiDraw.rect(g, listRect.x() + 2, ry, listRect.x() + 4, ry + ROW_H - 1, vis.statusColor());
                 }
-                RuneTheme.drawRuneIcon16(g, vis.discovered() ? vis.displayIcon() : RuneTheme.UNKNOWN_RUNE_ICON,
-                        listRect.x() + 6, ry + 3);
+                RuneIconAtlas.draw(g, vis.discovered() ? vis.displayIcon() : RuneTheme.UNKNOWN_RUNE_ICON,
+                        listRect.x() + 6, ry + 3, 16.0F);
                 int rx = listRect.x() + 26;
                 int rw = rowW - 34;
                 boolean wide = rowW >= 230;
                 int nameColor = vis.disabled() ? RuneTheme.TEXT_LOCKED
-                        : vis.discovered() ? RuneTheme.opaque(def.rarity().accentColor()) : RuneTheme.TEXT_LOCKED;
-                String status = Component.translatable(vis.disabled() ? "gui.skylla.status.disabled"
-                        : vis.active() ? "state.skylla.active"
-                        : vis.owned() ? "state.skylla.inactive"
-                        : vis.discovered() ? "state.skylla.discovered_only" : "gui.skylla.status.undiscovered").getString();
+                        : vis.discovered() ? RuneTheme.opaque(row.rarityColor()) : RuneTheme.TEXT_LOCKED;
+                String status = row.status();
                 if (wide) {
                     int statusW = font.width(status) + 16;
                     int leftW = Math.max(30, rw - statusW);
                     GuiDraw.drawTrimmed(g, font, vis.name(), rx, ry + 3, leftW, nameColor);
-                    String sub = !vis.owned() && vis.purchasable()
-                            ? CoinFormat.compact(vis.storePrice()) + "c · " + Component.translatable(def.category().translationKey()).getString()
-                            : Component.translatable(vis.discovered() ? def.rarity().translationKey() : def.category().translationKey()).getString();
-                    GuiDraw.drawTrimmed(g, font, Component.literal(sub), rx, ry + 13, leftW,
+                    GuiDraw.drawTrimmed(g, font, row.subline(), rx, ry + 13, leftW,
                             !vis.owned() && vis.purchasable() ? RuneTheme.COIN_GOLD : RuneTheme.TEXT_MUTED);
                     g.drawString(font, status, listRect.x() + 2 + rowW - 14 - font.width(status), ry + 8,
                             vis.statusColor(), false);
                 } else {
                     GuiDraw.drawTrimmed(g, font, vis.name(), rx, ry + 3, rw - 8, nameColor);
-                    GuiDraw.drawTrimmed(g, font, Component.literal(status), rx, ry + 13, rw - 8, vis.statusColor());
+                    GuiDraw.drawTrimmed(g, font, status, rx, ry + 13, rw - 8, vis.statusColor(), false);
                 }
-                g.fill(listRect.x() + 2 + rowW - 8, ry + 10, listRect.x() + 2 + rowW - 4, ry + 14, vis.statusColor());
+                GuiDraw.rect(g, listRect.x() + 2 + rowW - 8, ry + 10, listRect.x() + 2 + rowW - 4, ry + 14, vis.statusColor());
             }
         });
 
         if (maxListScroll() > 0.0D) {
             int barX = listRect.right() - 4;
             int contentH = visibleList.size() * ROW_H;
-            g.fill(barX, listRect.y(), barX + 2, listRect.bottom(), RuneTheme.DIVIDER);
+            GuiDraw.rect(g, barX, listRect.y(), barX + 2, listRect.bottom(), RuneTheme.DIVIDER);
             int thumbH = Math.max(14, (int) ((long) listRect.h() * listRect.h() / Math.max(1, contentH)));
             int travel = Math.max(1, listRect.h() - thumbH);
             int thumbY = listRect.y() + (int) Math.round((listScroll / maxListScroll()) * travel);
-            g.fill(barX - 1, thumbY, barX + 3, thumbY + thumbH, RuneTheme.BORDER_LIGHT);
+            GuiDraw.rect(g, barX - 1, thumbY, barX + 3, thumbY + thumbH, RuneTheme.BORDER_LIGHT);
         }
     }
 
@@ -1475,9 +2104,22 @@ public final class SkillTreeView implements MenuView {
         if (node == null || panDragging) {
             return;
         }
-        Font font = host.uiFont();
-        RuneUiStateCache states = host.uiState();
         ClientEconomySnapshot economy = host.economy();
+        long rev = host.profile().revision();
+        if (!node.id().equals(tipNodeId) || rev != tipRevision || economy != tipEconomy || tipListMode) {
+            tipNodeId = node.id();
+            tipRevision = rev;
+            tipEconomy = economy;
+            tipListMode = false;
+            cachedTooltip = buildCanvasTooltip(node, economy);
+        }
+        if (!cachedTooltip.isEmpty()) {
+            g.renderComponentTooltip(host.uiFont(), cachedTooltip, mouseX, mouseY);
+        }
+    }
+
+    private List<Component> buildCanvasTooltip(final SkillTreeNode node, final ClientEconomySnapshot economy) {
+        RuneUiStateCache states = host.uiState();
         List<Component> lines = new ArrayList<>();
         if (node.kind() == SkillTreeNode.Kind.NEXUS) {
             ClientRuneSnapshot p = host.profile();
@@ -1488,7 +2130,7 @@ public final class SkillTreeView implements MenuView {
         } else if (node.kind() == SkillTreeNode.Kind.CATEGORY) {
             RuneCategory cat = node.categoryId() != null ? RuneCategories.get(node.categoryId()).orElse(null) : null;
             if (cat == null) {
-                return;
+                return List.of();
             }
             List<RuneDefinition> branch = RuneRegistry.byCategory(cat.id());
             long owned = branch.stream().filter(d -> host.profile().isOwned(d.id())).count();
@@ -1501,7 +2143,7 @@ public final class SkillTreeView implements MenuView {
             RuneDefinition def = RuneRegistry.get(node.runeId()).orElse(null);
             RuneUiStateCache.RuneVisual vis = states.get(node.runeId());
             if (def == null || vis == null) {
-                return;
+                return List.of();
             }
             if (!vis.discovered()) {
                 lines.add(Component.translatable("rune.skylla.unknown").withStyle(ChatFormatting.DARK_GRAY));
@@ -1521,8 +2163,11 @@ public final class SkillTreeView implements MenuView {
                         : vis.active() ? "state.skylla.active"
                         : vis.owned() ? "state.skylla.inactive" : "state.skylla.discovered_only");
                 lines.add(state.copy().withStyle(s -> s.withColor(vis.statusColor() & 0xFFFFFF)));
-                if (def.ability() != null && !def.ability().statLines(economy.displayTuning()).isEmpty()) {
-                    lines.add(def.ability().statLines(economy.displayTuning()).get(0).copy().withStyle(ChatFormatting.GREEN));
+                if (def.ability() != null) {
+                    List<Component> stats = def.ability().statLines(economy.displayTuning());
+                    if (!stats.isEmpty()) {
+                        lines.add(stats.get(0).copy().withStyle(ChatFormatting.GREEN));
+                    }
                 }
                 if (!vis.owned() && vis.purchasable() && economy.storeEnabled()) {
                     lines.add(Component.translatable("gui.skylla.store.price_line", CoinFormat.exact(vis.storePrice()))
@@ -1531,7 +2176,7 @@ public final class SkillTreeView implements MenuView {
                 lines.add(Component.translatable("gui.skylla.tree.click_inspect").withStyle(ChatFormatting.DARK_GRAY));
             }
         }
-        g.renderComponentTooltip(font, lines, mouseX, mouseY);
+        return List.copyOf(lines);
     }
 
     private void renderListTooltip(final GuiGraphics g, final int mouseX, final int mouseY) {
@@ -1547,15 +2192,22 @@ public final class SkillTreeView implements MenuView {
         if (vis == null) {
             return;
         }
-        List<Component> lines = new ArrayList<>();
-        if (vis.discovered()) {
-            lines.add(Component.translatable(def.translationKey()).withStyle(def.rarity().chatFormatting()));
-            lines.add(Component.translatable(def.descriptionKey()).withStyle(ChatFormatting.GRAY));
-        } else {
-            lines.add(Component.translatable("rune.skylla.unknown").withStyle(ChatFormatting.DARK_GRAY));
-            lines.add(Component.translatable("rune.skylla.unknown.desc").withStyle(ChatFormatting.GRAY));
+        long rev = host.profile().revision();
+        if (!def.id().equals(tipNodeId) || rev != tipRevision || !tipListMode) {
+            tipNodeId = def.id();
+            tipRevision = rev;
+            tipListMode = true;
+            List<Component> lines = new ArrayList<>(2);
+            if (vis.discovered()) {
+                lines.add(Component.translatable(def.translationKey()).withStyle(def.rarity().chatFormatting()));
+                lines.add(Component.translatable(def.descriptionKey()).withStyle(ChatFormatting.GRAY));
+            } else {
+                lines.add(Component.translatable("rune.skylla.unknown").withStyle(ChatFormatting.DARK_GRAY));
+                lines.add(Component.translatable("rune.skylla.unknown.desc").withStyle(ChatFormatting.GRAY));
+            }
+            cachedTooltip = List.copyOf(lines);
         }
-        g.renderComponentTooltip(host.uiFont(), lines, mouseX, mouseY);
+        g.renderComponentTooltip(host.uiFont(), cachedTooltip, mouseX, mouseY);
     }
 
     // ------------------------------------------------------------------ Input
@@ -1640,7 +2292,8 @@ public final class SkillTreeView implements MenuView {
         int thumbH = Math.max(14, (int) ((long) listRect.h() * listRect.h() / Math.max(1, contentH)));
         int travel = Math.max(1, listRect.h() - thumbH);
         double ratio = Mth.clamp((mouseY - listRect.y() - thumbH / 2.0D) / travel, 0.0D, 1.0D);
-        listScroll = ratio * maxListScroll();
+        listScrollTarget = ratio * maxListScroll();
+        listScroll = listScrollTarget;
     }
 
     private void jumpFromMinimap(final double mouseX, final double mouseY) {
@@ -1744,7 +2397,8 @@ public final class SkillTreeView implements MenuView {
         }
         if (listMode) {
             if (listRect.contains(mouseX, mouseY)) {
-                listScroll = Mth.clamp(listScroll - delta * 18.0D, 0.0D, maxListScroll());
+                listScrollTarget = Mth.clamp(listScrollTarget - delta * 22.0D, 0.0D, maxListScroll());
+                if (SkyllaClientConfig.reducedMotion()) listScroll = listScrollTarget;
                 return true;
             }
             return false;
@@ -1868,11 +2522,12 @@ public final class SkillTreeView implements MenuView {
         ResourceLocation id = visibleList.get(next).id();
         selectAndFocus(id, inspectorOpen);
         double top = next * (double) ROW_H;
-        if (top < listScroll) {
-            listScroll = top;
-        } else if (top + ROW_H > listScroll + listRect.h()) {
-            listScroll = Math.min(maxListScroll(), top + ROW_H - listRect.h());
+        if (top < listScrollTarget) {
+            listScrollTarget = top;
+        } else if (top + ROW_H > listScrollTarget + listRect.h()) {
+            listScrollTarget = Math.min(maxListScroll(), top + ROW_H - listRect.h());
         }
+        if (SkyllaClientConfig.reducedMotion()) listScroll = listScrollTarget;
         return true;
     }
 }

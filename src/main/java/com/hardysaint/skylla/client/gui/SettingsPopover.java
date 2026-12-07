@@ -1,6 +1,8 @@
 package com.hardysaint.skylla.client.gui;
 
 import com.hardysaint.skylla.client.HudLayoutMath;
+import com.hardysaint.skylla.client.UiAnimMath;
+import com.hardysaint.skylla.client.UiClock;
 import com.hardysaint.skylla.config.SkyllaClientConfig;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -15,9 +17,30 @@ import java.util.function.Consumer;
 /**
  * In-menu Preferences popover. Every toggle writes {@code skylla-client.toml} immediately via
  * {@link SkyllaClientConfig} setters and updates live HUD/tree rendering on the same frame.
+ *
+ * <p>v0.2.2: static labels are resolved once; per-frame {@code refreshLabels} only touches widgets
+ * when an anchor/scale/toggle bit actually changes, and the popover opens with a soft spring.</p>
  */
 public final class SettingsPopover {
-    private record ToggleSpec(String labelKey, BooleanSupplier getter, Consumer<Boolean> setter, String tipKey) {
+    private record ToggleSpec(Component label, BooleanSupplier getter, Consumer<Boolean> setter, Component tip) {
+        ToggleSpec(final String labelKey, final BooleanSupplier getter, final Consumer<Boolean> setter, final String tipKey) {
+            this(Component.translatable(labelKey), getter, setter, Component.translatable(tipKey));
+        }
+    }
+
+    private static final Component TITLE = Component.translatable("gui.skylla.settings.title");
+    private static final Component ANCHOR_LABEL = Component.translatable("gui.skylla.settings.anchor");
+    private static final Component SCALE_LABEL = Component.translatable("gui.skylla.settings.scale");
+    private static final Component YES_LABEL = Component.translatable("state.skylla.yes");
+    private static final Component NO_LABEL = Component.translatable("state.skylla.no");
+    private static final Component[] ANCHOR_LABELS;
+
+    static {
+        HudLayoutMath.Anchor[] anchors = HudLayoutMath.Anchor.values();
+        ANCHOR_LABELS = new Component[anchors.length];
+        for (HudLayoutMath.Anchor a : anchors) {
+            ANCHOR_LABELS[a.ordinal()] = Component.translatable(a.translationKey());
+        }
     }
 
     private static final List<ToggleSpec> TOGGLES = List.of(
@@ -44,6 +67,15 @@ public final class SettingsPopover {
     private RuneMenuButton scaleUpButton;
     private RuneMenuButton resetPosButton;
 
+    private boolean visible;
+    private int lastAnchorOrdinal = -1;
+    private int lastToggleMask = -1;
+    private double lastScale = Double.NaN;
+    private String cachedScaleText = "1.00x";
+    private final UiAnimMath.Spring openSpring = new UiAnimMath.Spring(0.0F);
+    private int[] baseButtonY = new int[0];
+    private int lastSlideDy;
+
     public SettingsPopover(final RuneMenuScreen host) {
         this.host = host;
         anchorButton = register(new RuneMenuButton(0, 0, 60, 15, Component.empty(),
@@ -61,8 +93,10 @@ public final class SettingsPopover {
                     RuneTheme.STATUS_ACTIVE, () -> {
                         boolean next = !spec.getter().getAsBoolean();
                         spec.setter().accept(next);
+                        refreshLabels();
                     }));
-            btn.tooltip(() -> List.of(Component.translatable(spec.tipKey())));
+            List<Component> tip = List.of(spec.tip());
+            btn.tooltip(() -> tip);
         }
     }
 
@@ -71,9 +105,13 @@ public final class SettingsPopover {
         return b;
     }
 
-    public void setVisible(final boolean visible) {
+    public void setVisible(final boolean value) {
+        if (value && !visible) {
+            openSpring.snap(SkyllaClientConfig.reducedMotion() ? 1.0F : 0.0F);
+        }
+        this.visible = value;
         for (RuneMenuButton b : buttons) {
-            b.visible = visible;
+            b.visible = value;
         }
     }
 
@@ -101,19 +139,47 @@ public final class SettingsPopover {
             btn.setBounds(x + w - 34, y, 34, 15);
             y += 21;
         }
+        if (baseButtonY.length != buttons.size()) {
+            baseButtonY = new int[buttons.size()];
+        }
+        for (int i = 0; i < buttons.size(); i++) {
+            baseButtonY[i] = buttons.get(i).getY();
+        }
+        lastSlideDy = 0;
+        lastAnchorOrdinal = -1;
+        lastToggleMask = -1;
+        lastScale = Double.NaN;
         refreshLabels();
     }
 
     public void refreshLabels() {
-        anchorButton.setMessage(Component.translatable(SkyllaClientConfig.hudAnchor().translationKey()));
-        scaleDownButton.active = SkyllaClientConfig.hudScale() > HudLayoutMath.MIN_SCALE + 0.01D;
-        scaleUpButton.active = SkyllaClientConfig.hudScale() < HudLayoutMath.MAX_SCALE - 0.01D;
+        int anchorOrdinal = SkyllaClientConfig.hudAnchor().ordinal();
+        if (anchorOrdinal != lastAnchorOrdinal) {
+            lastAnchorOrdinal = anchorOrdinal;
+            anchorButton.setMessage(ANCHOR_LABELS[anchorOrdinal]);
+        }
+        double scale = SkyllaClientConfig.hudScale();
+        if (scale != lastScale) {
+            lastScale = scale;
+            scaleDownButton.active = scale > HudLayoutMath.MIN_SCALE + 0.01D;
+            scaleUpButton.active = scale < HudLayoutMath.MAX_SCALE - 0.01D;
+            cachedScaleText = String.format(Locale.ROOT, "%.2fx", scale);
+        }
+        int mask = 0;
         for (int i = 0; i < TOGGLES.size(); i++) {
-            boolean on = TOGGLES.get(i).getter().getAsBoolean();
-            RuneMenuButton btn = buttons.get(4 + i);
-            btn.setMessage(Component.translatable(on ? "state.skylla.yes" : "state.skylla.no"));
-            btn.setSelected(on);
-            btn.setAccent(on ? RuneTheme.STATUS_ACTIVE : RuneTheme.BORDER_LIGHT);
+            if (TOGGLES.get(i).getter().getAsBoolean()) {
+                mask |= (1 << i);
+            }
+        }
+        if (mask != lastToggleMask) {
+            lastToggleMask = mask;
+            for (int i = 0; i < TOGGLES.size(); i++) {
+                boolean on = (mask & (1 << i)) != 0;
+                RuneMenuButton btn = buttons.get(4 + i);
+                btn.setMessage(on ? YES_LABEL : NO_LABEL);
+                btn.setSelected(on);
+                btn.setAccent(on ? RuneTheme.STATUS_ACTIVE : RuneTheme.BORDER_LIGHT);
+            }
         }
     }
 
@@ -122,33 +188,55 @@ public final class SettingsPopover {
             return;
         }
         refreshLabels();
-        g.fill(bounds.x() - 3, bounds.y() - 3, bounds.right() + 3, bounds.bottom() + 3, 0x7705040B);
-        RuneTheme.drawPanel(g, bounds.x(), bounds.y(), bounds.w(), bounds.h());
-        g.fill(bounds.x() + 1, bounds.y() + 1, bounds.right() - 1, bounds.y() + 18, RuneTheme.HEADER_BG);
-        GuiDraw.drawTrimmed(g, host.uiFont(), Component.translatable("gui.skylla.settings.title"),
-                bounds.x() + 8, bounds.y() + 6, bounds.w() - 16, RuneTheme.TEXT_PRIMARY);
-
-        Font font = host.uiFont();
-        int x = bounds.x() + 8;
-        int w = bounds.w() - 16;
-        int y = anchorButton.getY() + 4;
-        g.drawString(font, Component.translatable("gui.skylla.settings.anchor"), x, y, RuneTheme.TEXT_SECONDARY, false);
-
-        y = scaleDownButton.getY() + 4;
-        g.drawString(font, Component.translatable("gui.skylla.settings.scale"), x, y, RuneTheme.TEXT_SECONDARY, false);
-        String scaleTxt = String.format(Locale.ROOT, "%.2fx", SkyllaClientConfig.hudScale());
-        int midX = scaleDownButton.getX() - 4 - resetPosButton.getX() - resetPosButton.getWidth();
-        if (midX >= 20) {
-            g.drawString(font, scaleTxt,
-                    resetPosButton.getX() + resetPosButton.getWidth() + (midX - font.width(scaleTxt)) / 2,
-                    y, RuneTheme.ACCENT_PURPLE, false);
+        float open = openSpring.step(1.0F, 18.0F, UiClock.dt());
+        float af = Math.max(0.0F, Math.min(1.0F, open));
+        int slideDy = openSpring.isSettled() ? 0 : Math.round((1.0F - UiAnimMath.easeOutCubic(af)) * 6.0F);
+        // Keep child button hitboxes & drawn rects glued to the sliding popover panel.
+        if (slideDy != lastSlideDy && baseButtonY.length == buttons.size()) {
+            lastSlideDy = slideDy;
+            for (int i = 0; i < buttons.size(); i++) {
+                buttons.get(i).setY(baseButtonY[i] + slideDy);
+            }
         }
 
-        g.fill(x, separatorY, x + w, separatorY + 1, RuneTheme.DIVIDER);
-        for (int i = 0; i < TOGGLES.size(); i++) {
-            RuneMenuButton btn = buttons.get(4 + i);
-            GuiDraw.drawTrimmed(g, font, Component.translatable(TOGGLES.get(i).labelKey()),
-                    x, btn.getY() + 4, btn.getX() - x - 6, RuneTheme.TEXT_SECONDARY);
+        GuiDraw.rect(g, bounds.x() - 3, bounds.y() - 3 + slideDy, bounds.right() + 3, bounds.bottom() + 3 + slideDy,
+                RuneTheme.scaleAlpha(0x7705040B, af));
+        g.pose().pushPose();
+        g.pose().translate(0.0F, slideDy, 0.0F);
+        try {
+            RuneTheme.drawPanel(g, bounds.x(), bounds.y(), bounds.w(), bounds.h(),
+                    RuneTheme.scaleAlpha(RuneTheme.PANEL_BG, af), RuneTheme.scaleAlpha(RuneTheme.BORDER_LIGHT, af));
+            GuiDraw.rect(g, bounds.x() + 1, bounds.y() + 1, bounds.right() - 1, bounds.y() + 18,
+                    RuneTheme.scaleAlpha(RuneTheme.HEADER_BG, af));
+            Font font = host.uiFont();
+            GuiDraw.drawTrimmed(g, font, TITLE, bounds.x() + 8, bounds.y() + 6, bounds.w() - 16,
+                    RuneTheme.scaleAlpha(RuneTheme.TEXT_PRIMARY, af));
+
+            int x = bounds.x() + 8;
+            int w = bounds.w() - 16;
+            boolean shifted = baseButtonY.length == buttons.size();
+            int y = (shifted ? baseButtonY[0] : anchorButton.getY()) + 4;
+            int secondary = RuneTheme.scaleAlpha(RuneTheme.TEXT_SECONDARY, af);
+            g.drawString(font, ANCHOR_LABEL, x, y, secondary, false);
+
+            y = (shifted ? baseButtonY[1] : scaleDownButton.getY()) + 4;
+            g.drawString(font, SCALE_LABEL, x, y, secondary, false);
+            int midX = scaleDownButton.getX() - 4 - resetPosButton.getX() - resetPosButton.getWidth();
+            if (midX >= 20) {
+                g.drawString(font, cachedScaleText,
+                        resetPosButton.getX() + resetPosButton.getWidth() + (midX - font.width(cachedScaleText)) / 2,
+                        y, RuneTheme.scaleAlpha(RuneTheme.ACCENT_PURPLE, af), false);
+            }
+
+            GuiDraw.rect(g, x, separatorY, x + w, separatorY + 1, RuneTheme.scaleAlpha(RuneTheme.DIVIDER, af));
+            for (int i = 0; i < TOGGLES.size(); i++) {
+                RuneMenuButton btn = buttons.get(4 + i);
+                int labelY = (shifted ? baseButtonY[4 + i] : btn.getY()) + 4;
+                GuiDraw.drawTrimmed(g, font, TOGGLES.get(i).label(),
+                        x, labelY, btn.getX() - x - 6, secondary);
+            }
+        } finally {
+            g.pose().popPose();
         }
     }
 
@@ -159,6 +247,6 @@ public final class SettingsPopover {
     }
 
     public boolean capturesMouse(final double mouseX, final double mouseY) {
-        return bounds.contains(mouseX, mouseY);
+        return visible && bounds.contains(mouseX, mouseY - lastSlideDy);
     }
 }

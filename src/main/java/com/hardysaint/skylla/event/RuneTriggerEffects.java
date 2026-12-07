@@ -27,7 +27,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class RuneTriggerEffects {
     private static final long HIT_FX_COOLDOWN_TICKS = 5L;
-    private static final Map<String, Long> LAST_HIT_FX_TICK = new ConcurrentHashMap<>();
+    private static final Map<UUID, long[]> LAST_HIT_FX_TICK = new ConcurrentHashMap<>();
 
     private RuneTriggerEffects() {
     }
@@ -157,16 +157,14 @@ public final class RuneTriggerEffects {
         double x1 = to.getX();
         double y1 = to.getY() + to.getBbHeight() * 0.6D;
         double z1 = to.getZ();
-        int steps = 8;
-        for (int i = 1; i < steps; i++) {
-            double t = i / (double) steps;
-            double jitter = (i % 2 == 0 ? 0.12D : -0.12D);
-            level.sendParticles(ParticleTypes.ELECTRIC_SPARK,
-                    x0 + (x1 - x0) * t + jitter,
-                    y0 + (y1 - y0) * t,
-                    z0 + (z1 - z0) * t - jitter,
-                    1, 0.0D, 0.0D, 0.0D, 0.0D);
-        }
+        // Two batched particle volumes (mid-segment arc + impact) instead of 8 individual packets per hop.
+        double mx = (x0 + x1) * 0.5D;
+        double my = (y0 + y1) * 0.5D;
+        double mz = (z0 + z1) * 0.5D;
+        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, mx, my, mz, 10,
+                Math.max(0.08D, Math.abs(x1 - x0) * 0.42D),
+                Math.max(0.08D, Math.abs(y1 - y0) * 0.42D),
+                Math.max(0.08D, Math.abs(z1 - z0) * 0.42D), 0.0D);
         level.sendParticles(ParticleTypes.ELECTRIC_SPARK, x1, y1, z1, 8, 0.2D, 0.2D, 0.2D, 0.03D);
     }
 
@@ -175,14 +173,10 @@ public final class RuneTriggerEffects {
             return;
         }
         double y = center.getY() + 0.25D;
-        int points = Math.max(12, radius * 8);
-        for (int i = 0; i < points; i++) {
-            double angle = i * (Math.PI * 2.0D / points);
-            double r = radius * 0.75D;
-            level.sendParticles(ParticleTypes.CLOUD,
-                    center.getX() + Math.cos(angle) * r, y, center.getZ() + Math.sin(angle) * r,
-                    1, 0.0D, 0.05D, 0.0D, 0.01D);
-        }
+        double r = Math.max(1, radius) * 0.55D;
+        // Two batched packets replace (radius * 8 + 1) per-point packets on every Sunder proc.
+        level.sendParticles(ParticleTypes.CLOUD, center.getX(), y, center.getZ(),
+                Math.max(10, radius * 5), r, 0.04D, r, 0.01D);
         level.sendParticles(ParticleTypes.CRIT, center.getX(), y + 0.3D, center.getZ(),
                 14, radius * 0.3D, 0.2D, radius * 0.3D, 0.15D);
     }
@@ -195,12 +189,17 @@ public final class RuneTriggerEffects {
     }
 
     private static boolean passHitFxCooldown(final UUID playerId, final RuneMechanic mechanic, final long now) {
-        String key = playerId + ":" + mechanic.name();
-        Long last = LAST_HIT_FX_TICK.get(key);
-        if (last != null && now - last < HIT_FX_COOLDOWN_TICKS) {
+        long[] timestamps = LAST_HIT_FX_TICK.computeIfAbsent(playerId, id -> {
+            long[] arr = new long[RuneMechanic.values().length];
+            java.util.Arrays.fill(arr, Long.MIN_VALUE);
+            return arr;
+        });
+        int idx = mechanic.ordinal();
+        long last = timestamps[idx];
+        if (last != Long.MIN_VALUE && now >= last && now - last < HIT_FX_COOLDOWN_TICKS) {
             return false;
         }
-        LAST_HIT_FX_TICK.put(key, now);
+        timestamps[idx] = now;
         return true;
     }
 
@@ -236,8 +235,9 @@ public final class RuneTriggerEffects {
     }
 
     public static void clearPlayer(final UUID playerId) {
-        String prefix = playerId + ":";
-        LAST_HIT_FX_TICK.keySet().removeIf(k -> k.startsWith(prefix));
+        if (playerId != null) {
+            LAST_HIT_FX_TICK.remove(playerId);
+        }
     }
 
     public static void clearAll() {

@@ -1,6 +1,9 @@
 package com.hardysaint.skylla.client.gui;
 
 import com.hardysaint.skylla.client.ClientEconomySnapshot;
+import com.hardysaint.skylla.client.UiAnimMath;
+import com.hardysaint.skylla.client.UiClock;
+import com.hardysaint.skylla.config.SkyllaClientConfig;
 import com.hardysaint.skylla.economy.CoinFormat;
 import com.hardysaint.skylla.economy.SaleQuote;
 import com.hardysaint.skylla.economy.SaleResult;
@@ -41,11 +44,57 @@ public final class SellView implements MenuView {
     private RuneMenuButton sellAllButton;
     private int selectedSlot = -1;
 
-    // Cached once per tick (or on economy change) rather than 3x per rendered frame.
+    // Recomputed ONLY when the 36-slot fingerprint, economy snapshot, or gamemode actually changes.
     private long cachedTotalPayout;
+    private double displayedPayout;
     private int cachedSellableItems;
     private int cachedEnchantedStacks;
     private final boolean[] slotSellable = new boolean[36];
+    private final SaleQuote[] slotQuotes = new SaleQuote[36];
+    private long lastInvFingerprint = Long.MIN_VALUE;
+    @javax.annotation.Nullable
+    private ClientEconomySnapshot lastSummaryEconomy;
+    private boolean lastCanSell;
+
+    private Component summaryItemsComp = Component.empty();
+    private Component summaryCoinsComp = Component.empty();
+    private String summaryCompactCoins = "0c";
+    private long summaryBuiltItems = -1L;
+    private long summaryBuiltPayout = -1L;
+
+    // Selected-slot quote block cache
+    private int quoteSlot = -1;
+    private ItemStack quoteStackRef = ItemStack.EMPTY;
+    private int quoteCount = -1;
+    private int quoteDamage = -1;
+    @javax.annotation.Nullable
+    private ClientEconomySnapshot quoteEconomy;
+    @javax.annotation.Nullable
+    private SelectedQuote cachedSelectedQuote;
+
+    private record SelectedQuote(
+            SaleQuote quote, Component countComp, List<Component> lines, int color, boolean compactMode) {
+    }
+
+    // Button state key
+    private long btnPayout = Long.MIN_VALUE;
+    private int btnSelectedSlot = -2;
+    private boolean btnSelectedSellable;
+    private boolean btnArmed;
+    private boolean btnCanSell;
+    @javax.annotation.Nullable
+    private ClientEconomySnapshot btnEconomy;
+
+    private static final Component HINT_CLICK = Component.translatable("gui.skylla.sell.hint_click");
+    private static final Component HINT_SHIFT = Component.translatable("gui.skylla.sell.hint_shift");
+    private static final Component MAIN_INV_NOTE = Component.translatable("gui.skylla.sell.main_inventory_note");
+    private static final Component RULE_ENCH_BLOCKED = Component.translatable("gui.skylla.sell.rule_enchanted");
+    private static final Component RULE_ENCH_ALLOWED = Component.translatable("gui.skylla.sell.rule_enchanted_allowed");
+    private static final Component RULE_DURABILITY = Component.translatable("gui.skylla.sell.rule_durability");
+    private static final Component SYNCING = Component.translatable("gui.skylla.syncing");
+    private static final Component DISABLED_LONG = Component.translatable("gui.skylla.sell.disabled_long");
+    private static final Component CREATIVE_BLOCKED = Component.translatable("message.skylla.sell.creative_blocked");
+    private static final Component SELECT_PROMPT = Component.translatable("gui.skylla.sell.select_prompt");
 
     private long confirmArmedAtMs = -1L;
     private long confirmArmedPayout;
@@ -99,7 +148,11 @@ public final class SellView implements MenuView {
             sellStackButton.setBounds(quotePanel.x() + pad + pairW + 4, allY - 20,
                     Math.max(24, quotePanel.w() - pad * 2 - pairW - 4), 16);
         }
+        lastInvFingerprint = Long.MIN_VALUE;
+        displayedPayout = cachedTotalPayout;
         recomputeSummary(host.economy());
+        displayedPayout = cachedTotalPayout;
+        btnEconomy = null;
     }
 
     private boolean canPlayerSell(final ClientEconomySnapshot economy) {
@@ -111,15 +164,42 @@ public final class SellView implements MenuView {
     }
 
     private void recomputeSummary(final ClientEconomySnapshot economy) {
+        Minecraft mc = Minecraft.getInstance();
+        boolean canSell = canPlayerSell(economy);
+        long fp = 1469598103934665603L;
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = mc.player != null ? mc.player.getInventory().getItem(i) : ItemStack.EMPTY;
+            if (s.isEmpty()) {
+                fp = (fp ^ 0L) * 1099511628211L;
+            } else {
+                long v = System.identityHashCode(s.getItem());
+                v = v * 31L + s.getCount();
+                v = v * 31L + s.getDamageValue();
+                v = v * 31L + System.identityHashCode(s.getTag());
+                v = v * 31L + (s.isEnchanted() ? 1L : 0L);
+                fp = (fp ^ v) * 1099511628211L;
+            }
+        }
+        if (fp == lastInvFingerprint && economy == lastSummaryEconomy && canSell == lastCanSell) {
+            // Confirmation window can still expire while inventory is untouched.
+            if (confirmArmedAtMs >= 0L && !SellConfirmationPolicy.isConfirmArmed(
+                    confirmArmedAtMs, Util.getMillis(), confirmArmedPayout, cachedTotalPayout)) {
+                confirmArmedAtMs = -1L;
+            }
+            return;
+        }
+        lastInvFingerprint = fp;
+        lastSummaryEconomy = economy;
+        lastCanSell = canSell;
+
         cachedTotalPayout = 0L;
         cachedSellableItems = 0;
         cachedEnchantedStacks = 0;
-        Minecraft mc = Minecraft.getInstance();
-        boolean canSell = canPlayerSell(economy);
         for (int i = 0; i < 36; i++) {
             ItemStack stack = mc.player != null ? mc.player.getInventory().getItem(i) : ItemStack.EMPTY;
             SaleQuote quote = stack.isEmpty() ? SaleQuote.rejected(SaleResult.EMPTY)
                     : economy.quote(stack, stack.getCount());
+            slotQuotes[i] = quote;
             boolean sellable = quote.sellable();
             slotSellable[i] = sellable;
             if (sellable && canSell) {
@@ -136,6 +216,15 @@ public final class SellView implements MenuView {
                 confirmArmedAtMs, Util.getMillis(), confirmArmedPayout, cachedTotalPayout)) {
             confirmArmedAtMs = -1L;
         }
+        if (cachedSellableItems != summaryBuiltItems || cachedTotalPayout != summaryBuiltPayout) {
+            summaryBuiltItems = cachedSellableItems;
+            summaryBuiltPayout = cachedTotalPayout;
+            summaryItemsComp = Component.translatable("gui.skylla.sell.summary_items", cachedSellableItems);
+            summaryCoinsComp = Component.translatable("gui.skylla.sell.summary_coins", CoinFormat.exact(cachedTotalPayout));
+            summaryCompactCoins = CoinFormat.compact(cachedTotalPayout) + "c";
+        }
+        // Invalidate selected-quote cache if the selected stack changed in place.
+        quoteCount = -1;
     }
 
     private void sendSell(final C2SSellItemsPacket.Mode mode, final int slot) {
@@ -174,15 +263,25 @@ public final class SellView implements MenuView {
         Minecraft mc = Minecraft.getInstance();
         boolean hasSelected = canSell && mc.player != null && selectedSlot >= 0 && selectedSlot < 36
                 && slotSellable[selectedSlot] && !mc.player.getInventory().getItem(selectedSlot).isEmpty();
-        sellOneButton.active = hasSelected;
-        sellStackButton.active = hasSelected;
-
         boolean armed = SellConfirmationPolicy.isConfirmArmed(
                 confirmArmedAtMs, Util.getMillis(), confirmArmedPayout, cachedTotalPayout);
+        if (btnEconomy == economy && btnPayout == cachedTotalPayout && btnSelectedSlot == selectedSlot
+                && btnSelectedSellable == hasSelected && btnArmed == armed && btnCanSell == canSell) {
+            return;
+        }
+        btnEconomy = economy;
+        btnPayout = cachedTotalPayout;
+        btnSelectedSlot = selectedSlot;
+        btnSelectedSellable = hasSelected;
+        btnArmed = armed;
+        btnCanSell = canSell;
+
+        sellOneButton.active = hasSelected;
+        sellStackButton.active = hasSelected;
         sellAllButton.setAccent(armed ? RuneTheme.DANGER : RuneTheme.COIN_GOLD);
         sellAllButton.active = canSell && cachedTotalPayout > 0L;
         if (!economy.synced()) {
-            sellAllButton.setMessage(Component.translatable("gui.skylla.syncing"));
+            sellAllButton.setMessage(SYNCING);
         } else if (!economy.sellingEnabled()) {
             sellAllButton.setMessage(Component.translatable("gui.skylla.sell.disabled"));
         } else if (armed) {
@@ -237,7 +336,16 @@ public final class SellView implements MenuView {
 
     @Override
     public void render(final GuiGraphics g, final int mouseX, final int mouseY, final float partialTick) {
+        recomputeSummary(host.economy());
         updateButtons();
+        if (SkyllaClientConfig.reducedMotion()) {
+            displayedPayout = cachedTotalPayout;
+        } else {
+            displayedPayout = UiAnimMath.damp(displayedPayout, cachedTotalPayout, 14.0F, UiClock.rawDt());
+            if (Math.abs(displayedPayout - cachedTotalPayout) < 0.5D) {
+                displayedPayout = cachedTotalPayout;
+            }
+        }
         RuneTheme.drawInset(g, gridPanel.x(), gridPanel.y(), gridPanel.w(), gridPanel.h(), false, 0xFF100D18);
         RuneTheme.drawPanel(g, quotePanel.x(), quotePanel.y(), quotePanel.w(), quotePanel.h());
         renderGrid(g, mouseX, mouseY);
@@ -260,20 +368,20 @@ public final class SellView implements MenuView {
                 int border = selected ? RuneTheme.COIN_GOLD
                         : hovered ? RuneTheme.BORDER_LIGHT : RuneTheme.BORDER_MID;
                 int bg = selected ? RuneTheme.ROW_SELECTED : hovered ? RuneTheme.ROW_HOVER : 0xFF17131F;
-                g.fill(cx, cy, cx + SLOT_STEP, cy + SLOT_STEP, border);
-                g.fill(cx + 1, cy + 1, cx + SLOT_STEP - 1, cy + SLOT_STEP - 1, bg);
+                GuiDraw.rect(g, cx, cy, cx + SLOT_STEP, cy + SLOT_STEP, border);
+                GuiDraw.rect(g, cx + 1, cy + 1, cx + SLOT_STEP - 1, cy + SLOT_STEP - 1, bg);
 
                 if (!stack.isEmpty()) {
                     g.renderItem(stack, cx + 1, cy + 1);
                     g.renderItemDecorations(host.uiFont(), stack, cx + 1, cy + 1);
                     if (!sellable) {
-                        g.fill(cx + 1, cy + 1, cx + SLOT_STEP - 1, cy + SLOT_STEP - 1, 0x99100D16);
+                        GuiDraw.rect(g, cx + 1, cy + 1, cx + SLOT_STEP - 1, cy + SLOT_STEP - 1, 0x99100D16);
                     } else {
-                        g.fill(cx + SLOT_STEP - 4, cy + 2, cx + SLOT_STEP - 2, cy + 4, RuneTheme.COIN_GOLD);
+                        GuiDraw.rect(g, cx + SLOT_STEP - 4, cy + 2, cx + SLOT_STEP - 2, cy + 4, RuneTheme.COIN_GOLD);
                     }
                 }
                 if (selected) {
-                    g.renderOutline(cx, cy, SLOT_STEP, SLOT_STEP, RuneTheme.COIN_GOLD);
+                    GuiDraw.outline(g, cx, cy, SLOT_STEP, SLOT_STEP, RuneTheme.COIN_GOLD);
                 }
             }
         }
@@ -288,21 +396,19 @@ public final class SellView implements MenuView {
             return;
         }
         int w = gridPanel.w() - 12;
-        int y = GuiDraw.drawWrapped(g, font, Component.translatable("gui.skylla.sell.hint_click"),
+        int y = GuiDraw.drawWrapped(g, font, HINT_CLICK,
                 gridPanel.x() + 6, hintY, w, bottom, RuneTheme.TEXT_SECONDARY);
-        y = GuiDraw.drawWrapped(g, font, Component.translatable("gui.skylla.sell.hint_shift"),
+        y = GuiDraw.drawWrapped(g, font, HINT_SHIFT,
                 gridPanel.x() + 6, y, w, bottom, RuneTheme.TEXT_MUTED);
-        y = GuiDraw.drawWrapped(g, font, Component.translatable("gui.skylla.sell.main_inventory_note"),
+        y = GuiDraw.drawWrapped(g, font, MAIN_INV_NOTE,
                 gridPanel.x() + 6, y + 2, w, bottom, RuneTheme.TEXT_MUTED);
         ClientEconomySnapshot economy = host.economy();
         if (economy.synced()) {
-            Component rule = !economy.allowEnchanted()
-                    ? Component.translatable("gui.skylla.sell.rule_enchanted")
-                    : Component.translatable("gui.skylla.sell.rule_enchanted_allowed");
+            Component rule = !economy.allowEnchanted() ? RULE_ENCH_BLOCKED : RULE_ENCH_ALLOWED;
             y = GuiDraw.drawWrapped(g, font, rule, gridPanel.x() + 6, y + 2, w, bottom,
                     economy.allowEnchanted() ? RuneTheme.WARNING : RuneTheme.TEXT_MUTED);
             if (economy.scaleByDurability() && economy.allowDamaged()) {
-                GuiDraw.drawWrapped(g, font, Component.translatable("gui.skylla.sell.rule_durability"),
+                GuiDraw.drawWrapped(g, font, RULE_DURABILITY,
                         gridPanel.x() + 6, y, w, bottom, RuneTheme.TEXT_MUTED);
             }
         }
@@ -318,77 +424,98 @@ public final class SellView implements MenuView {
         int bottom = sellOneButton.getY() - 5;
 
         if (!economy.synced()) {
-            GuiDraw.drawWrapped(g, font, Component.translatable("gui.skylla.syncing"), x, y + 4, w, bottom, RuneTheme.TEXT_MUTED);
+            GuiDraw.drawWrapped(g, font, SYNCING, x, y + 4, w, bottom, RuneTheme.TEXT_MUTED);
         } else if (!economy.sellingEnabled()) {
-            GuiDraw.drawWrapped(g, font, Component.translatable("gui.skylla.sell.disabled_long"), x, y + 4, w, bottom, RuneTheme.TEXT_MUTED);
+            GuiDraw.drawWrapped(g, font, DISABLED_LONG, x, y + 4, w, bottom, RuneTheme.TEXT_MUTED);
         } else if (mc.player != null && (mc.player.isCreative() && !economy.allowCreative() || mc.player.isSpectator())) {
-            GuiDraw.drawWrapped(g, font, Component.translatable("message.skylla.sell.creative_blocked"), x, y + 4, w, bottom, RuneTheme.DANGER);
+            GuiDraw.drawWrapped(g, font, CREATIVE_BLOCKED, x, y + 4, w, bottom, RuneTheme.DANGER);
         } else if (mc.player != null && selectedSlot >= 0 && selectedSlot < 36
                 && !mc.player.getInventory().getItem(selectedSlot).isEmpty()) {
             ItemStack stack = mc.player.getInventory().getItem(selectedSlot);
+            SelectedQuote sq = selectedQuoteFor(economy, stack, selectedSlot);
             if (compact) {
                 g.renderItem(stack, x, y + 1);
                 g.renderItemDecorations(font, stack, x, y + 1);
-                SaleQuote q = economy.quote(stack, stack.getCount());
                 GuiDraw.drawTrimmed(g, font, stack.getHoverName(), x + 20, y + 1, w - 20, RuneTheme.TEXT_PRIMARY);
-                Component info = q.sellable()
-                        ? Component.translatable("gui.skylla.sell.tooltip_unit_stack",
-                                CoinFormat.exact(q.unitPayout()), CoinFormat.exact(q.stackPayout()))
-                        : Component.translatable(q.result().translationKey());
-                GuiDraw.drawTrimmed(g, font, info, x + 20, y + 11, w - 20, q.sellable() ? RuneTheme.COIN_GOLD : RuneTheme.DANGER);
+                GuiDraw.drawTrimmed(g, font, sq.lines().get(0), x + 20, y + 11, w - 20, sq.color());
             } else {
-                g.fill(x, y, x + 36, y + 36, RuneTheme.PANEL_INNER);
+                GuiDraw.rect(g, x, y, x + 36, y + 36, RuneTheme.PANEL_INNER);
                 g.pose().pushPose();
                 g.pose().translate(x + 2, y + 2, 0.0F);
                 g.pose().scale(2.0F, 2.0F, 1.0F);
                 g.renderItem(stack, 0, 0);
                 g.pose().popPose();
                 g.renderItemDecorations(font, stack, x + 18, y + 18);
-                g.renderOutline(x, y, 36, 36, RuneTheme.BORDER_MID);
+                GuiDraw.outline(g, x, y, 36, 36, RuneTheme.BORDER_MID);
                 int ty = GuiDraw.drawWrapped(g, font, stack.getHoverName(), x + 41, y + 2, w - 41, y + 25, RuneTheme.TEXT_PRIMARY);
-                GuiDraw.drawTrimmed(g, font, Component.translatable("gui.skylla.sell.count", stack.getCount()),
-                        x + 41, Math.max(ty, y + 25), w - 41, RuneTheme.TEXT_MUTED);
+                GuiDraw.drawTrimmed(g, font, sq.countComp(), x + 41, Math.max(ty, y + 25), w - 41, RuneTheme.TEXT_MUTED);
 
                 int qy = y + 42;
-                SaleQuote quote = economy.quote(stack, stack.getCount());
-                if (quote.sellable()) {
-                    qy = GuiDraw.drawWrapped(g, font, Component.translatable("gui.skylla.sell.unit_value",
-                            CoinFormat.exact(quote.unitPayout())), x, qy, w, bottom, RuneTheme.COIN_GOLD);
-                    qy = GuiDraw.drawWrapped(g, font, Component.translatable("gui.skylla.sell.stack_value",
-                            CoinFormat.exact(quote.stackPayout()), quote.evaluatedCount()), x, qy, w, bottom, RuneTheme.COIN_BRIGHT);
-                    if (quote.durabilityFactor() < 0.999D) {
-                        GuiDraw.drawWrapped(g, font, Component.translatable("gui.skylla.sell.durability_scaled",
-                                (int) Math.round(quote.durabilityFactor() * 100.0D)), x, qy, w, bottom, RuneTheme.TEXT_MUTED);
-                    }
-                } else {
-                    GuiDraw.drawWrapped(g, font, Component.translatable(quote.result().translationKey()),
-                            x, qy, w, bottom, RuneTheme.DANGER);
+                for (int i = 0; i < sq.lines().size(); i++) {
+                    int col = i == 1 && sq.quote().sellable() ? RuneTheme.COIN_BRIGHT
+                            : i > 1 ? RuneTheme.TEXT_MUTED : sq.color();
+                    qy = GuiDraw.drawWrapped(g, font, sq.lines().get(i), x, qy, w, bottom, col);
                 }
             }
         } else {
-            GuiDraw.drawWrapped(g, font, Component.translatable("gui.skylla.sell.select_prompt"),
-                    x, y + 4, w, bottom, RuneTheme.TEXT_MUTED);
+            GuiDraw.drawWrapped(g, font, SELECT_PROMPT, x, y + 4, w, bottom, RuneTheme.TEXT_MUTED);
         }
 
-        // Summary strip above Sell All.
+        // Summary strip above Sell All (coins roll up smoothly while animating).
         int summaryY = sellAllButton.getY() - (compact ? 12 : 29);
         if (summaryY > bottom - 4) {
-            if (!compact) {
-                g.fill(x, summaryY - 4, x + w, summaryY - 3, RuneTheme.DIVIDER);
-            }
+            GuiDraw.rect(g, x, summaryY - 4, x + w, summaryY - 3, RuneTheme.DIVIDER);
+            long shown = Math.min(cachedTotalPayout, Math.max(0L, Math.round(displayedPayout)));
             if (compact) {
-                String left = Component.translatable("gui.skylla.sell.summary_items", cachedSellableItems).getString();
-                String right = CoinFormat.compact(cachedTotalPayout) + "c";
-                GuiDraw.drawTrimmed(g, font, Component.literal(left), x, summaryY, w - font.width(right) - 6, RuneTheme.TEXT_SECONDARY);
+                String right = shown == cachedTotalPayout ? summaryCompactCoins : CoinFormat.compact(shown) + "c";
+                GuiDraw.drawTrimmed(g, font, summaryItemsComp, x, summaryY,
+                        w - font.width(right) - 6, RuneTheme.TEXT_SECONDARY);
                 g.drawString(font, right, x + w - font.width(right), summaryY, RuneTheme.COIN_GOLD, false);
             } else {
-                g.fill(x, summaryY - 4, x + w, summaryY - 3, RuneTheme.DIVIDER);
-                GuiDraw.drawTrimmed(g, font, Component.translatable("gui.skylla.sell.summary_items", cachedSellableItems),
-                        x, summaryY, w, RuneTheme.TEXT_SECONDARY);
-                GuiDraw.drawTrimmed(g, font, Component.translatable("gui.skylla.sell.summary_coins",
-                        CoinFormat.exact(cachedTotalPayout)), x, summaryY + 12, w, RuneTheme.COIN_GOLD);
+                GuiDraw.drawTrimmed(g, font, summaryItemsComp, x, summaryY, w, RuneTheme.TEXT_SECONDARY);
+                Component coins = shown == cachedTotalPayout ? summaryCoinsComp
+                        : Component.translatable("gui.skylla.sell.summary_coins", CoinFormat.exact(shown));
+                GuiDraw.drawTrimmed(g, font, coins, x, summaryY + 12, w, RuneTheme.COIN_GOLD);
             }
         }
+    }
+
+    private SelectedQuote selectedQuoteFor(
+            final ClientEconomySnapshot economy, final ItemStack stack, final int slot) {
+        if (cachedSelectedQuote != null && quoteSlot == slot && quoteStackRef == stack
+                && quoteCount == stack.getCount() && quoteDamage == stack.getDamageValue()
+                && quoteEconomy == economy && cachedSelectedQuote.compactMode() == compact) {
+            return cachedSelectedQuote;
+        }
+        quoteSlot = slot;
+        quoteStackRef = stack;
+        quoteCount = stack.getCount();
+        quoteDamage = stack.getDamageValue();
+        quoteEconomy = economy;
+        SaleQuote q = slotQuotes[slot] != null ? slotQuotes[slot] : economy.quote(stack, stack.getCount());
+        Component countComp = Component.translatable("gui.skylla.sell.count", stack.getCount());
+        List<Component> lines = new ArrayList<>(3);
+        int color;
+        if (q.sellable()) {
+            color = RuneTheme.COIN_GOLD;
+            if (compact) {
+                lines.add(Component.translatable("gui.skylla.sell.tooltip_unit_stack",
+                        CoinFormat.exact(q.unitPayout()), CoinFormat.exact(q.stackPayout())));
+            } else {
+                lines.add(Component.translatable("gui.skylla.sell.unit_value", CoinFormat.exact(q.unitPayout())));
+                lines.add(Component.translatable("gui.skylla.sell.stack_value",
+                        CoinFormat.exact(q.stackPayout()), q.evaluatedCount()));
+                if (q.durabilityFactor() < 0.999D) {
+                    lines.add(Component.translatable("gui.skylla.sell.durability_scaled",
+                            (int) Math.round(q.durabilityFactor() * 100.0D)));
+                }
+            }
+        } else {
+            color = RuneTheme.DANGER;
+            lines.add(Component.translatable(q.result().translationKey()));
+        }
+        cachedSelectedQuote = new SelectedQuote(q, countComp, List.copyOf(lines), color, compact);
+        return cachedSelectedQuote;
     }
 
     @Override
@@ -406,7 +533,7 @@ public final class SellView implements MenuView {
         if (!economy.synced()) {
             lines.add(Component.translatable("gui.skylla.syncing").withStyle(ChatFormatting.GRAY));
         } else {
-            SaleQuote quote = economy.quote(stack, stack.getCount());
+            SaleQuote quote = slotQuotes[slot] != null ? slotQuotes[slot] : economy.quote(stack, stack.getCount());
             if (quote.sellable()) {
                 lines.add(Component.translatable("gui.skylla.sell.tooltip_unit_stack",
                         CoinFormat.exact(quote.unitPayout()), CoinFormat.exact(quote.stackPayout()))

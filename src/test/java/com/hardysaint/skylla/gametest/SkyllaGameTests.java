@@ -10,7 +10,9 @@ import com.hardysaint.skylla.client.ClientRuneSnapshot;
 import com.hardysaint.skylla.client.ClientRuneStatusCache;
 import com.hardysaint.skylla.client.HudLayoutMath;
 import com.hardysaint.skylla.client.HudStatusMath;
+import com.hardysaint.skylla.client.RuneAtlasMath;
 import com.hardysaint.skylla.client.RuneLiveStatus;
+import com.hardysaint.skylla.client.UiAnimMath;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.ActivationResult;
 import com.hardysaint.skylla.data.PlayerProfileCapability;
@@ -57,10 +59,10 @@ import com.hardysaint.skylla.rune.ability.AbilityTuning;
 import com.hardysaint.skylla.rune.ability.AegisAbility;
 import com.hardysaint.skylla.rune.ability.LeveledRuneAbility;
 import com.hardysaint.skylla.rune.ability.RuneCooldowns;
-import com.hardysaint.skylla.rune.ability.RuneEffects;
 import com.hardysaint.skylla.rune.ability.RunePassiveTicker;
 import com.hardysaint.skylla.rune.ability.BloodrushAbility;
 import com.hardysaint.skylla.rune.ability.RuneMath;
+import com.hardysaint.skylla.rune.tree.AtmosphereMath;
 import com.hardysaint.skylla.rune.tree.MinimapMath;
 import com.hardysaint.skylla.rune.tree.SkillTreeEdge;
 import com.hardysaint.skylla.rune.tree.SkillTreeGraph;
@@ -2704,6 +2706,308 @@ public final class SkyllaGameTests {
                     "Family tier invariant broken");
         } finally {
             DiscoveryService.installRulesForTesting(savedRules);
+        }
+        helper.succeed();
+    }
+
+    // ------------------------------------------------------------------ v0.2.2 performance & render-math regressions
+
+    @GameTest(template = TEMPLATE)
+    public static void v22_ui_anim_damp_frame_rate_and_64bit_precision(final GameTestHelper helper) {
+        helper.assertTrue(UiAnimMath.clampDeltaSeconds(Double.NaN) == 0.0D
+                        && UiAnimMath.clampDeltaSeconds(-1.0D) == 0.0D
+                        && UiAnimMath.clampDeltaSeconds(12.5D) == UiAnimMath.MAX_FRAME_DT_SECONDS,
+                "Delta seconds must clamp NaN/negatives to 0 and stalls to 0.1s");
+        helper.assertTrue(UiAnimMath.deltaFromMillis(5_000L, 100L) == UiAnimMath.MAX_FRAME_DT_SECONDS
+                        && UiAnimMath.deltaFromNanos(10L, 50L) == 0.0D,
+                "Millisecond/nanosecond deltas must clamp stalls & clock regressions");
+
+        float a30 = 0.0F, a240 = 0.0F;
+        for (int i = 0; i < 15; i++) a30 = UiAnimMath.damp(a30, 1.0F, 12.0F, 1.0D / 30.0D);
+        for (int i = 0; i < 120; i++) a240 = UiAnimMath.damp(a240, 1.0F, 12.0F, 1.0D / 240.0D);
+        helper.assertTrue(Math.abs(a30 - a240) < 1.0E-4F,
+                "Exponential damping must be frame-rate independent (30Hz=" + a30 + " vs 240Hz=" + a240 + ")");
+
+        // Regression: >16.7M coins exceeds float 24-bit integer precision; double roll-up must snap exactly.
+        long richBalance = 987_654_321L;
+        double shown = 100.0D;
+        for (int i = 0; i < 200; i++) shown = UiAnimMath.damp(shown, richBalance, 12.0D, 1.0D / 60.0D);
+        helper.assertTrue(Math.round(shown) == richBalance,
+                "64-bit coin roll-up must snap to exact balance, got " + Math.round(shown));
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v22_ui_anim_spring_no_overshoot_and_stall_safety(final GameTestHelper helper) {
+        for (int hz : new int[]{30, 60, 240}) {
+            UiAnimMath.Spring s = new UiAnimMath.Spring(0.0F);
+            double dt = 1.0D / hz;
+            for (int i = 0; i < hz * 2; i++) {
+                float v = s.step(1.0F, 18.0F, dt);
+                helper.assertTrue(v >= -EPS && v <= 1.0F + EPS,
+                        "Critically damped spring overshot at " + hz + "Hz: " + v);
+            }
+            helper.assertTrue(s.isSettled(1.0F) && s.isSettled(),
+                    "Spring must settle exactly at target within 2s at " + hz + "Hz");
+        }
+
+        // 10-second alt-tab stall is clamped to 0.1s on the first frame back (no cross-screen teleport).
+        UiAnimMath.Spring stalled = new UiAnimMath.Spring(0.0F);
+        float afterStall = stalled.step(1.0F, 18.0F, 10.0D);
+        helper.assertTrue(afterStall > 0.50F && afterStall < 0.60F,
+                "Stall-clamped first step must equal a single 0.1s step, got " + afterStall);
+        UiAnimMath.Spring stiff = new UiAnimMath.Spring(0.0F);
+        helper.assertTrue(stiff.step(1.0F, 1_000.0F, 0.1D) == 1.0F && stiff.isSettled(),
+                "Extreme stiffness must snap unconditionally instead of exploding");
+
+        for (float x : new float[]{-0.5F, 0.0F, 0.25F, 0.5F, 0.75F, 1.0F, 1.5F}) {
+            float eo = UiAnimMath.easeOutCubic(x);
+            float ei = UiAnimMath.easeInOutCubic(x);
+            float ss = UiAnimMath.smoothStep(x);
+            helper.assertTrue(eo >= 0.0F && eo <= 1.0F && ei >= 0.0F && ei <= 1.0F && ss >= 0.0F && ss <= 1.0F,
+                    "Easings must stay clamped to [0, 1]");
+        }
+        float back = UiAnimMath.easeOutBack(0.65F);
+        helper.assertTrue(back > 1.0F && back <= 1.12F, "easeOutBack must overshoot gently (~<=12%), got " + back);
+        helper.assertTrue(UiAnimMath.staggerProgress(500L, 2, 40L, 100L) == 1.0F
+                        && UiAnimMath.staggerProgress(20L, 1, 40L, 100L) == 0.0F,
+                "Stagger progress must honor per-item delay");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v22_partial_tick_hud_and_cooldown_math(final GameTestHelper helper) {
+        helper.assertTrue(UiAnimMath.smoothRemainingTicks(1L, 0.99F, false) > 0.0D,
+                "Final active tick must stay > 0 before expiry");
+        helper.assertTrue(UiAnimMath.smoothRemainingTicks(7L, 0.9F, true) == 7.0D,
+                "Paused HUD timers must not interpolate downward");
+        helper.assertTrue(UiAnimMath.smoothRemainingTicks(0L, 0.5F, false) == 0.0D, "Expired timer must read 0");
+
+        helper.assertTrue(HudStatusMath.formatSecondsContinuous(200.0D).equals("10s"), "200 ticks -> 10s");
+        helper.assertTrue(HudStatusMath.formatSecondsContinuous(199.9D).equals("10.0s"), "199.9 ticks -> 10.0s");
+        helper.assertTrue(HudStatusMath.formatSecondsContinuous(0.4D).equals("0.1s"), "0.4 ticks -> 0.1s (never 0.0s)");
+        helper.assertTrue(HudStatusMath.formatSecondsContinuous(0.0D).equals("0.0s")
+                        && HudStatusMath.formatSecondsContinuous(Double.NaN).equals("0.0s"), "0/NaN -> 0.0s");
+        helper.assertTrue(HudStatusMath.progressFractionContinuous(10.5D, 40L) > 0.26D
+                        && HudStatusMath.progressFractionContinuous(10.5D, 40L) < 0.27D
+                        && HudStatusMath.progressFractionContinuous(80.0D, 40L) == 1.0D,
+                "Continuous progress fraction must interpolate & clamp to [0, 1]");
+
+        double almostDone = ClientRuneStatusCache.computeRemainingPartial(1_000L, 40L, 1_039.999D);
+        helper.assertTrue(almostDone > 0.0D && almostDone < 0.01D, "Sub-tick cooldown must stay > 0 until elapsed");
+        helper.assertTrue(ClientRuneStatusCache.computeRemainingPartial(1_000L, 40L, 1_040.0D) == 0.0D,
+                "Cooldown must hit exactly 0 once fully elapsed");
+        helper.assertTrue(ClientRuneStatusCache.computeRemainingPartial(1_000L, 40L, 900.0D) == 40.0D,
+                "World-clock regression must clamp to synced cooldown");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v22_atmosphere_math_lattice_and_envelopes(final GameTestHelper helper) {
+        // 10 hours into a session, wrapped angles must retain full double precision in [-PI, PI).
+        double tenHours = 36_000.0D;
+        double ang = AtmosphereMath.wrappedAngle(tenHours, 0.22D, 1.3D);
+        helper.assertTrue(ang >= -Math.PI && ang < Math.PI, "Wrapped angle escaped [-PI, PI): " + ang);
+
+        int first = AtmosphereMath.firstCell(50.0D, -120.0D, 190);
+        int last = AtmosphereMath.lastCell(900_000.0D, -120.0D, 190, first, 32);
+        helper.assertTrue(last - first == 32, "lastCell must cap cell iteration at maxCells");
+        helper.assertTrue(AtmosphereMath.firstCell(-1.0E300, 0.0D, 190) == -1_000_000,
+                "firstCell must clamp extreme coordinates instead of overflowing int");
+
+        int c1 = AtmosphereMath.nebulaColor(4, -7, 71L);
+        helper.assertTrue(c1 == AtmosphereMath.nebulaColor(4, -7, 71L) && (c1 & 0xFF000000) == 0,
+                "Nebula palette color must be deterministic RGB");
+
+        for (double t : new double[]{-5.5D, 0.0D, 0.37D, 36_000.25D}) {
+            double head = AtmosphereMath.cometHeadT(t, 0.30D, 0.143D);
+            helper.assertTrue(head >= 0.0D && head < 1.0D, "cometHeadT must wrap into [0, 1)");
+            float prev = -1.0F;
+            for (int k = 0; k < 4; k++) {
+                float tail = (float) AtmosphereMath.cometTailT(head, k, 4, 0.085D);
+                helper.assertTrue(tail >= 0.0F && tail <= 1.0F && tail >= prev - EPS,
+                        "Comet tail samples must be monotonic and clamped");
+                prev = tail;
+            }
+        }
+        helper.assertTrue(AtmosphereMath.cometEnvelope(0.0D) == 0.0F
+                        && AtmosphereMath.cometEnvelope(0.5D) == 1.0F
+                        && AtmosphereMath.cometEnvelope(1.0D) == 0.0F,
+                "Comets must fade smoothly at both path endpoints");
+        helper.assertTrue(AtmosphereMath.pulseWaveAlpha(0.0F) == 0.0F
+                        && AtmosphereMath.pulseWaveAlpha(0.30F) == 1.0F
+                        && AtmosphereMath.pulseWaveAlpha(1.0F) == 0.0F,
+                "Nexus pulse alpha must fade in and out without popping");
+        helper.assertTrue(AtmosphereMath.pulseWaveRadius(0.0F, 100.0F, 1500.0F) == 100.0F
+                        && AtmosphereMath.pulseWaveRadius(1.0F, 100.0F, 1500.0F) == 1500.0F,
+                "Nexus pulse radius must span [inner, outer]");
+        for (int salt : new int[]{Integer.MIN_VALUE, -1, 0, 1, Integer.MAX_VALUE}) {
+            double ph = AtmosphereMath.saltPhase(salt);
+            helper.assertTrue(ph >= 0.0D && ph < Math.PI * 2.0D, "saltPhase out of [0, 2PI)");
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v22_shipped_rune_atlas_index_and_uv_gutters(final GameTestHelper helper) throws Exception {
+        String rel = "assets/skylla/textures/gui/runes_atlas.index";
+        java.io.InputStream in = SkyllaGameTests.class.getClassLoader().getResourceAsStream(rel);
+        if (in == null) {
+            for (java.nio.file.Path candidate : new java.nio.file.Path[]{
+                    java.nio.file.Path.of("src/main/resources", rel),
+                    java.nio.file.Path.of("../src/main/resources", rel)}) {
+                if (java.nio.file.Files.isRegularFile(candidate)) {
+                    in = java.nio.file.Files.newInputStream(candidate);
+                    break;
+                }
+            }
+        }
+        helper.assertTrue(in != null, "Shipped runes_atlas.index must be readable on the test classpath");
+        RuneAtlasMath.ParsedIndex parsed;
+        try (java.io.InputStream stream = in) {
+            parsed = RuneAtlasMath.parse(new java.io.BufferedReader(
+                    new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8)));
+        }
+        helper.assertTrue(parsed.width() == 576 && parsed.height() == 324 && parsed.cell() == 36
+                        && parsed.pad() == 2 && parsed.iconSize() == 32 && parsed.cols() == 16,
+                "Atlas header geometry mismatch: " + parsed);
+        helper.assertTrue(parsed.slots().size() == 134,
+                "Atlas must hold 120 runes + unknown + 8 categories + 5 chests = 134 slots, got " + parsed.slots().size());
+        for (RuneDefinition def : RuneRegistry.all()) {
+            RuneAtlasMath.Slot slot = parsed.slots().get(def.icon());
+            helper.assertTrue(slot != null && slot.wellFormed(), "Missing/invalid atlas slot for " + def.icon());
+            float wPx = slot.widthUv() * parsed.width();
+            float hPx = slot.heightUv() * parsed.height();
+            helper.assertTrue(Math.abs(wPx - 32.0F) < 0.01F && Math.abs(hPx - 32.0F) < 0.01F,
+                    "Atlas slot for " + def.id() + " must sample exactly 32x32 px inside its 2px gutter");
+            helper.assertTrue(Math.round(slot.u0() * parsed.width()) % parsed.cell() == 2
+                            && Math.round(slot.v0() * parsed.height()) % parsed.cell() == 2,
+                    "Atlas slot for " + def.id() + " must start inside the 2px padding gutter");
+        }
+        for (RuneCategory cat : RuneCategories.all()) {
+            helper.assertTrue(parsed.slots().containsKey(Skylla.id("textures/gui/categories/" + cat.id().getPath() + ".png")),
+                    "Missing category emblem in atlas: " + cat.id());
+        }
+
+        // Corrupt indexes must fail loudly instead of silently misaligning rune icons.
+        String[] corrupt = {
+                "skylla:textures/gui/runes/aegis.png\n",
+                "# width=576 height=324 cell=36 pad=2 icon=32\nskylla:textures/gui/runes/aegis.png\nskylla:textures/gui/runes/aegis.png\n",
+                "# width=36 height=36 cell=36 pad=2 icon=32\nskylla:a.png\nskylla:b.png\n",
+                "# width=576 height=324 cell=36 pad=20 icon=32\nskylla:a.png\n"
+        };
+        for (String bad : corrupt) {
+            boolean threw = false;
+            try {
+                RuneAtlasMath.parse(new java.io.BufferedReader(new java.io.StringReader(bad)));
+            } catch (java.io.IOException expected) {
+                threw = true;
+            }
+            helper.assertTrue(threw, "Corrupt atlas index must throw IOException: " + bad.replace('\n', '|'));
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v22_loadout_cache_not_poisoned_by_mechanic_queries(final GameTestHelper helper) {
+        ServerPlayer player = mockPlayerAt(helper);
+        PlayerRuneProfile profile = profileOf(helper, player);
+        try {
+            ProfileService.unlockRune(player, SkyllaRunes.id("renewal", 5), DiscoverySource.COMMAND);
+            ProfileService.unlockRune(player, SkyllaRunes.id("colossus", 5), DiscoverySource.COMMAND);
+            ProfileService.unlockRune(player, SkyllaRunes.id("opener", 3), DiscoverySource.COMMAND);
+
+            RuneLoadout.EffectiveLoadout first = RuneLoadout.forProfile(profile, false);
+            RuneLoadout.EffectiveLoadout second = RuneLoadout.forProfile(profile, false);
+            helper.assertTrue(first == second, "Unchanged profile loadout must be served from cache");
+
+            // Regression: PASSIVE_ORDER lists RENEWAL before COLOSSUS; all().get(0) used to return Renewal!
+            ResourceLocation colossus = first.firstOfMechanic(RuneLoadout.Phase.PASSIVE, RuneMechanic.COLOSSUS);
+            helper.assertTrue(SkyllaRunes.id("colossus", 5).equals(colossus),
+                    "firstOfMechanic(PASSIVE, COLOSSUS) must return Colossus V, got " + colossus);
+            helper.assertTrue(first.firstOfMechanic(RuneLoadout.Phase.PASSIVE, RuneMechanic.AEGIS) == null,
+                    "Aegis is DEFENSIVE, never PASSIVE");
+            helper.assertTrue(first.forPhase(RuneLoadout.Phase.OFFENSIVE_HIT).contains(SkyllaRunes.id("opener", 3)),
+                    "Mechanic queries must not strip offensive phases from the shared cache");
+            helper.assertTrue(RuneLoadout.forProfile(profile, true).isEmpty(),
+                    "requireActivation=true must not reuse the requireActivation=false cache entry");
+
+            ProfileService.unlockRune(player, SkyllaRunes.id("lifesteal", 2), DiscoverySource.COMMAND);
+            RuneLoadout.EffectiveLoadout mutated = RuneLoadout.forProfile(profile, false);
+            helper.assertTrue(mutated != first && mutated.all().contains(SkyllaRunes.id("lifesteal", 2)),
+                    "Profile revision bump must invalidate cached loadout");
+        } finally {
+            RuneLoadout.clearProfileCache();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v22_economy_sync_packet_memoized_and_invalidated(final GameTestHelper helper) {
+        try {
+            EconomyService.invalidateSyncPacketCache();
+            S2CSyncEconomyPacket first = EconomyService.createEconomySyncPacket();
+            S2CSyncEconomyPacket again = EconomyService.createEconomySyncPacket();
+            helper.assertTrue(first == again,
+                    "50 simultaneous logins must reuse one sync packet when config/datapacks are unchanged");
+            helper.assertTrue(first.storeListings().size() == RuneRegistry.size() && first.chestTiers().size() == 5,
+                    "Sync packet must carry all 120 rune listings and 5 chest tiers");
+            long verBefore = SkyllaConfig.configVersion();
+            helper.assertTrue(SkyllaConfig.configVersion() == verBefore,
+                    "Reading configVersion on a stable loaded config must not churn version counters");
+
+            EconomyService.invalidateSyncPacketCache();
+            S2CSyncEconomyPacket rebuilt = EconomyService.createEconomySyncPacket();
+            helper.assertTrue(rebuilt != first
+                            && rebuilt.storeListings().size() == first.storeListings().size(),
+                    "Explicit invalidation must rebuild an equivalent packet");
+        } finally {
+            EconomyService.invalidateSyncPacketCache();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v22_client_economy_derived_caches_and_edge_math(final GameTestHelper helper) {
+        try {
+            ClientEconomySnapshot.clearDerivedCaches();
+            ClientEconomySnapshot snap = ClientEconomySnapshot.fromPacket(EconomyService.createEconomySyncPacket());
+            ResourceLocation lifesteal = SkyllaRunes.id("lifesteal", 1);
+            ClientEconomySnapshot.Listing viaNullable = snap.listingOrNull(lifesteal);
+            helper.assertTrue(viaNullable != null && snap.listing(lifesteal).orElseThrow() == viaNullable
+                            && viaNullable.price() == 500L,
+                    "listingOrNull must return the canonical cached Listing instance");
+            helper.assertTrue(snap.listingOrNull(Skylla.id("does_not_exist")) == null,
+                    "Unknown rune must return null from listingOrNull");
+
+            for (S2CSyncEconomyPacket.ChestTierInfo tier : snap.chestTiers()) {
+                ClientEconomySnapshot.ChestTable t1 = snap.chestTable(tier);
+                ClientEconomySnapshot.ChestTable t2 = snap.chestTable(tier);
+                double chance = t1.runeChancePercent();
+                helper.assertTrue(t1 == t2 && chance > 0.0D && chance <= 100.0D,
+                        "ChestTable must be memoized with valid rune chance for " + tier.id());
+            }
+            ItemStack diamond = new ItemStack(Items.DIAMOND);
+            helper.assertTrue(snap.isBlacklisted(diamond) == snap.isBlacklisted(diamond),
+                    "Per-Item blacklist memo must agree with first evaluation");
+
+            SkillTreeGraph graph = SkillTreeGraph.build(RuneCategories.all(), RuneRegistry.all(), snap::treeOverride);
+            helper.assertTrue(graph.nodes().size() == 129 && graph.repairedEdges() == 0,
+                    "Synced constellation graph must stay 129 nodes with 0 repaired edges");
+            for (SkillTreeEdge edge : graph.edges()) {
+                helper.assertTrue(Math.abs(edge.pointX(0.0D) - edge.x0()) < EPS
+                                && Math.abs(edge.pointY(0.0D) - edge.y0()) < EPS
+                                && Math.abs(edge.pointX(1.0D) - edge.x1()) < EPS
+                                && Math.abs(edge.pointY(1.0D) - edge.y1()) < EPS,
+                        "Bezier edge endpoints must match exact trimmed endpoints");
+                double mx = edge.minX() - 1.0D, my = edge.minY() - 1.0D;
+                double xx = edge.maxX() + 1.0D, xy = edge.maxY() + 1.0D;
+                helper.assertTrue(edge.intersectsViewport(mx, my, xx, xy, 0.0D)
+                                && !edge.intersectsViewport(xx + 50.0D, xy + 50.0D, xx + 90.0D, xy + 90.0D, 0.0D),
+                        "Edge viewport culling must accept its own bounds and reject distant regions");
+            }
+        } finally {
+            ClientEconomySnapshot.clearDerivedCaches();
         }
         helper.succeed();
     }

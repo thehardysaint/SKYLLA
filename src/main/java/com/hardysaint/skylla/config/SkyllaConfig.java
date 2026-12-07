@@ -228,6 +228,105 @@ public final class SkyllaConfig {
     private SkyllaConfig() {
     }
 
+    // ------------------------------------------------------------------ Runtime resolved snapshot
+
+    /**
+     * Immutable eager resolution of all config-derived per-rune/family values. Rebuilt ONLY when the
+     * server config loads/reloads (or crosses the pre-load -> loaded boundary), never on combat ticks.
+     */
+    private record RuntimeSnapshot(
+            boolean loaded,
+            Map<ResourceLocation, RuneLevelSpec> specs,
+            Map<ResourceLocation, Boolean> familyEnabled,
+            Map<ResourceLocation, Boolean> familyProjectiles,
+            Map<String, Long> priceOverrides,
+            List<String> sellBlacklist,
+            List<String> sellValueOverrides) {
+    }
+
+    private static volatile RuntimeSnapshot runtimeSnapshot;
+    private static volatile long configVersion = 1L;
+
+    /** Monotonic version of resolved config state; derived caches compare against this in O(1). */
+    public static long configVersion() {
+        snapshot();
+        return configVersion;
+    }
+
+    /** Drops resolved config caches; safe to call after in-memory config edits in tests/tools. */
+    public static void invalidateRuntimeCaches() {
+        runtimeSnapshot = null;
+        com.hardysaint.skylla.rune.ability.AbilityTuning.invalidateServerCache();
+        com.hardysaint.skylla.economy.ItemValueService.invalidateCaches();
+        com.hardysaint.skylla.economy.EconomyService.invalidateSyncPacketCache();
+    }
+
+    private static RuntimeSnapshot snapshot() {
+        boolean loaded = SERVER_SPEC.isLoaded();
+        RuntimeSnapshot snap = runtimeSnapshot;
+        if (snap != null && snap.loaded() == loaded) {
+            return snap;
+        }
+        synchronized (SkyllaConfig.class) {
+            snap = runtimeSnapshot;
+            if (snap != null && snap.loaded() == loaded) {
+                return snap;
+            }
+            snap = buildSnapshot(loaded);
+            runtimeSnapshot = snap;
+            configVersion++;
+            com.hardysaint.skylla.rune.ability.AbilityTuning.invalidateServerCache();
+            com.hardysaint.skylla.economy.ItemValueService.invalidateCaches();
+            com.hardysaint.skylla.economy.EconomyService.invalidateSyncPacketCache();
+            return snap;
+        }
+    }
+
+    private static RuntimeSnapshot buildSnapshot(final boolean loaded) {
+        Map<ResourceLocation, RuneLevelSpec> specs = new HashMap<>(256);
+        Map<ResourceLocation, Boolean> enabled = new HashMap<>(64);
+        Map<ResourceLocation, Boolean> projectiles = new HashMap<>(64);
+        for (RuneFamily family : RuneCatalog.families()) {
+            FamilyConfig cfg = loaded ? FAMILY_CONFIGS.get(family.id()) : null;
+            boolean famEnabled = cfg == null || Boolean.TRUE.equals(cfg.enabled().get());
+            boolean famProj = cfg == null
+                    ? family.mechanic().defaultAllowProjectiles()
+                    : Boolean.TRUE.equals(cfg.allowProjectiles().get());
+            enabled.put(family.id(), famEnabled);
+            projectiles.put(family.id(), famProj);
+            double powerMul = cfg == null ? 1.0D : clampDouble(cfg.powerMultiplier().get(), 0.0D, 10.0D);
+            double cdMul = cfg == null ? 1.0D : clampDouble(cfg.cooldownMultiplier().get(), 0.1D, 10.0D);
+            boolean scaled = powerMul != 1.0D || cdMul != 1.0D;
+            for (int lvl = 1; lvl <= RuneLevelSpec.MAX_LEVEL; lvl++) {
+                RuneLevelSpec base = family.spec(lvl);
+                RuneLevelSpec eff = scaled ? base.scaled(family.mechanic(), powerMul, cdMul) : base;
+                specs.put(RuneCatalog.runeId(family.id(), lvl), eff);
+            }
+        }
+        Map<String, Long> prices = new HashMap<>();
+        if (loaded) {
+            for (String raw : RUNE_PRICE_OVERRIDES.get()) {
+                if (raw == null) continue;
+                int eq = raw.indexOf('=');
+                if (eq <= 0 || eq >= raw.length() - 1) continue;
+                try {
+                    long value = Math.max(0L, Long.parseLong(raw.substring(eq + 1).trim()));
+                    prices.put(raw.substring(0, eq).trim().toLowerCase(Locale.ROOT), value);
+                } catch (NumberFormatException ignored) {
+                    // Malformed override ignored (validated by config spec).
+                }
+            }
+        }
+        List<String> blacklist = loaded
+                ? SELL_BLACKLIST.get().stream().map(String::trim).filter(s -> !s.isEmpty()).toList()
+                : List.of("skylla:sealed_rune");
+        List<String> overrides = loaded
+                ? SELL_VALUE_OVERRIDES.get().stream().map(String::trim).filter(s -> !s.isEmpty()).toList()
+                : List.of();
+        return new RuntimeSnapshot(loaded, Map.copyOf(specs), Map.copyOf(enabled), Map.copyOf(projectiles),
+                Map.copyOf(prices), blacklist, overrides);
+    }
+
     @SuppressWarnings("removal") // Forge 47.4 backports 1.21's deprecation; ModLoadingContext.get() is still the 1.20.1 API.
     public static void register() {
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, SERVER_SPEC, "skylla-server.toml");
@@ -236,6 +335,7 @@ public final class SkyllaConfig {
     @SubscribeEvent
     public static void onModConfigEvent(final ModConfigEvent event) {
         if (event.getConfig().getSpec() == SERVER_SPEC) {
+            invalidateRuntimeCaches();
             Skylla.LOGGER.debug("Loaded SKYLLA server config ({})", event.getConfig().getFileName());
         }
     }
@@ -276,42 +376,30 @@ public final class SkyllaConfig {
 
     /** Default enabled state from server config for any registered rune (datapacks may further override). */
     public static boolean runeEnabled(final ResourceLocation runeId) {
-        if (!SERVER_SPEC.isLoaded()) {
-            return true;
-        }
-        FamilyConfig cfg = FAMILY_CONFIGS.get(RuneCatalog.familyKeyOf(runeId));
-        return cfg == null || Boolean.TRUE.equals(cfg.enabled().get());
+        Boolean cached = snapshot().familyEnabled().get(RuneCatalog.familyKeyOf(runeId));
+        return cached == null || cached;
     }
 
     public static boolean allowProjectiles(final ResourceLocation runeId) {
-        Optional<RuneFamily> family = RuneCatalog.familyOfRune(runeId);
-        boolean fallback = family.map(f -> f.mechanic().defaultAllowProjectiles()).orElse(false);
-        if (!SERVER_SPEC.isLoaded() || family.isEmpty()) {
-            return fallback;
+        Boolean cached = snapshot().familyProjectiles().get(RuneCatalog.familyKeyOf(runeId));
+        if (cached != null) {
+            return cached;
         }
-        FamilyConfig cfg = FAMILY_CONFIGS.get(family.get().id());
-        return cfg == null ? fallback : Boolean.TRUE.equals(cfg.allowProjectiles().get());
+        return RuneCatalog.familyOfRune(runeId).map(f -> f.mechanic().defaultAllowProjectiles()).orElse(false);
     }
 
     /** Effective server-adjusted numeric spec for a leveled rune; catalog defaults before config load. */
     public static RuneLevelSpec effectiveSpec(final ResourceLocation runeId) {
+        RuneLevelSpec cached = snapshot().specs().get(runeId);
+        if (cached != null) {
+            return cached;
+        }
         Optional<RuneFamily> familyOpt = RuneCatalog.familyOfRune(runeId);
-        if (familyOpt.isEmpty()) {
-            return RuneCatalog.defaultSpec(runeId).orElseGet(() ->
-                    new RuneLevelSpec(1, 0.0D, 0.0D, 0, 0L, -1, -1, 0, 0));
+        if (familyOpt.isPresent()) {
+            return familyOpt.get().spec(Math.max(1, RuneCatalog.levelOf(runeId)));
         }
-        RuneFamily family = familyOpt.get();
-        RuneLevelSpec base = family.spec(Math.max(1, RuneCatalog.levelOf(runeId)));
-        if (!SERVER_SPEC.isLoaded()) {
-            return base;
-        }
-        FamilyConfig cfg = FAMILY_CONFIGS.get(family.id());
-        if (cfg == null) {
-            return base;
-        }
-        double powerMul = clampDouble(cfg.powerMultiplier().get(), 0.0D, 10.0D);
-        double cdMul = clampDouble(cfg.cooldownMultiplier().get(), 0.1D, 10.0D);
-        return base.scaled(family.mechanic(), powerMul, cdMul);
+        return RuneCatalog.defaultSpec(runeId).orElseGet(() ->
+                new RuneLevelSpec(1, 0.0D, 0.0D, 0, 0L, -1, -1, 0, 0));
     }
 
     // ------------------------------------------------------------------ Economy
@@ -321,27 +409,11 @@ public final class SkyllaConfig {
     }
 
     public static long defaultStorePrice(final ResourceLocation runeId, final long fallback) {
-        if (SERVER_SPEC.isLoaded() && runeId != null) {
-            for (String raw : RUNE_PRICE_OVERRIDES.get()) {
-                if (raw == null) {
-                    continue;
-                }
-                int eq = raw.indexOf('=');
-                if (eq <= 0 || eq >= raw.length() - 1) {
-                    continue;
-                }
-                String key = raw.substring(0, eq).trim().toLowerCase(Locale.ROOT);
-                if (!key.equals(runeId.toString())) {
-                    continue;
-                }
-                try {
-                    return Math.max(0L, Long.parseLong(raw.substring(eq + 1).trim()));
-                } catch (NumberFormatException ignored) {
-                    return Math.max(0L, fallback);
-                }
-            }
+        if (runeId == null) {
+            return Math.max(0L, fallback);
         }
-        return Math.max(0L, fallback);
+        Long override = snapshot().priceOverrides().get(runeId.toString());
+        return override != null ? override : Math.max(0L, fallback);
     }
 
     public static boolean storeEnabled() {
@@ -377,17 +449,11 @@ public final class SkyllaConfig {
     }
 
     public static List<String> sellBlacklist() {
-        if (!SERVER_SPEC.isLoaded()) {
-            return List.of("skylla:sealed_rune");
-        }
-        return SELL_BLACKLIST.get().stream().map(String::trim).filter(s -> !s.isEmpty()).toList();
+        return snapshot().sellBlacklist();
     }
 
     public static List<String> sellValueOverrides() {
-        if (!SERVER_SPEC.isLoaded()) {
-            return List.of();
-        }
-        return SELL_VALUE_OVERRIDES.get().stream().map(String::trim).filter(s -> !s.isEmpty()).toList();
+        return snapshot().sellValueOverrides();
     }
 
     // ------------------------------------------------------------------ Discovery

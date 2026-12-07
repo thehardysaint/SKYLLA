@@ -11,9 +11,12 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -77,15 +80,103 @@ public final class ItemValueService {
     ) {
     }
 
+    /** Precompiled item tag + matching block tag (1.20.1 defines shulker_boxes only as a block tag). */
+    private record TagPair(TagKey<Item> itemTag, TagKey<Block> blockTag) {
+    }
+
+    private record TagValue(TagPair pair, long value) {
+    }
+
+    private static final Map<ResourceLocation, TagPair> TAG_PAIR_CACHE =
+            Collections.synchronizedMap(new LinkedHashMap<>(128, 0.75F, true) {
+                @Override
+                protected boolean removeEldestEntry(final Map.Entry<ResourceLocation, TagPair> eldest) {
+                    return size() > 512;
+                }
+            });
+
+    /**
+     * Fully compiled view of config + datapack sell rules, rebuilt only on config/datapack reload.
+     * Item-level memoization lives inside this snapshot so tag/datapack reloads invalidate automatically.
+     */
+    private static final class CompiledRules {
+        private final long configVersion;
+        private final ValueTables datapack;
+        private final ParsedConfig config;
+        private final ParsedConfigView blacklistView;
+        private final List<TagPair> blacklistTagPairs;
+        private final List<TagValue> configTagValues;
+        private final List<TagValue> datapackTagValues;
+        private final Map<Item, Long> unitValueCache = new HashMap<>();
+        private final Map<Item, Boolean> blacklistCache = new HashMap<>();
+
+        private CompiledRules(final long configVersion, final ValueTables datapack, final ParsedConfig config) {
+            this.configVersion = configVersion;
+            this.datapack = datapack;
+            this.config = config;
+            Set<ResourceLocation> items = new LinkedHashSet<>(config.blacklistItems());
+            items.addAll(datapack.datapackBlacklistItems());
+            Set<ResourceLocation> tags = new LinkedHashSet<>(config.blacklistTags());
+            tags.addAll(datapack.datapackBlacklistTags());
+            this.blacklistView = new ParsedConfigView(Set.copyOf(items), Set.copyOf(tags));
+            List<TagPair> blPairs = new ArrayList<>(tags.size());
+            for (ResourceLocation tagId : tags) {
+                blPairs.add(tagPair(tagId));
+            }
+            this.blacklistTagPairs = List.copyOf(blPairs);
+            List<TagValue> cfgVals = new ArrayList<>(config.tags().size());
+            for (Map.Entry<ResourceLocation, Long> e : config.tags()) {
+                cfgVals.add(new TagValue(tagPair(e.getKey()), e.getValue()));
+            }
+            this.configTagValues = List.copyOf(cfgVals);
+            List<TagValue> dpVals = new ArrayList<>(datapack.datapackTags().size());
+            for (Map.Entry<ResourceLocation, Long> e : datapack.datapackTags().entrySet()) {
+                dpVals.add(new TagValue(tagPair(e.getKey()), e.getValue()));
+            }
+            this.datapackTagValues = List.copyOf(dpVals);
+        }
+    }
+
     private static volatile ValueTables tables = ValueTables.empty();
     private static volatile Map<ResourceLocation, Long> defaults;
     private static volatile ParsedConfig cachedConfig;
+    private static volatile CompiledRules compiledRules;
 
     private ItemValueService() {
     }
 
+    /** Drops compiled sell-rule caches (called on server config load/reload). */
+    public static void invalidateCaches() {
+        cachedConfig = null;
+        compiledRules = null;
+    }
+
     static void applyDatapackTables(final ValueTables newTables) {
         tables = Objects.requireNonNull(newTables, "newTables");
+        compiledRules = null;
+    }
+
+    private static TagPair tagPair(final ResourceLocation tagId) {
+        return TAG_PAIR_CACHE.computeIfAbsent(tagId, id ->
+                new TagPair(TagKey.create(Registries.ITEM, id), TagKey.create(Registries.BLOCK, id)));
+    }
+
+    private static CompiledRules rules() {
+        long cfgVer = SkyllaConfig.configVersion();
+        ValueTables dp = tables;
+        CompiledRules rules = compiledRules;
+        if (rules != null && rules.configVersion == cfgVer && rules.datapack == dp) {
+            return rules;
+        }
+        synchronized (ItemValueService.class) {
+            rules = compiledRules;
+            if (rules != null && rules.configVersion == cfgVer && rules.datapack == dp) {
+                return rules;
+            }
+            rules = new CompiledRules(cfgVer, dp, config());
+            compiledRules = rules;
+            return rules;
+        }
     }
 
     public static ValueTables currentTables() {
@@ -268,17 +359,39 @@ public final class ItemValueService {
         return false;
     }
 
+    private static boolean isBlacklistedFast(final ItemStack stack, final CompiledRules rules) {
+        if (stack.isEmpty()) {
+            return true;
+        }
+        Item item = stack.getItem();
+        synchronized (rules) {
+            Boolean cached = rules.blacklistCache.get(item);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        boolean blocked = id == null || rules.blacklistView.blacklistItems().contains(id);
+        if (!blocked) {
+            for (TagPair pair : rules.blacklistTagPairs) {
+                if (matchesTag(stack, pair)) {
+                    blocked = true;
+                    break;
+                }
+            }
+        }
+        synchronized (rules) {
+            rules.blacklistCache.put(item, blocked);
+        }
+        return blocked;
+    }
+
     /** Read-only view of combined config + datapack blacklist entries (usable from client snapshots too). */
     public record ParsedConfigView(Set<ResourceLocation> blacklistItems, Set<ResourceLocation> blacklistTags) {
     }
 
     private static ParsedConfigView serverBlacklistView() {
-        ParsedConfig cfg = config();
-        Set<ResourceLocation> items = new LinkedHashSet<>(cfg.blacklistItems());
-        items.addAll(tables.datapackBlacklistItems());
-        Set<ResourceLocation> tags = new LinkedHashSet<>(cfg.blacklistTags());
-        tags.addAll(tables.datapackBlacklistTags());
-        return new ParsedConfigView(items, tags);
+        return rules().blacklistView;
     }
 
     /** Resolves the unscaled base unit value of an item (0 if unsellable/unvalued). Blacklist is checked separately. */
@@ -286,40 +399,68 @@ public final class ItemValueService {
         if (stack.isEmpty()) {
             return 0L;
         }
+        CompiledRules rules = rules();
+        Item item = stack.getItem();
+        synchronized (rules) {
+            Long cached = rules.unitValueCache.get(item);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        long resolved = resolveBaseUnitValue(stack, rules);
+        synchronized (rules) {
+            if (rules.unitValueCache.size() < 16_384) {
+                rules.unitValueCache.put(item, resolved);
+            }
+        }
+        return resolved;
+    }
+
+    private static long resolveBaseUnitValue(final ItemStack stack, final CompiledRules rules) {
         ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
         if (id == null) {
             return 0L;
         }
-        ParsedConfig cfg = config();
-        Long configItem = cfg.items().get(id);
+        Long configItem = rules.config.items().get(id);
         if (configItem != null) {
             return configItem;
         }
-        long bestConfigTag = -1L;
-        for (Map.Entry<ResourceLocation, Long> entry : cfg.tags()) {
-            if (matchesTag(stack, entry.getKey())) {
-                bestConfigTag = Math.max(bestConfigTag, entry.getValue());
+        if (!rules.configTagValues.isEmpty()) {
+            long bestConfigTag = -1L;
+            for (TagValue entry : rules.configTagValues) {
+                if (matchesTag(stack, entry.pair())) {
+                    bestConfigTag = Math.max(bestConfigTag, entry.value());
+                }
+            }
+            if (bestConfigTag >= 0L) {
+                return bestConfigTag;
             }
         }
-        if (bestConfigTag >= 0L) {
-            return bestConfigTag;
-        }
 
-        ValueTables dp = tables;
-        Long dpItem = dp.datapackItems().get(id);
+        Long dpItem = rules.datapack.datapackItems().get(id);
         if (dpItem != null) {
             return dpItem;
         }
-        long bestDpTag = -1L;
-        for (Map.Entry<ResourceLocation, Long> entry : dp.datapackTags().entrySet()) {
-            if (matchesTag(stack, entry.getKey())) {
-                bestDpTag = Math.max(bestDpTag, entry.getValue());
+        if (!rules.datapackTagValues.isEmpty()) {
+            long bestDpTag = -1L;
+            for (TagValue entry : rules.datapackTagValues) {
+                if (matchesTag(stack, entry.pair())) {
+                    bestDpTag = Math.max(bestDpTag, entry.value());
+                }
+            }
+            if (bestDpTag >= 0L) {
+                return bestDpTag;
             }
         }
-        if (bestDpTag >= 0L) {
-            return bestDpTag;
-        }
         return defaults().getOrDefault(id, 0L);
+    }
+
+    private static boolean matchesTag(final ItemStack stack, final TagPair pair) {
+        if (stack.is(pair.itemTag())) {
+            return true;
+        }
+        return stack.getItem() instanceof BlockItem blockItem
+                && blockItem.getBlock().defaultBlockState().is(pair.blockTag());
     }
 
     /**
@@ -327,13 +468,7 @@ public final class ItemValueService {
      * Vanilla 1.20.1 defines several tags (such as {@code minecraft:shulker_boxes}) only as block tags.
      */
     public static boolean matchesTag(final ItemStack stack, final ResourceLocation tagId) {
-        if (stack.is(TagKey.create(Registries.ITEM, tagId))) {
-            return true;
-        }
-        if (stack.getItem() instanceof BlockItem blockItem) {
-            return blockItem.getBlock().defaultBlockState().is(TagKey.create(Registries.BLOCK, tagId));
-        }
-        return false;
+        return matchesTag(stack, tagPair(tagId));
     }
 
     /** True if the stack carries bundle items or block-entity/container data that could destroy stored items. */
@@ -400,11 +535,12 @@ public final class ItemValueService {
         if (!SkyllaConfig.sellingEnabled()) {
             return SaleQuote.rejected(SaleResult.SELLING_DISABLED);
         }
+        CompiledRules rules = rules();
         return quoteWithRules(
                 stack,
                 requestedCount,
                 baseUnitValue(stack),
-                isBlacklisted(stack, serverBlacklistView()),
+                isBlacklistedFast(stack, rules),
                 SkyllaConfig.sellAllowEnchanted(),
                 SkyllaConfig.sellAllowDamaged(),
                 SkyllaConfig.sellScaleByDurability(),

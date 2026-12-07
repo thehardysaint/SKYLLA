@@ -276,6 +276,13 @@ def main() -> int:
         "textures/gui/tree/oct_disc.png": (64, 64),
         "textures/gui/tree/sparkle.png": (16, 16),
         "textures/gui/tree/nexus_sigil.png": (64, 64),
+        "textures/gui/tree/nebula_veil.png": (256, 256),
+        "textures/gui/tree/star_dust.png": (32, 32),
+        "textures/gui/tree/halo_rune.png": (256, 256),
+        "textures/gui/tree/corona_spikes.png": (128, 128),
+        "textures/gui/tree/rune_reticle.png": (64, 64),
+        "textures/gui/tree/vignette.png": (128, 128),
+        "textures/gui/runes_atlas.png": (576, 324),
         "textures/gui/categories/vitality.png": (32, 32),
         "textures/gui/categories/soul.png": (32, 32),
         "textures/gui/categories/fury.png": (32, 32),
@@ -323,9 +330,58 @@ def main() -> int:
                 errors.append(f"{rule_path}: unknown discovery source {source!r}")
 
     # Pure math/layout/catalog modules must stay free of client-only imports so GameTests run headlessly.
+    # v0.2.2: single-bind rune icon atlas index must cover every rune (incl. unknown), category & chest,
+    # match the PNG dimensions, and fit inside the 16x9 padded grid.
+    atlas_index = pathlib.Path("src/main/resources/assets/skylla/textures/gui/runes_atlas.index")
+    atlas_png = pathlib.Path("src/main/resources/assets/skylla/textures/gui/runes_atlas.png")
+    if atlas_index.is_file() and atlas_png.is_file():
+        header: dict[str, int] = {}
+        ids: list[str] = []
+        for line in atlas_index.read_text(encoding="utf-8").splitlines():
+            s = line.strip()
+            if not s:
+                continue
+            if s.startswith("#"):
+                for tok in s[1:].split():
+                    if "=" in tok:
+                        k, v = tok.split("=", 1)
+                        header[k] = int(v)
+            else:
+                ids.append(s)
+        if len(ids) != len(set(ids)):
+            errors.append("runes_atlas.index: duplicate texture IDs")
+        png_wh = _png_size(atlas_png)
+        if png_wh != (header.get("width"), header.get("height")):
+            errors.append(f"runes_atlas: PNG {png_wh} != index header {header.get('width')}x{header.get('height')}")
+        cell = header.get("cell", 36)
+        cols, rows = header.get("width", 0) // cell, header.get("height", 0) // cell
+        if len(ids) > cols * rows:
+            errors.append(f"runes_atlas.index: {len(ids)} slots exceed {cols}x{rows} grid")
+        cats_defined = set(re.findall(
+            r'Skylla\.id\("([\\w/]+)"\)',
+            pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneCategories.java").read_text(encoding="utf-8"),
+        ))
+        chests_defined = {p.stem for p in pathlib.Path("src/main/resources/data/skylla/skylla/chests").glob("*.json")}
+        required_atlas = (
+            {f"skylla:textures/gui/runes/{r}.png" for r in runes_defined}
+            | {"skylla:textures/gui/runes/rune_unknown.png"}
+            | {f"skylla:textures/gui/categories/{c}.png" for c in cats_defined}
+            | {f"skylla:textures/gui/chests/{t}.png" for t in chests_defined}
+        )
+        missing = required_atlas - set(ids)
+        if missing:
+            errors.append(f"runes_atlas.index: missing {sorted(missing)[:5]} ({len(missing)} total)")
+        for tex_id in ids:
+            if tex_id.startswith("skylla:textures/gui/"):
+                rel = tex_id.split(":", 1)[1]
+                if not pathlib.Path(f"src/main/resources/assets/skylla/{rel}").is_file():
+                    errors.append(f"runes_atlas.index: missing individual texture {rel}")
+
     pure_math_files = [
         pathlib.Path("src/main/java/com/hardysaint/skylla/client/HudLayoutMath.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/client/HudStatusMath.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/client/UiAnimMath.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/client/RuneAtlasMath.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/client/RuneLiveStatus.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/client/ClientRuneStatusCache.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneCatalog.java"),

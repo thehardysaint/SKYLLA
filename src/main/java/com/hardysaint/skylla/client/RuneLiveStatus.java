@@ -3,6 +3,7 @@ package com.hardysaint.skylla.client;
 import com.hardysaint.skylla.rune.RuneCatalog;
 import com.hardysaint.skylla.rune.RuneFamily;
 import com.hardysaint.skylla.rune.RuneLevelSpec;
+import com.hardysaint.skylla.rune.RuneLoadout;
 import com.hardysaint.skylla.rune.RuneMechanic;
 import com.hardysaint.skylla.rune.ability.AbilityTuning;
 import net.minecraft.resources.ResourceLocation;
@@ -104,7 +105,7 @@ public final class RuneLiveStatus {
         out.sort(Comparator
                 .comparingInt((Entry e) -> e.priorityGroup())
                 .thenComparingLong(e -> e.kind() == Kind.COOLDOWN && !e.ready() ? e.remainingTicks() : 0L)
-                .thenComparing(e -> e.familyId().toString()));
+                .thenComparing((e1, e2) -> RuneLoadout.compareIds(e1.familyId(), e2.familyId())));
         return List.copyOf(out);
     }
 

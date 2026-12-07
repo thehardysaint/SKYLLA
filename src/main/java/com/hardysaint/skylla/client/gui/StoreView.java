@@ -2,6 +2,9 @@ package com.hardysaint.skylla.client.gui;
 
 import com.hardysaint.skylla.client.ClientEconomySnapshot;
 import com.hardysaint.skylla.client.ClientRuneSnapshot;
+import com.hardysaint.skylla.client.UiAnimMath;
+import com.hardysaint.skylla.client.UiClock;
+import com.hardysaint.skylla.config.SkyllaClientConfig;
 import com.hardysaint.skylla.economy.CoinFormat;
 import com.hardysaint.skylla.rune.RuneCategories;
 import com.hardysaint.skylla.rune.RuneCategory;
@@ -33,6 +36,26 @@ public final class StoreView implements MenuView {
     private record CategoryChip(@Nullable ResourceLocation categoryId, RuneMenuButton button) {
     }
 
+    /** Pre-formatted per-card text & constants built once per filter/profile/economy change. */
+    private record StoreCard(
+            RuneDefinition def,
+            Component name,
+            Component category,
+            String subline,
+            long price,
+            boolean owned,
+            boolean superseded,
+            boolean enabled,
+            int nameColor,
+            int subColorOwnedState,
+            int accentOwnedState) {
+    }
+
+    private static final String DISABLED_PLAIN = Component.translatable("gui.skylla.status.disabled").getString();
+    private static final String OWNED_PLAIN = "✔ " + Component.translatable("gui.skylla.store.owned").getString();
+    private static final String SUPERSEDED_PLAIN = "▲ " + Component.translatable("gui.skylla.store.superseded").getString();
+    private static final String FREE_PLAIN = Component.translatable("gui.skylla.store.free").getString();
+
     private final RuneMenuScreen host;
     private Rect area = new Rect(0, 0, 0, 0);
     private Rect gridRect = new Rect(0, 0, 0, 0);
@@ -50,9 +73,32 @@ public final class StoreView implements MenuView {
     private boolean inspectorOverlay;
 
     private List<RuneDefinition> visible = List.of();
-    private String filterKey = "";
+    private List<StoreCard> cards = List.of();
+    private boolean filterDirty = true;
+    @Nullable
+    private String builtQuery;
+    @Nullable
+    private ResourceLocation builtCategory;
+    @Nullable
+    private RuneListFilter.SortMode builtSort;
+    private long builtRevision = Long.MIN_VALUE;
+    @Nullable
+    private ClientEconomySnapshot builtEconomy;
+
+    @Nullable
+    private ClientEconomySnapshot candidatesEconomy;
+    private final java.util.Map<ResourceLocation, List<RuneDefinition>> candidatesCache = new java.util.HashMap<>();
+    @Nullable
+    private List<RuneDefinition> allCandidates;
+
     private double scroll;
+    private double scrollTarget;
     private boolean scrollbarDragging;
+    @Nullable
+    private ResourceLocation tooltipRuneId;
+    @Nullable
+    private com.hardysaint.skylla.rune.ability.AbilityTuning tooltipTuning;
+    private List<Component> cachedTooltip = List.of();
 
     public StoreView(final RuneMenuScreen host) {
         this.host = host;
@@ -77,7 +123,8 @@ public final class StoreView implements MenuView {
                 area.right() - 72, y0, 72, 17, sortLabel(), RuneTheme.COIN_GOLD, () -> {
                     host.cycleSortMode();
                     sortButton.setMessage(sortLabel());
-                    filterKey = "";
+                    filterDirty = true;
+                    scrollTarget = 0.0D;
                     scroll = 0.0D;
                 }).tooltip(Component.translatable("gui.skylla.sort.tooltip")));
 
@@ -92,7 +139,8 @@ public final class StoreView implements MenuView {
         box.setValue(host.searchQuery());
         box.setResponder(v -> {
             host.setSearchQuery(v);
-            filterKey = "";
+            filterDirty = true;
+            scrollTarget = 0.0D;
             scroll = 0.0D;
         });
         searchBox = host.addViewWidget(box);
@@ -138,11 +186,31 @@ public final class StoreView implements MenuView {
 
     private List<RuneDefinition> storeCandidates(
             @Nullable final ResourceLocation catId, final ClientEconomySnapshot economy) {
-        List<RuneDefinition> base = catId == null ? RuneRegistry.all() : RuneRegistry.byCategory(catId);
-        return base.stream()
-                .filter(def -> economy.listing(def.id())
-                        .map(l -> l.purchasable() && l.enabled()).orElse(false))
-                .toList();
+        if (candidatesEconomy != economy) {
+            candidatesEconomy = economy;
+            candidatesCache.clear();
+            allCandidates = null;
+        }
+        if (catId == null) {
+            if (allCandidates == null) {
+                allCandidates = filterPurchasable(RuneRegistry.all(), economy);
+            }
+            return allCandidates;
+        }
+        return candidatesCache.computeIfAbsent(catId,
+                id -> filterPurchasable(RuneRegistry.byCategory(id), economy));
+    }
+
+    private static List<RuneDefinition> filterPurchasable(
+            final List<RuneDefinition> base, final ClientEconomySnapshot economy) {
+        List<RuneDefinition> out = new ArrayList<>();
+        for (RuneDefinition def : base) {
+            ClientEconomySnapshot.Listing l = economy.listingOrNull(def.id());
+            if (l != null && l.purchasable() && l.enabled()) {
+                out.add(def);
+            }
+        }
+        return List.copyOf(out);
     }
 
     private void selectCategory(@Nullable final ResourceLocation catId) {
@@ -150,7 +218,8 @@ public final class StoreView implements MenuView {
         for (CategoryChip chip : chips) {
             chip.button().setSelected(java.util.Objects.equals(chip.categoryId(), catId));
         }
-        filterKey = "";
+        filterDirty = true;
+        scrollTarget = 0.0D;
         scroll = 0.0D;
     }
 
@@ -191,26 +260,64 @@ public final class StoreView implements MenuView {
     private void refreshVisible() {
         ClientEconomySnapshot economy = host.economy();
         ClientRuneSnapshot profile = host.profile();
-        String key = host.searchQuery() + "|" + host.selectedCategory() + "|" + host.sortMode() + "|"
-                + profile.revision() + "|" + System.identityHashCode(economy);
-        if (!key.equals(filterKey)) {
-            filterKey = key;
-            visible = RuneListFilter.apply(
-                    storeCandidates(host.selectedCategory(), economy),
-                    host.searchQuery(),
-                    def -> true,
-                    def -> Component.translatable(def.translationKey()).getString(),
-                    def -> Component.translatable(def.category().translationKey()).getString(),
-                    host.sortMode(),
-                    def -> economy.storePrice(def.id()),
-                    def -> profile.ownsEqualOrHigherTier(def.id()),
-                    def -> profile.isEffectivelyActive(def.id(), economy.requireActivation()),
-                    false);
-            if (!visible.isEmpty() && (host.selectedRuneId() == null
-                    || visible.stream().noneMatch(d -> d.id().equals(host.selectedRuneId())))) {
-                host.selectRune(visible.get(0).id());
-            }
-            scroll = Mth.clamp(scroll, 0.0D, maxScroll());
+        String query = host.searchQuery();
+        ResourceLocation cat = host.selectedCategory();
+        RuneListFilter.SortMode sort = host.sortMode();
+        if (!filterDirty && economy == builtEconomy && profile.revision() == builtRevision
+                && sort == builtSort && java.util.Objects.equals(cat, builtCategory)
+                && java.util.Objects.equals(query, builtQuery)) {
+            return;
+        }
+        filterDirty = false;
+        builtEconomy = economy;
+        builtRevision = profile.revision();
+        builtSort = sort;
+        builtCategory = cat;
+        builtQuery = query;
+        visible = RuneListFilter.apply(
+                storeCandidates(cat, economy),
+                query,
+                def -> true,
+                def -> Component.translatable(def.translationKey()).getString(),
+                def -> host.uiState().categoryPlainName(def.category().id()),
+                sort,
+                def -> economy.storePrice(def.id()),
+                def -> profile.ownsEqualOrHigherTier(def.id()),
+                def -> profile.isEffectivelyActive(def.id(), economy.requireActivation()),
+                false);
+        List<StoreCard> built = new ArrayList<>(visible.size());
+        for (RuneDefinition def : visible) {
+            ClientEconomySnapshot.Listing listing = economy.listingOrNull(def.id());
+            boolean owned = profile.isOwned(def.id());
+            boolean superseded = !owned && profile.ownsEqualOrHigherTier(def.id());
+            boolean enabled = listing == null || listing.enabled();
+            long price = listing != null ? listing.price() : 0L;
+            String sub = !enabled ? DISABLED_PLAIN
+                    : owned ? OWNED_PLAIN
+                    : superseded ? SUPERSEDED_PLAIN
+                    : price == 0L ? FREE_PLAIN : CoinFormat.compact(price) + " Coins";
+            int subColState = !enabled ? RuneTheme.TEXT_LOCKED
+                    : owned ? RuneTheme.STATUS_ACTIVE
+                    : superseded ? RuneTheme.STATUS_OWNED : -1;
+            int accentState = !enabled ? RuneTheme.STATUS_LOCKED
+                    : owned ? RuneTheme.STATUS_ACTIVE
+                    : superseded ? RuneTheme.STATUS_OWNED : RuneTheme.opaque(def.rarity().accentColor());
+            built.add(new StoreCard(
+                    def,
+                    Component.translatable(def.translationKey()),
+                    Component.translatable(def.category().translationKey()),
+                    sub, price, owned, superseded, enabled,
+                    enabled ? RuneTheme.opaque(def.rarity().accentColor()) : RuneTheme.TEXT_LOCKED,
+                    subColState, accentState));
+        }
+        cards = List.copyOf(built);
+        if (!visible.isEmpty() && (host.selectedRuneId() == null
+                || visible.stream().noneMatch(d -> d.id().equals(host.selectedRuneId())))) {
+            host.selectRune(visible.get(0).id());
+        }
+        scrollTarget = Mth.clamp(scrollTarget, 0.0D, maxScroll());
+        if (SkyllaClientConfig.reducedMotion()) {
+            scroll = scrollTarget;
         }
     }
 
@@ -237,7 +344,7 @@ public final class StoreView implements MenuView {
         if (!host.searchQuery().isEmpty()) {
             host.setSearchQuery("");
             if (searchBox != null) searchBox.setValue("");
-            filterKey = "";
+            filterDirty = true;
             return true;
         }
         return false;
@@ -295,6 +402,13 @@ public final class StoreView implements MenuView {
             return;
         }
 
+        scrollTarget = Mth.clamp(scrollTarget, 0.0D, maxScroll());
+        if (scrollbarDragging || SkyllaClientConfig.reducedMotion()) {
+            scroll = scrollTarget;
+        } else {
+            scroll = UiAnimMath.damp((float) scroll, (float) scrollTarget, 22.0F, UiClock.rawDt());
+            if (Math.abs(scrollTarget - scroll) < 0.05D) scroll = scrollTarget;
+        }
         RuneTheme.drawInset(g, gridRect.x(), gridRect.y(), gridRect.w(), gridRect.h(), false, 0xFF100D18);
         int barSpace = maxScroll() > 0.0D ? 6 : 2;
         int hoveredIndex = cardIndexAt(mouseX, mouseY, barSpace);
@@ -310,7 +424,7 @@ public final class StoreView implements MenuView {
                                 ? "gui.skylla.store.empty" : "gui.skylla.no_matches"),
                         gridRect.x() + 8, gridRect.y() + 8, gridRect.w() - 16, gridRect.bottom() - 6, RuneTheme.TEXT_MUTED);
             }
-            for (int i = 0; i < visible.size(); i++) {
+            for (int i = 0; i < cards.size(); i++) {
                 int col = i % cols;
                 int row = i / cols;
                 int cx = gridRect.x() + 2 + col * (cardW + CARD_GAP);
@@ -318,7 +432,7 @@ public final class StoreView implements MenuView {
                 if (cy + CARD_H <= gridRect.y() || cy >= gridRect.bottom()) {
                     continue;
                 }
-                renderCard(g, font, visible.get(i), states, profile, economy,
+                renderCard(g, font, cards.get(i), states, profile,
                         cx, cy, cardW, CARD_H, i == hoveredIndex);
             }
         });
@@ -326,71 +440,53 @@ public final class StoreView implements MenuView {
         if (maxScroll() > 0.0D) {
             int barX = gridRect.right() - 4;
             int contentH = rowCount() * (CARD_H + CARD_GAP);
-            g.fill(barX, gridRect.y(), barX + 2, gridRect.bottom(), RuneTheme.DIVIDER);
+            GuiDraw.rect(g, barX, gridRect.y(), barX + 2, gridRect.bottom(), RuneTheme.DIVIDER);
             int thumbH = Math.max(14, (int) ((long) gridRect.h() * gridRect.h() / Math.max(1, contentH)));
             int travel = Math.max(1, gridRect.h() - thumbH);
             int thumbY = gridRect.y() + (int) Math.round((scroll / maxScroll()) * travel);
-            g.fill(barX - 1, thumbY, barX + 3, thumbY + thumbH, RuneTheme.BORDER_LIGHT);
+            GuiDraw.rect(g, barX - 1, thumbY, barX + 3, thumbY + thumbH, RuneTheme.BORDER_LIGHT);
         }
 
         if (inspectorOpen && inspector != null) {
             if (inspectorOverlay) {
-                g.fill(gridRect.x(), gridRect.y(), gridRect.right(), gridRect.bottom(), 0x5506050B);
+                GuiDraw.rect(g, gridRect.x(), gridRect.y(), gridRect.right(), gridRect.bottom(), 0x5506050B);
             }
             inspector.render(g, mouseX, mouseY);
         }
     }
 
     private void renderCard(
-            final GuiGraphics g, final Font font, final RuneDefinition def,
+            final GuiGraphics g, final Font font, final StoreCard card,
             final RuneUiStateCache states, final ClientRuneSnapshot profile,
-            final ClientEconomySnapshot economy,
             final int x, final int y, final int w, final int h, final boolean hovered) {
+        RuneDefinition def = card.def();
         boolean selected = def.id().equals(host.selectedRuneId());
-        var listing = economy.listing(def.id()).orElse(null);
-        boolean owned = profile.isOwned(def.id());
-        boolean superseded = !owned && profile.ownsEqualOrHigherTier(def.id());
-        boolean enabled = listing == null || listing.enabled();
-        long price = listing != null ? listing.price() : 0L;
-        int accent = !enabled ? RuneTheme.STATUS_LOCKED
-                : owned ? RuneTheme.STATUS_ACTIVE
-                : superseded ? RuneTheme.STATUS_OWNED : RuneTheme.opaque(def.rarity().accentColor());
+        boolean owned = card.owned();
+        boolean superseded = card.superseded();
+        long price = card.price();
+        int accent = card.accentOwnedState();
 
         int bg = selected ? RuneTheme.ROW_SELECTED : hovered ? RuneTheme.ROW_HOVER : RuneTheme.ROW_BG;
-        g.fill(x, y, x + w, y + h, selected ? RuneTheme.BORDER_GLOW : RuneTheme.BORDER_MID);
-        g.fill(x + 1, y + 1, x + w - 1, y + h - 1, bg);
-        g.fill(x + 1, y + 1, x + 3, y + h - 1, accent);
+        GuiDraw.rect(g, x, y, x + w, y + h,
+                selected ? RuneTheme.BORDER_GLOW : hovered ? RuneTheme.BORDER_LIGHT : RuneTheme.BORDER_MID);
+        GuiDraw.rect(g, x + 1, y + 1, x + w - 1, y + h - 1, bg);
+        GuiDraw.rect(g, x + 1, y + 1, x + 3, y + h - 1, accent);
 
         RuneUiStateCache.RuneVisual vis = states.get(def.id());
-        RuneTheme.drawRuneIcon32(g, vis != null ? vis.displayIcon() : RuneTheme.UNKNOWN_RUNE_ICON, x + 5, y + 8);
+        RuneIconAtlas.draw(g, vis != null ? vis.displayIcon() : RuneTheme.UNKNOWN_RUNE_ICON, x + 5, y + 8, 32.0F);
         int tx = x + 41;
         int tw = Math.max(16, w - 45);
-        int nameCol = enabled ? RuneTheme.opaque(def.rarity().accentColor()) : RuneTheme.TEXT_LOCKED;
-        GuiDraw.drawTrimmed(g, font, Component.translatable(def.translationKey()), tx, y + 5, tw, nameCol);
+        GuiDraw.drawTrimmed(g, font, card.name(), tx, y + 5, tw, card.nameColor());
 
-        String sub;
-        int subCol;
-        if (!enabled) {
-            sub = Component.translatable("gui.skylla.status.disabled").getString();
-            subCol = RuneTheme.TEXT_LOCKED;
-        } else if (owned) {
-            sub = "✔ " + Component.translatable("gui.skylla.store.owned").getString();
-            subCol = RuneTheme.STATUS_ACTIVE;
-        } else if (superseded) {
-            sub = "▲ " + Component.translatable("gui.skylla.store.superseded").getString();
-            subCol = RuneTheme.STATUS_OWNED;
-        } else {
-            sub = price == 0L ? Component.translatable("gui.skylla.store.free").getString()
-                    : CoinFormat.compact(price) + " Coins";
-            subCol = profile.runicCoins() >= price ? RuneTheme.COIN_GOLD : RuneTheme.DANGER;
-        }
-        GuiDraw.drawTrimmed(g, font, Component.literal(sub), tx, y + 17, tw, subCol);
-        GuiDraw.drawTrimmed(g, font, Component.translatable(def.category().translationKey()),
-                tx, y + 28, tw, RuneTheme.TEXT_MUTED);
+        int subCol = card.subColorOwnedState() >= 0 ? card.subColorOwnedState()
+                : profile.runicCoins() >= price ? RuneTheme.COIN_GOLD : RuneTheme.DANGER;
+        GuiDraw.drawTrimmed(g, font, card.subline(), tx, y + 17, tw, subCol, false);
+        GuiDraw.drawTrimmed(g, font, card.category(), tx, y + 28, tw, RuneTheme.TEXT_MUTED);
 
         // Affordability progress track along the card bottom.
-        double frac = owned || superseded ? 1.0D : price <= 0L ? 1.0D : Math.min(1.0D, profile.runicCoins() / (double) price);
-        GuiDraw.progressBar(g, x + 4, y + h - 4, w - 8, 2, frac,
+        double frac = owned || superseded || price <= 0L ? 1.0D
+                : Math.min(1.0D, profile.runicCoins() / (double) price);
+        GuiDraw.progressBarF(g, x + 4, y + h - 4, w - 8, 2, frac,
                 owned ? RuneTheme.STATUS_ACTIVE
                         : superseded ? RuneTheme.STATUS_OWNED
                         : profile.runicCoins() >= price ? RuneTheme.COIN_GOLD : RuneTheme.BORDER_LIGHT,
@@ -425,15 +521,21 @@ public final class StoreView implements MenuView {
             return;
         }
         RuneDefinition def = visible.get(idx);
-        List<Component> lines = new ArrayList<>();
-        lines.add(Component.translatable(def.translationKey()).withStyle(def.rarity().chatFormatting(), ChatFormatting.BOLD));
-        lines.add(Component.translatable("message.skylla.rune_info.meta",
-                Component.translatable(def.rarity().translationKey()),
-                Component.translatable(def.category().translationKey())).withStyle(ChatFormatting.GRAY));
-        for (Component stat : def.ability() != null ? def.ability().statLines(host.economy().displayTuning()) : List.<Component>of()) {
-            lines.add(stat.copy().withStyle(ChatFormatting.GREEN));
+        com.hardysaint.skylla.rune.ability.AbilityTuning tuning = host.economy().displayTuning();
+        if (!def.id().equals(tooltipRuneId) || tuning != tooltipTuning) {
+            tooltipRuneId = def.id();
+            tooltipTuning = tuning;
+            List<Component> lines = new ArrayList<>();
+            lines.add(Component.translatable(def.translationKey()).withStyle(def.rarity().chatFormatting(), ChatFormatting.BOLD));
+            lines.add(Component.translatable("message.skylla.rune_info.meta",
+                    Component.translatable(def.rarity().translationKey()),
+                    Component.translatable(def.category().translationKey())).withStyle(ChatFormatting.GRAY));
+            for (Component stat : def.ability() != null ? def.ability().statLines(tuning) : List.<Component>of()) {
+                lines.add(stat.copy().withStyle(ChatFormatting.GREEN));
+            }
+            cachedTooltip = List.copyOf(lines);
         }
-        g.renderComponentTooltip(host.uiFont(), lines, mouseX, mouseY);
+        g.renderComponentTooltip(host.uiFont(), cachedTooltip, mouseX, mouseY);
     }
 
     @Override
@@ -486,7 +588,8 @@ public final class StoreView implements MenuView {
         int thumbH = Math.max(14, (int) ((long) gridRect.h() * gridRect.h() / Math.max(1, contentH)));
         int travel = Math.max(1, gridRect.h() - thumbH);
         double ratio = Mth.clamp((mouseY - gridRect.y() - thumbH / 2.0D) / travel, 0.0D, 1.0D);
-        scroll = ratio * maxScroll();
+        scrollTarget = ratio * maxScroll();
+        scroll = scrollTarget;
     }
 
     @Override
@@ -514,7 +617,8 @@ public final class StoreView implements MenuView {
             return true;
         }
         if (gridRect.contains(mouseX, mouseY) && !(inspectorOpen && inspectorOverlay)) {
-            scroll = Mth.clamp(scroll - delta * 22.0D, 0.0D, maxScroll());
+            scrollTarget = Mth.clamp(scrollTarget - delta * 26.0D, 0.0D, maxScroll());
+            if (SkyllaClientConfig.reducedMotion()) scroll = scrollTarget;
             return true;
         }
         return false;
@@ -561,11 +665,12 @@ public final class StoreView implements MenuView {
         inspectorOpen = true;
         layoutContent();
         int rowTop = (next / cols) * (CARD_H + CARD_GAP);
-        if (rowTop < scroll) {
-            scroll = rowTop;
-        } else if (rowTop + CARD_H > scroll + gridRect.h()) {
-            scroll = Math.min(maxScroll(), rowTop + CARD_H - gridRect.h());
+        if (rowTop < scrollTarget) {
+            scrollTarget = rowTop;
+        } else if (rowTop + CARD_H > scrollTarget + gridRect.h()) {
+            scrollTarget = Math.min(maxScroll(), rowTop + CARD_H - gridRect.h());
         }
+        if (SkyllaClientConfig.reducedMotion()) scroll = scrollTarget;
         return true;
     }
 }

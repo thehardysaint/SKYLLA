@@ -1,45 +1,96 @@
 package com.hardysaint.skylla.client.gui;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
-import org.joml.Quaternionf;
+import org.joml.Matrix4f;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Allocation-conscious 2D drawing primitives for SKYLLA's constellation UI.
+ * Allocation-free, batch-friendly 2D drawing primitives for SKYLLA's constellation UI and HUD.
  *
- * <p>Thick lines, arcs, and dashed curves are drawn as rotated {@link GuiGraphics#fill} quads
- * (per-vertex color, batched into a single {@code RenderType.gui()} pass). Tinted sprites flush around
- * {@code RenderSystem.setShaderColor} so batched vanilla blits can never inherit a stale tint.</p>
+ * <p>Every primitive writes per-vertex ARGB directly into {@link GuiGraphics#bufferSource()}:
+ * solid lines/fills share {@code RenderType.gui()}, sprites share memoized {@code POSITION_COLOR_TEX}
+ * render types ({@link SkyllaRenderTypes}). There are ZERO {@code RenderSystem.setShaderColor} calls,
+ * ZERO per-sprite flushes, and ZERO per-segment {@code PoseStack} rotations.</p>
  */
 public final class GuiDraw {
-    private static final Quaternionf ROT_Z = new Quaternionf();
-    private static final int WRAP_CACHE_LIMIT = 256;
+    private static final int WRAP_CACHE_LIMIT = 512;
+    private static final int TRIM_CACHE_LIMIT = 512;
+    private static final int TRIG_BITS = 8;
+    private static final int TRIG_SIZE = 1 << TRIG_BITS;
+    private static final double TWO_PI = Math.PI * 2.0D;
+    private static final float[] SIN_TABLE = new float[TRIG_SIZE + 1];
+    private static final float[] COS_TABLE = new float[TRIG_SIZE + 1];
+    private static final float[] OCT_X = new float[8];
+    private static final float[] OCT_Y = new float[8];
+    private static final float OCT_CUT_RATIO = (float) (2.0D - Math.sqrt(2.0D));
+
+    static {
+        for (int i = 0; i <= TRIG_SIZE; i++) {
+            double a = i * TWO_PI / TRIG_SIZE;
+            SIN_TABLE[i] = (float) Math.sin(a);
+            COS_TABLE[i] = (float) Math.cos(a);
+        }
+        for (int k = 0; k < 8; k++) {
+            double a = k * Math.PI / 4.0D;
+            OCT_X[k] = (float) Math.cos(a);
+            OCT_Y[k] = (float) Math.sin(a);
+        }
+    }
 
     private record WrapKey(Component text, int width) {
     }
 
+    private record TrimKey(String text, int width) {
+    }
+
     private static final Map<WrapKey, List<FormattedCharSequence>> WRAP_CACHE =
-            new LinkedHashMap<>(64, 0.75F, true) {
+            new LinkedHashMap<>(128, 0.75F, true) {
                 @Override
                 protected boolean removeEldestEntry(final Map.Entry<WrapKey, List<FormattedCharSequence>> eldest) {
                     return size() > WRAP_CACHE_LIMIT;
                 }
             };
 
+    private static final Map<TrimKey, String> TRIM_CACHE =
+            new LinkedHashMap<>(128, 0.75F, true) {
+                @Override
+                protected boolean removeEldestEntry(final Map.Entry<TrimKey, String> eldest) {
+                    return size() > TRIM_CACHE_LIMIT;
+                }
+            };
+
+    // Scratch buffers reused by miter-joined polylines (render thread only; never escapes).
+    private static final float[] POLY_X = new float[64];
+    private static final float[] POLY_Y = new float[64];
+
+    // Nested scissor stack (e.g. minimap scissor inside canvas scissor); zero per-frame allocation.
+    private static final int[][] SCISSOR_STACK = new int[8][4];
+    private static int scissorDepth;
+
     private GuiDraw() {
+    }
+
+    /** Clears text layout caches on resource-pack / language reload. */
+    public static void clearTextCaches() {
+        WRAP_CACHE.clear();
+        TRIM_CACHE.clear();
     }
 
     /**
      * Runs {@code body} inside a scissor rectangle only when it has positive area; MC's scissor breaks
-     * on zero/inverted rectangles. Safely restores unscissored state afterwards.
+     * on zero/inverted rectangles. Flushes pending direct-buffer vertices at BOTH scissor boundaries
+     * because 1.20.1 {@code GuiGraphics.applyScissor} only calls {@code flushIfManaged()} (a no-op in
+     * normal screens/HUD) — without this, pending batched quads would be drawn under the wrong scissor.
+     * Nested calls intersect with the enclosing scissor and restore it on exit.
      */
     public static void withScissor(
             final GuiGraphics g,
@@ -48,14 +99,37 @@ public final class GuiDraw {
             final int x1,
             final int y1,
             final Runnable body) {
-        if (x1 <= x0 || y1 <= y0) {
-            return;
+        int ex0 = x0, ey0 = y0, ex1 = x1, ey1 = y1;
+        if (scissorDepth > 0) {
+            int[] parent = SCISSOR_STACK[scissorDepth - 1];
+            ex0 = Math.max(ex0, parent[0]);
+            ey0 = Math.max(ey0, parent[1]);
+            ex1 = Math.min(ex1, parent[2]);
+            ey1 = Math.min(ey1, parent[3]);
         }
-        g.enableScissor(x0, y0, x1, y1);
+        if (ex1 <= ex0 || ey1 <= ey0) {
+            return; // Fully clipped: nothing inside body can contribute visible pixels.
+        }
+        g.flush();
+        int depth = Math.min(scissorDepth, SCISSOR_STACK.length - 1);
+        int[] slot = SCISSOR_STACK[depth];
+        slot[0] = ex0;
+        slot[1] = ey0;
+        slot[2] = ex1;
+        slot[3] = ey1;
+        scissorDepth = depth + 1;
+        g.enableScissor(ex0, ey0, ex1, ey1);
         try {
             body.run();
         } finally {
-            g.disableScissor();
+            g.flush();
+            scissorDepth = depth;
+            if (depth == 0) {
+                g.disableScissor();
+            } else {
+                int[] parent = SCISSOR_STACK[depth - 1];
+                g.enableScissor(parent[0], parent[1], parent[2], parent[3]);
+            }
         }
     }
 
@@ -65,9 +139,171 @@ public final class GuiDraw {
         return mouseX >= x && mouseX < x + w && mouseY >= y && mouseY < y + h;
     }
 
+    // ------------------------------------------------------------------ Core batched vertex emission
+
     /**
-     * Blits a white/grayscale mask texture tinted with ARGB at arbitrary pose scale.
-     * Expects the caller's pose transform to position/scale the sprite; draws in {@code [0,size]²}.
+     * Batched replacement for {@link GuiGraphics#fill}: accepts any corner order, normalizes min/max,
+     * and never triggers {@code flushIfUnmanaged()}.
+     */
+    public static void rect(
+            final GuiGraphics g,
+            final float x0, final float y0, final float x1, final float y1,
+            final int argb) {
+        if ((argb >>> 24) == 0) {
+            return;
+        }
+        float minX = Math.min(x0, x1);
+        float maxX = Math.max(x0, x1);
+        float minY = Math.min(y0, y1);
+        float maxY = Math.max(y0, y1);
+        if (maxX - minX <= 0.001F || maxY - minY <= 0.001F) {
+            return;
+        }
+        solidQuad(g, minX, minY, maxX, maxY, argb);
+    }
+
+    /** Batched 1px rectangle outline (4 quads, zero flushes — replaces {@code g.renderOutline}). */
+    public static void outline(
+            final GuiGraphics g,
+            final float x, final float y, final float w, final float h,
+            final int argb) {
+        outline(g, x, y, w, h, 1.0F, argb);
+    }
+
+    /** Batched rectangle outline with arbitrary stroke width in pixels. */
+    public static void outline(
+            final GuiGraphics g,
+            final float x, final float y, final float w, final float h,
+            final float stroke, final int argb) {
+        if (w <= 0.0F || h <= 0.0F || stroke <= 0.0F || (argb >>> 24) == 0) {
+            return;
+        }
+        VertexConsumer vc = g.bufferSource().getBuffer(SkyllaRenderTypes.SOLID);
+        Matrix4f mat = g.pose().last().pose();
+        float x1 = x + w;
+        float y1 = y + h;
+        solidQuadInto(vc, mat, x, y, x1, Math.min(y1, y + stroke), argb);
+        if (h > stroke) {
+            solidQuadInto(vc, mat, x, Math.max(y, y1 - stroke), x1, y1, argb);
+        }
+        if (h > stroke * 2.0F) {
+            solidQuadInto(vc, mat, x, y + stroke, Math.min(x1, x + stroke), y1 - stroke, argb);
+            if (w > stroke) {
+                solidQuadInto(vc, mat, Math.max(x, x1 - stroke), y + stroke, x1, y1 - stroke, argb);
+            }
+        }
+    }
+
+    /** Float-precision solid rectangle in {@link SkyllaRenderTypes#SOLID} (no integer snapping jitter). */
+    public static void solidQuad(
+            final GuiGraphics g,
+            final float x0, final float y0, final float x1, final float y1,
+            final int argb) {
+        if ((argb >>> 24) == 0) {
+            return;
+        }
+        solidQuadInto(g.bufferSource().getBuffer(SkyllaRenderTypes.SOLID), g.pose().last().pose(),
+                x0, y0, x1, y1, argb);
+    }
+
+    private static void solidQuadInto(
+            final VertexConsumer vc, final Matrix4f mat,
+            final float x0, final float y0, final float x1, final float y1,
+            final int argb) {
+        int a = (argb >>> 24) & 0xFF;
+        int r = (argb >> 16) & 0xFF;
+        int gr = (argb >> 8) & 0xFF;
+        int b = argb & 0xFF;
+        vc.vertex(mat, x0, y0, 0.0F).color(r, gr, b, a).endVertex();
+        vc.vertex(mat, x0, y1, 0.0F).color(r, gr, b, a).endVertex();
+        vc.vertex(mat, x1, y1, 0.0F).color(r, gr, b, a).endVertex();
+        vc.vertex(mat, x1, y0, 0.0F).color(r, gr, b, a).endVertex();
+    }
+
+    /** Vertical two-color gradient rectangle in {@code RenderType.gui()}. */
+    public static void verticalGradient(
+            final GuiGraphics g,
+            final float x0, final float y0, final float x1, final float y1,
+            final int topArgb, final int bottomArgb) {
+        if (((topArgb | bottomArgb) >>> 24) == 0) {
+            return;
+        }
+        VertexConsumer vc = g.bufferSource().getBuffer(SkyllaRenderTypes.SOLID);
+        Matrix4f mat = g.pose().last().pose();
+        vc.vertex(mat, x0, y0, 0.0F).color(topArgb).endVertex();
+        vc.vertex(mat, x0, y1, 0.0F).color(bottomArgb).endVertex();
+        vc.vertex(mat, x1, y1, 0.0F).color(bottomArgb).endVertex();
+        vc.vertex(mat, x1, y0, 0.0F).color(topArgb).endVertex();
+    }
+
+    /** Arbitrary textured quad with per-vertex ARGB and explicit UVs (supports atlas sub-rects). */
+    public static void texturedQuad(
+            final GuiGraphics g,
+            final RenderType renderType,
+            final float x0, final float y0, final float x1, final float y1,
+            final float u0, final float v0, final float u1, final float v1,
+            final int argb) {
+        if ((argb >>> 24) == 0) {
+            return;
+        }
+        VertexConsumer vc = g.bufferSource().getBuffer(renderType);
+        Matrix4f mat = g.pose().last().pose();
+        int a = (argb >>> 24) & 0xFF;
+        int r = (argb >> 16) & 0xFF;
+        int gr = (argb >> 8) & 0xFF;
+        int b = argb & 0xFF;
+        vc.vertex(mat, x0, y0, 0.0F).color(r, gr, b, a).uv(u0, v0).endVertex();
+        vc.vertex(mat, x0, y1, 0.0F).color(r, gr, b, a).uv(u0, v1).endVertex();
+        vc.vertex(mat, x1, y1, 0.0F).color(r, gr, b, a).uv(u1, v1).endVertex();
+        vc.vertex(mat, x1, y0, 0.0F).color(r, gr, b, a).uv(u1, v0).endVertex();
+    }
+
+    /** Rotated square/rectangular textured quad around (cx, cy) without touching the PoseStack. */
+    public static void rotatedTexturedQuad(
+            final GuiGraphics g,
+            final RenderType renderType,
+            final float cx, final float cy,
+            final float halfW, final float halfH,
+            final double angleRad,
+            final float u0, final float v0, final float u1, final float v1,
+            final int argb) {
+        if ((argb >>> 24) == 0 || halfW <= 0.01F || halfH <= 0.01F) {
+            return;
+        }
+        float c = fastCos(angleRad);
+        float s = fastSin(angleRad);
+        float xx = c * halfW;
+        float xy = s * halfW;
+        float yx = -s * halfH;
+        float yy = c * halfH;
+        VertexConsumer vc = g.bufferSource().getBuffer(renderType);
+        Matrix4f mat = g.pose().last().pose();
+        int a = (argb >>> 24) & 0xFF;
+        int r = (argb >> 16) & 0xFF;
+        int gr = (argb >> 8) & 0xFF;
+        int b = argb & 0xFF;
+        // CCW corners in screen space: top-left, bottom-left, bottom-right, top-right.
+        vc.vertex(mat, cx - xx - yx, cy - xy - yy, 0.0F).color(r, gr, b, a).uv(u0, v0).endVertex();
+        vc.vertex(mat, cx - xx + yx, cy - xy + yy, 0.0F).color(r, gr, b, a).uv(u0, v1).endVertex();
+        vc.vertex(mat, cx + xx + yx, cy + xy + yy, 0.0F).color(r, gr, b, a).uv(u1, v1).endVertex();
+        vc.vertex(mat, cx + xx - yx, cy + xy - yy, 0.0F).color(r, gr, b, a).uv(u1, v0).endVertex();
+    }
+
+    /** Draws a full square texture into [x, x+w] x [y, y+h] with ARGB tint (batched, linear filtered). */
+    public static void sprite(
+            final GuiGraphics g, final ResourceLocation texture,
+            final float x, final float y, final float w, final float h,
+            final int textureW, final int textureH, final int argb) {
+        if (w <= 0.02F || h <= 0.02F || (argb >>> 24) == 0) {
+            return;
+        }
+        texturedQuad(g, SkyllaRenderTypes.texturedLinear(texture),
+                x, y, x + w, y + h, 0.0F, 0.0F, 1.0F, 1.0F, argb);
+    }
+
+    /**
+     * Batched replacement for legacy local-space tinted blits: draws in {@code [0,size]^2} under the
+     * caller's current pose transform without flushing or mutating global shader color.
      */
     public static void blitTintedLocal(
             final GuiGraphics g,
@@ -75,24 +311,10 @@ public final class GuiDraw {
             final float size,
             final int textureSize,
             final int argb) {
-        if (size <= 0.01F || (argb >>> 24) == 0) {
-            return;
-        }
-        g.flush();
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        RenderSystem.setShaderColor(
-                ((argb >> 16) & 0xFF) / 255.0F,
-                ((argb >> 8) & 0xFF) / 255.0F,
-                (argb & 0xFF) / 255.0F,
-                ((argb >>> 24) & 0xFF) / 255.0F);
-        g.blit(texture, 0, 0, (int) Math.max(1, Math.round(size)), (int) Math.max(1, Math.round(size)),
-                0.0F, 0.0F, textureSize, textureSize, textureSize, textureSize);
-        g.flush();
-        RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+        sprite(g, texture, 0.0F, 0.0F, size, size, textureSize, textureSize, argb);
     }
 
-    /** Draws a centered radial glow sprite of diameter {@code diameter} (in current pose units). */
+    /** Draws a centered sprite of diameter {@code diameter} (in current pose units). Zero pose ops. */
     public static void glow(
             final GuiGraphics g,
             final ResourceLocation texture,
@@ -104,75 +326,119 @@ public final class GuiDraw {
         if (diameter <= 0.05F || (argb >>> 24) == 0) {
             return;
         }
-        g.pose().pushPose();
-        g.pose().translate(centerX - diameter * 0.5F, centerY - diameter * 0.5F, 0.0F);
-        float scale = diameter / textureSize;
-        g.pose().scale(scale, scale, 1.0F);
-        blitTintedLocal(g, texture, textureSize, textureSize, argb);
-        g.pose().popPose();
+        float h = diameter * 0.5F;
+        sprite(g, texture, centerX - h, centerY - h, diameter, diameter, textureSize, textureSize, argb);
     }
 
-    /** Draws a centered radial soft glow (64x64 mask). */
+    /** Additive (emissive) centered glow: light accumulates over dark backgrounds & stars. */
+    public static void glowAdditive(
+            final GuiGraphics g,
+            final ResourceLocation texture,
+            final float centerX,
+            final float centerY,
+            final float diameter,
+            final int argb) {
+        if (diameter <= 0.05F || (argb >>> 24) == 0) {
+            return;
+        }
+        float h = diameter * 0.5F;
+        texturedQuad(g, SkyllaRenderTypes.additiveLinear(texture),
+                centerX - h, centerY - h, centerX + h, centerY + h,
+                0.0F, 0.0F, 1.0F, 1.0F, argb);
+    }
+
+    /** Rotated alpha-blended sprite around (cx, cy). */
+    public static void rotatedSprite(
+            final GuiGraphics g, final ResourceLocation texture,
+            final float cx, final float cy, final float diameter,
+            final double angleRad, final int argb) {
+        if (diameter <= 0.05F || (argb >>> 24) == 0) {
+            return;
+        }
+        float h = diameter * 0.5F;
+        rotatedTexturedQuad(g, SkyllaRenderTypes.texturedLinear(texture),
+                cx, cy, h, h, angleRad, 0.0F, 0.0F, 1.0F, 1.0F, argb);
+    }
+
+    /** Rotated additive (emissive) sprite around (cx, cy). */
+    public static void rotatedGlowAdditive(
+            final GuiGraphics g, final ResourceLocation texture,
+            final float cx, final float cy, final float diameter,
+            final double angleRad, final int argb) {
+        if (diameter <= 0.05F || (argb >>> 24) == 0) {
+            return;
+        }
+        float h = diameter * 0.5F;
+        rotatedTexturedQuad(g, SkyllaRenderTypes.additiveLinear(texture),
+                cx, cy, h, h, angleRad, 0.0F, 0.0F, 1.0F, 1.0F, argb);
+    }
+
+    /** Alpha-blended radial soft glow (64x64 mask) — use behind dark medallions/panels. */
     public static void softGlow(
             final GuiGraphics g, final float cx, final float cy, final float diameter, final int argb) {
         glow(g, RuneTheme.TEX_SOFT_GLOW, 64, cx, cy, diameter, argb);
     }
 
+    /** Emissive radial soft glow (64x64 mask) — use over dark space for active/mythical light bloom. */
+    public static void softGlowAdditive(
+            final GuiGraphics g, final float cx, final float cy, final float diameter, final int argb) {
+        glowAdditive(g, RuneTheme.TEX_SOFT_GLOW, cx, cy, diameter, argb);
+    }
+
+    // ------------------------------------------------------------------ Lines, curves, arcs
+
     /**
-     * Zero-allocation thick line segment using a rotated unit-quad fill (per-vertex ARGB).
-     * Coordinates and thickness are in current screen/pose space.
+     * Zero-trig, zero-pose thick line segment emitted as a perpendicular-normal quad into
+     * {@code RenderType.gui()}. Supports sub-pixel float endpoints so panning never stair-steps.
      */
     public static void thickLine(
             final GuiGraphics g,
-            final float x0,
-            final float y0,
-            final float x1,
-            final float y1,
+            final float x0, final float y0,
+            final float x1, final float y1,
             final float thickness,
             final int color) {
+        thickLineGradient(g, x0, y0, x1, y1, thickness, color, color);
+    }
+
+    /** Thick segment whose color interpolates from {@code color0} at (x0,y0) to {@code color1} at (x1,y1). */
+    public static void thickLineGradient(
+            final GuiGraphics g,
+            final float x0, final float y0,
+            final float x1, final float y1,
+            final float thickness,
+            final int color0, final int color1) {
+        float half = thickness * 0.5F;
+        if (half <= 0.005F || ((color0 | color1) >>> 24) == 0) {
+            return;
+        }
         float dx = x1 - x0;
         float dy = y1 - y0;
-        float len = (float) Math.hypot(dx, dy);
-        if (len < 0.01F || thickness <= 0.01F || (color >>> 24) == 0) {
+        float lenSq = dx * dx + dy * dy;
+        if (lenSq < 1.0E-6F) {
+            solidQuad(g, x0 - half, y0 - half, x0 + half, y0 + half, color0);
             return;
         }
-        // Axis-aligned fast path avoids pose churn for horizontal/vertical lines.
-        if (Math.abs(dy) < 0.01F) {
-            float minX = Math.min(x0, x1);
-            g.fill(Math.round(minX), Math.round(y0 - thickness * 0.5F),
-                    Math.round(minX + len), Math.round(y0 + Math.max(1.0F, thickness * 0.5F)), color);
-            return;
-        }
-        if (Math.abs(dx) < 0.01F) {
-            float minY = Math.min(y0, y1);
-            g.fill(Math.round(x0 - thickness * 0.5F), Math.round(minY),
-                    Math.round(x0 + Math.max(1.0F, thickness * 0.5F)), Math.round(minY + len), color);
-            return;
-        }
-        float angle = (float) Math.atan2(dy, dx);
-        g.pose().pushPose();
-        g.pose().translate(x0, y0, 0.0F);
-        g.pose().mulPose(ROT_Z.setAngleAxis(angle, 0.0F, 0.0F, 1.0F));
-        g.pose().translate(0.0F, -thickness * 0.5F, 0.0F);
-        g.pose().scale(len, thickness, 1.0F);
-        g.fill(0, 0, 1, 1, color);
-        g.pose().popPose();
+        float invLen = (float) (1.0D / Math.sqrt(lenSq));
+        float nx = -dy * invLen * half;
+        float ny = dx * invLen * half;
+        VertexConsumer vc = g.bufferSource().getBuffer(SkyllaRenderTypes.SOLID);
+        Matrix4f mat = g.pose().last().pose();
+        vc.vertex(mat, x0 + nx, y0 + ny, 0.0F).color(color0).endVertex();
+        vc.vertex(mat, x0 - nx, y0 - ny, 0.0F).color(color0).endVertex();
+        vc.vertex(mat, x1 - nx, y1 - ny, 0.0F).color(color1).endVertex();
+        vc.vertex(mat, x1 + nx, y1 + ny, 0.0F).color(color1).endVertex();
     }
 
     public static void dashedLine(
             final GuiGraphics g,
-            final float x0,
-            final float y0,
-            final float x1,
-            final float y1,
+            final float x0, final float y0,
+            final float x1, final float y1,
             final float thickness,
-            final float dash,
-            final float gap,
-            final float phase,
+            final float dash, final float gap, final float phase,
             final int color) {
         float dx = x1 - x0;
         float dy = y1 - y0;
-        float len = (float) Math.hypot(dx, dy);
+        float len = (float) Math.sqrt(dx * dx + dy * dy);
         float period = dash + gap;
         if (len < 0.01F || period <= 0.01F) {
             return;
@@ -184,7 +450,7 @@ public final class GuiDraw {
         while (t < len) {
             float s0 = Math.max(0.0F, t);
             float s1 = Math.min(len, t + dash);
-            if (s1 > s0 + 0.2F) {
+            if (s1 > s0 + 0.15F) {
                 thickLine(g, x0 + ux * s0, y0 + uy * s0, x0 + ux * s1, y0 + uy * s1, thickness, color);
             }
             t += period;
@@ -192,8 +458,8 @@ public final class GuiDraw {
     }
 
     /**
-     * Samples a quadratic bezier curve with screen-space level of detail (more segments only when long
-     * on screen). Returns the number of segments emitted.
+     * Samples a quadratic bezier with screen-space LOD and emits a miter-joined polyline (solid) or an
+     * arc-length continuous dash pattern (dashed) — no chord gaps at high zoom, no per-chord dash resets.
      */
     public static int bezier(
             final GuiGraphics g,
@@ -205,129 +471,239 @@ public final class GuiDraw {
             final boolean dashed,
             final float dashPhase) {
         float approxLen = (float) (Math.hypot(cx - x0, cy - y0) + Math.hypot(x1 - cx, y1 - cy));
-        int segments = Math.max(4, Math.min(28, (int) Math.ceil(approxLen / 14.0F)));
-        float px = x0;
-        float py = y0;
-        float dashAcc = dashPhase;
+        if (approxLen < 0.5F || (color >>> 24) == 0) {
+            return 0;
+        }
+        int segments = Math.max(3, Math.min(40, (int) Math.ceil(approxLen / (thickness > 1.8F ? 10.0F : 14.0F))));
+        POLY_X[0] = x0;
+        POLY_Y[0] = y0;
         for (int i = 1; i <= segments; i++) {
             float t = (float) i / segments;
             float u = 1.0F - t;
-            float qx = u * u * x0 + 2.0F * u * t * cx + t * t * x1;
-            float qy = u * u * y0 + 2.0F * u * t * cy + t * t * y1;
-            if (dashed) {
-                dashedLine(g, px, py, qx, qy, thickness, 4.5F, 3.5F, -dashAcc, color);
-                dashAcc += (float) Math.hypot(qx - px, qy - py);
-            } else {
-                thickLine(g, px, py, qx, qy, thickness, color);
+            POLY_X[i] = u * u * x0 + 2.0F * u * t * cx + t * t * x1;
+            POLY_Y[i] = u * u * y0 + 2.0F * u * t * cy + t * t * y1;
+        }
+        if (!dashed) {
+            polyline(g, POLY_X, POLY_Y, segments + 1, thickness, color);
+        } else {
+            // Continuous dash pattern parameterized by true polyline arc length.
+            float dash = Math.max(2.0F, 4.5F * Math.min(1.5F, Math.max(0.6F, thickness)));
+            float gap = 3.5F;
+            float period = dash + gap;
+            float offset = ((dashPhase % period) + period) % period;
+            float dist = -offset;
+            for (int i = 0; i < segments; i++) {
+                float sx = POLY_X[i], sy = POLY_Y[i];
+                float ex = POLY_X[i + 1], ey = POLY_Y[i + 1];
+                float segLen = (float) Math.hypot(ex - sx, ey - sy);
+                if (segLen < 1.0E-4F) {
+                    continue;
+                }
+                float local = 0.0F;
+                while (local < segLen) {
+                    float d = dist + local;
+                    float inDash = ((d % period) + period) % period;
+                    float step = inDash < dash ? Math.min(segLen - local, dash - inDash)
+                            : Math.min(segLen - local, period - inDash);
+                    if (inDash < dash && step > 0.12F) {
+                        float t0 = local / segLen;
+                        float t1 = (local + step) / segLen;
+                        thickLine(g, sx + (ex - sx) * t0, sy + (ey - sy) * t0,
+                                sx + (ex - sx) * t1, sy + (ey - sy) * t1, thickness, color);
+                    }
+                    local += Math.max(0.05F, step);
+                }
+                dist += segLen;
             }
-            px = qx;
-            py = qy;
         }
         return segments;
     }
 
-    /** Draws a circular/octagonal arc out of thick line chords (used for orbital rings & node frames). */
+    /** Miter-joined polyline strip in one {@code RenderType.gui()} buffer fetch. */
+    public static void polyline(
+            final GuiGraphics g, final float[] xs, final float[] ys, final int count,
+            final float thickness, final int color) {
+        if (count < 2 || (color >>> 24) == 0 || thickness <= 0.01F) {
+            return;
+        }
+        float half = thickness * 0.5F;
+        VertexConsumer vc = g.bufferSource().getBuffer(SkyllaRenderTypes.SOLID);
+        Matrix4f mat = g.pose().last().pose();
+        float prevNx = 0.0F, prevNy = 0.0F;
+        for (int i = 0; i < count - 1; i++) {
+            float x0 = xs[i], y0 = ys[i];
+            float x1 = xs[i + 1], y1 = ys[i + 1];
+            float dx = x1 - x0, dy = y1 - y0;
+            float len = (float) Math.sqrt(dx * dx + dy * dy);
+            if (len < 1.0E-4F) {
+                continue;
+            }
+            float segNx = -dy / len * half;
+            float segNy = dx / len * half;
+            float nx = segNx;
+            float ny = segNy;
+            if (i > 0) {
+                // Average adjacent unit normals (clamped miter <= 2x half-width) so joints have no gaps.
+                float ux = prevNx + segNx;
+                float uy = prevNy + segNy;
+                float ulen = (float) Math.sqrt(ux * ux + uy * uy);
+                if (ulen > 1.0E-4F) {
+                    ux /= ulen;
+                    uy /= ulen;
+                    float dot = Math.max(0.5F, ux * (segNx / half) + uy * (segNy / half));
+                    float miterLen = half / dot;
+                    nx = ux * miterLen;
+                    ny = uy * miterLen;
+                } else {
+                    nx = prevNx;
+                    ny = prevNy;
+                }
+            }
+            vc.vertex(mat, x0 + nx, y0 + ny, 0.0F).color(color).endVertex();
+            vc.vertex(mat, x0 - nx, y0 - ny, 0.0F).color(color).endVertex();
+            vc.vertex(mat, x1 + segNx, y1 + segNy, 0.0F).color(color).endVertex();
+            vc.vertex(mat, x1 - segNx, y1 - segNy, 0.0F).color(color).endVertex();
+            prevNx = segNx;
+            prevNy = segNy;
+        }
+    }
+
+    /** Circular arc out of joined chords (orbital rings, active-node arcs, HUD radial sweeps). */
     public static void arc(
             final GuiGraphics g,
-            final float cx,
-            final float cy,
+            final float cx, final float cy,
             final float radius,
-            final double startRad,
-            final double endRad,
+            final double startRad, final double endRad,
             final int segments,
             final float thickness,
             final int color) {
-        if (radius <= 0.5F || segments < 1) {
+        if (radius <= 0.25F || segments < 1 || (color >>> 24) == 0) {
             return;
         }
-        double step = (endRad - startRad) / segments;
-        float px = (float) (cx + Math.cos(startRad) * radius);
-        float py = (float) (cy + Math.sin(startRad) * radius);
-        for (int i = 1; i <= segments; i++) {
+        int n = Math.min(segments, POLY_X.length - 1);
+        double step = (endRad - startRad) / n;
+        for (int i = 0; i <= n; i++) {
             double a = startRad + step * i;
-            float qx = (float) (cx + Math.cos(a) * radius);
-            float qy = (float) (cy + Math.sin(a) * radius);
-            thickLine(g, px, py, qx, qy, thickness, color);
-            px = qx;
-            py = qy;
+            POLY_X[i] = cx + fastCos(a) * radius;
+            POLY_Y[i] = cy + fastSin(a) * radius;
         }
+        polyline(g, POLY_X, POLY_Y, n + 1, thickness, color);
     }
 
-    /** Octagonal ring whose vertices match the rune medallion octagon metric exactly. */
+    /** Octagonal ring whose vertices match the rune medallion octagon metric exactly (miter-joined). */
     public static void octagonOutline(
             final GuiGraphics g,
-            final float cx,
-            final float cy,
+            final float cx, final float cy,
             final float radius,
             final float thickness,
             final int color) {
-        float px = cx + radius;
-        float py = cy;
-        for (int k = 1; k <= 8; k++) {
-            double a = k * Math.PI / 4.0D;
-            float qx = (float) (cx + Math.cos(a) * radius);
-            float qy = (float) (cy + Math.sin(a) * radius);
-            thickLine(g, px, py, qx, qy, thickness, color);
-            px = qx;
-            py = qy;
-        }
-    }
-
-    /** Filled octagon via horizontal bands (screen-space crisp backdrop/veil). */
-    public static void octagonFill(
-            final GuiGraphics g,
-            final float cx,
-            final float cy,
-            final float radius,
-            final int color) {
-        if (radius < 1.0F) {
+        if (radius <= 0.5F || (color >>> 24) == 0 || thickness <= 0.01F) {
             return;
         }
-        float cut = (float) (radius * (2.0D - Math.sqrt(2.0D)));
-        int r = Math.round(radius);
-        int c = Math.max(1, Math.min(r - 1, Math.round(cut)));
-        int ix = Math.round(cx);
-        int iy = Math.round(cy);
-        g.fill(ix - r + c, iy - r, ix + r - c, iy + r, color);
-        for (int row = 0; row < c; row++) {
-            int half = r - c + row;
-            g.fill(ix - half, iy - r + row, ix + half, iy - r + row + 1, color);
-            g.fill(ix - half, iy + r - row - 1, ix + half, iy + r - row, color);
+        float half = thickness * 0.5F;
+        // For a regular octagon, outer/inner parallel offset along each vertex normal is half / cos(pi/8).
+        float miter = half / (float) Math.cos(Math.PI / 8.0D);
+        VertexConsumer vc = g.bufferSource().getBuffer(SkyllaRenderTypes.SOLID);
+        Matrix4f mat = g.pose().last().pose();
+        for (int k = 0; k < 8; k++) {
+            int j = (k + 1) & 7;
+            float x0 = cx + OCT_X[k] * radius, y0 = cy + OCT_Y[k] * radius;
+            float x1 = cx + OCT_X[j] * radius, y1 = cy + OCT_Y[j] * radius;
+            vc.vertex(mat, x0 + OCT_X[k] * miter, y0 + OCT_Y[k] * miter, 0.0F).color(color).endVertex();
+            vc.vertex(mat, x0 - OCT_X[k] * miter, y0 - OCT_Y[k] * miter, 0.0F).color(color).endVertex();
+            vc.vertex(mat, x1 - OCT_X[j] * miter, y1 - OCT_Y[j] * miter, 0.0F).color(color).endVertex();
+            vc.vertex(mat, x1 + OCT_X[j] * miter, y1 + OCT_Y[j] * miter, 0.0F).color(color).endVertex();
         }
     }
 
-    public static void drawTrimmed(
+    /** Filled octagon in just 3 quads (center band + top/bottom trapezoids) instead of ~40 row fills. */
+    public static void octagonFill(
             final GuiGraphics g,
-            final Font font,
-            final Component text,
-            final int x,
-            final int y,
-            final int maxW,
+            final float cx, final float cy,
+            final float radius,
             final int color) {
+        if (radius < 0.5F || (color >>> 24) == 0) {
+            return;
+        }
+        float cut = radius * OCT_CUT_RATIO;
+        float inner = radius - cut;
+        VertexConsumer vc = g.bufferSource().getBuffer(SkyllaRenderTypes.SOLID);
+        Matrix4f mat = g.pose().last().pose();
+        // Top trapezoid: [-inner, inner] at y=-r -> [-r, r] at y=-inner.
+        vc.vertex(mat, cx - inner, cy - radius, 0.0F).color(color).endVertex();
+        vc.vertex(mat, cx - radius, cy - inner, 0.0F).color(color).endVertex();
+        vc.vertex(mat, cx + radius, cy - inner, 0.0F).color(color).endVertex();
+        vc.vertex(mat, cx + inner, cy - radius, 0.0F).color(color).endVertex();
+        // Center rectangle.
+        solidQuadInto(vc, mat, cx - radius, cy - inner, cx + radius, cy + inner, color);
+        // Bottom trapezoid.
+        vc.vertex(mat, cx - radius, cy + inner, 0.0F).color(color).endVertex();
+        vc.vertex(mat, cx - inner, cy + radius, 0.0F).color(color).endVertex();
+        vc.vertex(mat, cx + inner, cy + radius, 0.0F).color(color).endVertex();
+        vc.vertex(mat, cx + radius, cy + inner, 0.0F).color(color).endVertex();
+    }
+
+    /** Fast table-interpolated sin/cos (max error < 3e-4 rad -> <0.03px at r=100). */
+    public static float fastSin(final double angleRad) {
+        double idx = angleRad * (TRIG_SIZE / TWO_PI);
+        int i = (int) Math.floor(idx);
+        float f = (float) (idx - i);
+        int k = i & (TRIG_SIZE - 1);
+        return SIN_TABLE[k] + (SIN_TABLE[k + 1] - SIN_TABLE[k]) * f;
+    }
+
+    public static float fastCos(final double angleRad) {
+        double idx = angleRad * (TRIG_SIZE / TWO_PI);
+        int i = (int) Math.floor(idx);
+        float f = (float) (idx - i);
+        int k = i & (TRIG_SIZE - 1);
+        return COS_TABLE[k] + (COS_TABLE[k + 1] - COS_TABLE[k]) * f;
+    }
+
+    // ------------------------------------------------------------------ Text & bars
+
+    public static void drawTrimmed(
+            final GuiGraphics g, final Font font, final Component text,
+            final int x, final int y, final int maxW, final int color) {
         drawTrimmed(g, font, text, x, y, maxW, color, false);
     }
 
     public static void drawTrimmed(
-            final GuiGraphics g,
-            final Font font,
-            final Component text,
-            final int x,
-            final int y,
-            final int maxW,
-            final int color,
-            final boolean shadow) {
+            final GuiGraphics g, final Font font, final Component text,
+            final int x, final int y, final int maxW, final int color, final boolean shadow) {
         if (maxW <= 4) {
             return;
         }
         if (font.width(text) > maxW) {
-            String trimmed = font.plainSubstrByWidth(text.getString(), Math.max(4, maxW - 6)) + "…";
+            String trimmed = trimmedString(font, text.getString(), maxW);
             g.drawString(font, trimmed, x, y, color, shadow);
         } else {
             g.drawString(font, text, x, y, color, shadow);
         }
     }
 
-    /** Cached word-wrap (bounded 256-entry LRU) so static inspector text is never re-split per frame. */
+    /** Zero-Component-allocation overload for plain strings (HUD timers, list sublines, canvas labels). */
+    public static void drawTrimmed(
+            final GuiGraphics g, final Font font, final String text,
+            final int x, final int y, final int maxW, final int color, final boolean shadow) {
+        if (maxW <= 4 || text == null || text.isEmpty()) {
+            return;
+        }
+        String shown = font.width(text) > maxW ? trimmedString(font, text, maxW) : text;
+        g.drawString(font, shown, x, y, color, shadow);
+    }
+
+    private static String trimmedString(final Font font, final String raw, final int maxW) {
+        TrimKey key = new TrimKey(raw, maxW);
+        String cached = TRIM_CACHE.get(key);
+        if (cached == null) {
+            cached = font.plainSubstrByWidth(raw, Math.max(4, maxW - font.width("…"))) + "…";
+            TRIM_CACHE.put(key, cached);
+        }
+        return cached;
+    }
+
+    /** Cached word-wrap (bounded 512-entry LRU) so static inspector text is never re-split per frame. */
     public static List<FormattedCharSequence> wrapCached(
             final Font font, final Component text, final int maxWidth) {
         int w = Math.max(10, maxWidth);
@@ -345,14 +721,8 @@ public final class GuiDraw {
 
     /** Draws wrapped lines clipped to {@code maxBottom}; returns next Y cursor. */
     public static int drawWrapped(
-            final GuiGraphics g,
-            final Font font,
-            final Component text,
-            final int x,
-            final int y,
-            final int maxW,
-            final int maxBottom,
-            final int color) {
+            final GuiGraphics g, final Font font, final Component text,
+            final int x, final int y, final int maxW, final int maxBottom, final int color) {
         List<FormattedCharSequence> lines = wrapCached(font, text, maxW);
         int cursorY = y;
         for (FormattedCharSequence line : lines) {
@@ -371,22 +741,27 @@ public final class GuiDraw {
     }
 
     public static void progressBar(
-            final GuiGraphics g,
-            final int x,
-            final int y,
-            final int w,
-            final int h,
-            final double fraction,
-            final int fillColor,
-            final int trackColor) {
-        if (w <= 0 || h <= 0) {
+            final GuiGraphics g, final int x, final int y, final int w, final int h,
+            final double fraction, final int fillColor, final int trackColor) {
+        progressBarF(g, x, y, w, h, fraction, fillColor, trackColor);
+    }
+
+    /** Sub-pixel smooth progress bar with a soft specular top edge on the filled portion. */
+    public static void progressBarF(
+            final GuiGraphics g, final float x, final float y, final float w, final float h,
+            final double fraction, final int fillColor, final int trackColor) {
+        if (w <= 0.0F || h <= 0.0F) {
             return;
         }
-        g.fill(x, y, x + w, y + h, trackColor);
+        solidQuad(g, x, y, x + w, y + h, trackColor);
         double f = Double.isNaN(fraction) ? 0.0D : Math.max(0.0D, Math.min(1.0D, fraction));
-        int filled = (int) Math.round(w * f);
-        if (filled > 0) {
-            g.fill(x, y, x + filled, y + h, fillColor);
+        float filled = (float) (w * f);
+        if (filled > 0.05F) {
+            solidQuad(g, x, y, x + filled, y + h, fillColor);
+            if (h >= 2.0F && ((fillColor >>> 24) & 0xFF) > 120) {
+                solidQuad(g, x, y, x + filled, y + 1.0F,
+                        RuneTheme.withAlpha(RuneTheme.brightness(fillColor, 1.35F), 140));
+            }
         }
     }
 }

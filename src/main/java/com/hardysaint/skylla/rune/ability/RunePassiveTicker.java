@@ -4,12 +4,10 @@ import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.PlayerProfileCapability;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
-import com.hardysaint.skylla.rune.RuneCatalog;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneLevelSpec;
 import com.hardysaint.skylla.rune.RuneLoadout;
 import com.hardysaint.skylla.rune.RuneMechanic;
-import com.hardysaint.skylla.rune.RuneMetadataService;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,7 +19,6 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -61,12 +58,11 @@ public final class RunePassiveTicker {
         if (profile == null) {
             return;
         }
-        List<ResourceLocation> effective = RuneLoadout.resolveEffective(
-                profile.ownedRunes(), profile.activeRunes(), SkyllaConfig.requireActivation(),
-                id -> RuneRegistry.get(id).map(RuneMetadataService::isEnabled).orElse(false));
+        RuneLoadout.EffectiveLoadout loadout = RuneLoadout.forProfile(
+                profile, SkyllaConfig.requireActivation());
 
         ResourceLocation colossusId = null;
-        for (ResourceLocation id : RuneLoadout.forPhase(effective, RuneLoadout.Phase.PASSIVE)) {
+        for (ResourceLocation id : loadout.forPhase(RuneLoadout.Phase.PASSIVE)) {
             RuneDefinition def = RuneRegistry.get(id).orElse(null);
             if (def == null || !(def.ability() instanceof LeveledRuneAbility ability)) {
                 continue;
@@ -131,11 +127,7 @@ public final class RunePassiveTicker {
 
     /** Exposed for tests: resolves the active Colossus rune ID (or null) without ticking Renewal. */
     public static ResourceLocation activeColossusRune(final PlayerRuneProfile profile, final boolean requireActivation) {
-        List<ResourceLocation> effective = RuneLoadout.resolveEffective(
-                profile.ownedRunes(), profile.activeRunes(), requireActivation,
-                id -> RuneCatalog.familyOfRune(id)
-                        .map(f -> f.mechanic() == RuneMechanic.COLOSSUS)
-                        .orElse(false));
-        return effective.isEmpty() ? null : effective.get(0);
+        return RuneLoadout.forProfile(profile, requireActivation)
+                .firstOfMechanic(RuneLoadout.Phase.PASSIVE, RuneMechanic.COLOSSUS);
     }
 }
