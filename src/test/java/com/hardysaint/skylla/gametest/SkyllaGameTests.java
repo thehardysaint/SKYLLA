@@ -4325,7 +4325,8 @@ public final class SkyllaGameTests {
             cow.setHealth(200.0F);
             cow.invulnerableTime = 0;
             CombatEventHandler.onLivingDamage(new LivingDamageEvent(cow, melee, 4.0F));
-            helper.assertTrue(bystander.getRemainingFireTicks() == 0 && Math.abs(bystander.getHealth() - 10.0F) < EPS,
+            // Freshly spawned, never-ticked entities start remainingFireTicks at -1 in 1.20.1 (not burning = <= 0).
+            helper.assertTrue(bystander.getRemainingFireTicks() <= 0 && Math.abs(bystander.getHealth() - 10.0F) < EPS,
                     "Non-burning primary must not splash bystander (bystanderFire=" + bystander.getRemainingFireTicks()
                             + ", bystanderHp=" + bystander.getHealth() + ", cowFire=" + cow.getRemainingFireTicks() + ")");
             helper.assertTrue(RuneCooldowns.isReady(player, Skylla.id("wildfire")),
