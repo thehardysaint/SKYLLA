@@ -1152,4 +1152,45 @@ works without weakening any server-authoritative gameplay/economy rule.
     (12-family mechanics verified in `LeveledRuneAbility`, exact chest odds, protocol `8` / schema `3` upgrade steps).
 - **Local gates (pre-push):** `python3 tools/check_static.py` PASS (139 classes); `git diff --check` clean;
   104 resource JSONs parse; 121/121 legacy rune PNG hashes unchanged; poster renders 252 runes / 265 nodes at 3200×1800.
-- **v0.3.0 CI & publication:** pending GitHub Actions run IDs (recorded below after PR, merge, and tag release complete).
+- **v0.3.0 CI & publication (verified):**
+  - **PR #20 commits `38e74f7` + `8ee103d`** (runs `48118653623` push / `48118665812` PR): static checks PASS; `:compileJava`
+    failed on `AscensionService.describe(...)` (`Component` interface) `.withStyle(...)` in `AscensionService` &
+    `RuneInspectorPanel` (fixed via `.copy().withStyle(...)`) and `LoadoutPresetPopover` calling `send(...)` instead of
+    its `request(slot, action)` intent sender.
+  - **`c9efe4c`** (runs `48119115078` push / `48119127908` PR): main + test compilation & jar build PASS; **76/84** GameTests
+    passed on first server boot. Fixes for the 8 failures:
+    1. `rune_chest_atomic_open_rate_limit_and_packets`: hand-built malformed reveal frame still wrote 6 fields — appended
+       `writeVarLong(0L)` for `resonanceGranted` (+ round-trip `resonanceGranted == 0` assertions).
+    2. `rune_chest_datapack_tiers_and_math`: Relic Cache (`6/8/10`, `260/284` rune, 60% dup) & Transcendent Vault
+       (`10/10/10`, `256/286` rune incl. `4/286` VII, V+ only, 65% dup) DO have cashback bands; test now asserts exact weights.
+    3. **Real hardening — negative gauge words:** `RuneGaugeMath.value/maxValue/windowTicks` masked `-packed` without rejecting
+       sign-bit words; all three now return `0` for `packed <= 0L` and `S2CSyncRuneStatusPacket.sanitizeGauges` requires
+       `value > 0L` before masking.
+    4. **Real camera fix — wide soft-band wall crossing:** with `HARD 6000 / SOFT 3600`, outward fling inertia crossed
+       `HARD_RADIUS` (`6041.6`) then soft spring + smoothing pulled `x` to `5992.31` before `clampToHardBounds()`, leaving
+       outward radial velocity alive an extra frame. `TreeCamera.step` now projects onto the rim & cancels outward radial
+       velocity at the sub-step crossing (verified numerically across 30–240 Hz, radial/diagonal/tangential glides; contact
+       frame relaxes `6000 → 5951.55 → 5869.26` at 62.5 Hz without re-pinning tangential glide); v23 test asserts monotonic
+       inward relaxation within `HARD_RADIUS`.
+    5. `v30_new_offensive_math_and_ember_tide_combat`: split Wildfire guard assertions; freshly spawned, un-ticked `Cow`
+       starts `remainingFireTicks == -1` in 1.20.1 (`bystanderFire=-1, hp=10.0, cowFire=0`), so unignited check uses `<= 0`.
+    6. **Real datapack fix (latent since v0.2.1):** `advancement_sunder` pointed at `minecraft:adventure/overoverkill`
+       (a post-1.20.1 advancement) — now `minecraft:adventure/bullseye` in `generate_datapacks_v021.py`, JSON, and CurseForge
+       docs; v30 discovery test verifies all **36** advancements resolve on the 1.20.1 server, **34** explicit level-I kill
+       hunts (+ `lifesteal`/`shura` undead & boss fallbacks), and **16** V/VI boss rules.
+    7. `v30_keystone_rebates_chest_resonance_and_tome_salvage`: single seeded Vault open hit a 10.49% cashback band (3,750c);
+       test now runs up to 64 funded rolls (asserting 0 Resonance on every empty cashback) then checks keystone + `+225` Res
+       and v8 packet `resonanceGranted` on unlock, clearing `ChestService` rate limit at end.
+    8. `v23_hud_layout_orientation_minimal_and_overflow`: clamp updated `[1, 8]` → `[1, 16]` (`MAX_MAX_CHIPS`).
+  - **`a0a7d21`** (run `48122308981` PR): `:compileTestJava` caught `prevR` shadow & `LazyOptional.orElseThrow()` supplier;
+    **`e55cdb2`** (run `48122641144` PR) reached **83/84** (only the fresh-cow `fireTicks == -1` check remained).
+  - **`94fd42c`** runs: push Build **`48123295590`** & PR Build **`48123309287`** **SUCCESS** — static checks (`139 Java classes`),
+    clean `skylla-0.3.0-forge-1.20.1.jar` (**1,392,566 B**), **`All 84 required tests passed :)`**.
+  - Merged **PR #20** into `main` @ **`7eb08b7cc89f540d96fba3ef7e544f3e2188fb3c`**; main Build **`48123836371`** **SUCCESS**.
+  - Annotated tag **`v0.3.0`** pushed on `7eb08b7`: tag Build **`48124371919`** **SUCCESS**; Release **`48124371845`** **SUCCESS**
+    — version/notes gate, static checks, clean build, **`All 84 required tests passed :)`**, `verify_release_jar.py` + poster
+    staging hard gates, and public release published at `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.0` with
+    poster-embedded notes and all three assets: `skylla-0.3.0-forge-1.20.1.jar` (**1,392,566 B**),
+    `skylla-0.3.0-forge-1.20.1.jar.sha256` (**100 B**), and `skylla-v0.3.0-constellation.png` (**1,765,722 B**, matching
+    `releases/v0.3.0/constellation.png`). (Sandbox SNI allowlist blocks `release-assets.githubusercontent.com`, so direct
+    asset re-download runs on GitHub-hosted CI.)
