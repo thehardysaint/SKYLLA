@@ -54,14 +54,14 @@ import java.util.Set;
  * <ul>
  *   <li><b>Split derived keys:</b> expensive search/sort/filter work keys only on
  *       (query, category, sort, profile revision, economy, graph epoch, list mode). Hover/selection
- *       updates ONLY ancestor-path booleans &amp; edge alphas — hovering never re-sorts 120 runes.</li>
+ *       updates ONLY ancestor-path booleans &amp; edge alphas — hovering never re-sorts 252 runes.</li>
  *   <li><b>Render-dt camera:</b> pan, inertia, zoom, WASD glide, and per-node hover/selection springs
  *       step on the render clock ({@link UiClock}) at native refresh rate instead of 20 Hz ticks.</li>
  *   <li><b>Painter's-order batching:</b> {@code GuiGraphics} shares ONE {@code BufferBuilder} across all
  *       non-fixed render types in 1.20.1, so switching render types draws immediately. Every canvas layer
  *       is therefore emitted grouped by render type in strict back-to-front order — zero per-node flushes
  *       and ~14 draw calls total for all 129 nodes, edges, nebulas, halos, coronae, and labels.</li>
- *   <li><b>Single-bind atlas:</b> all 120 rune icons + 8 category emblems render in ONE quad batch.</li>
+ *   <li><b>Single-bind atlas:</b> all 252 rune icons + 12 category emblems render in ONE quad batch.</li>
  * </ul>
  */
 public final class SkillTreeView implements MenuView {

@@ -349,7 +349,9 @@ def parse_runes(tag: str, cats: list[Category]) -> list[Rune]:
         )
         for m in pat.finditer(src):
             fam, cat_name, col, bidx = m.group(1), m.group(2), int(m.group(3), 16), int(m.group(4))
-            n_levels = max(1, min(7, len(re.findall(r"new RuneLevelSpec\(", m.group(5)))))
+            spec_levels = [int(lv) for lv in re.findall(
+                r"(?:new RuneLevelSpec|\bspec)\(\s*(\d+)\s*,", m.group(5))]
+            n_levels = max(1, min(7, max(spec_levels, default=5)))
             cid = cat_name.lower()
             for lvl in range(1, n_levels + 1):
                 rid = fam if lvl == 1 else f"{fam}_{lvl}"
@@ -1042,7 +1044,7 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
 
     # Constellation viewport: giant circular tree right-of-center, editorial legend column on the left.
     if era == "tree_v030":
-        tree_cx, tree_cy, fit_r = 2085.0, 905.0, 735.0
+        tree_cx, tree_cy, fit_r = 2010.0, 895.0, 690.0
     elif era == "tree_v023":
         tree_cx, tree_cy, fit_r = 2085.0, 888.0, 650.0
     elif v21:
@@ -1301,9 +1303,10 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
                     cy + math.sin(math.pi / 8 + k * math.pi / 4) * sr) for k in range(8)]
             nd.line(pts + [pts[0]], fill=rgba(ring_col), width=2)
 
-    # Category nameplates around the outer tips of each category spoke
+    # Category nameplates around the outer tips of each category spoke (de-overlapped per side).
     label_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     ld = ImageDraw.Draw(label_layer)
+    plates = []
     for cat in active_cats:
         cnodes = [n for n in nodes if n.category == cat.id and n.kind == "RUNE"]
         if not cnodes:
@@ -1322,14 +1325,34 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
         sw = ld.textlength(sub, font=fsub)
         pw = max(tw, sw) + 36
         lx = max(1030.0 + pw / 2, min(W - 60.0 - pw / 2, lx))
-        ly = max(195.0, min(H - 145.0, ly))
+        ly_max = 1450.0 if (era == "tree_v030" and lx + pw / 2 > 2300.0) else H - 145.0
+        ly = max(195.0, min(ly_max, ly))
         rx0 = tree_cx + math.cos(ang) * (outer_world + 45.0) * zoom
         ry0 = tree_cy + math.sin(ang) * (outer_world + 45.0) * zoom
-        ld.line([(rx0, ry0), (lx, ly + 2)], fill=rgba(cat.color, 110), width=1)
+        plates.append(dict(cat=cat, label=label, sub=sub, tw=tw, sw=sw, pw=pw, lx=lx, ly=ly,
+                           rx0=rx0, ry0=ry0, fname=fname, fsub=fsub,
+                           side=0 if lx < tree_cx else 1))
+    for side in (0, 1):
+        grp = sorted([pl for pl in plates if pl["side"] == side], key=lambda pl: pl["ly"])
+        min_gap = 84.0
+        lo, hi = 195.0, (1450.0 if (era == "tree_v030" and side == 1) else H - 145.0)
+        for k in range(1, len(grp)):
+            if grp[k]["ly"] < grp[k - 1]["ly"] + min_gap:
+                grp[k]["ly"] = grp[k - 1]["ly"] + min_gap
+        if grp and grp[-1]["ly"] > hi:
+            grp[-1]["ly"] = hi
+            for k in range(len(grp) - 2, -1, -1):
+                if grp[k]["ly"] > grp[k + 1]["ly"] - min_gap:
+                    grp[k]["ly"] = max(lo, grp[k + 1]["ly"] - min_gap)
+    for pl in plates:
+        cat, lx, ly, pw = pl["cat"], pl["lx"], pl["ly"], pl["pw"]
+        tw, sw = pl["tw"], pl["sw"]
+        ld.line([(pl["rx0"], pl["ry0"]), (lx, ly + 2)], fill=rgba(cat.color, 110), width=1)
         chamfer_rect(ld, (int(lx - pw / 2), int(ly - 32), int(lx + pw / 2), int(ly + 40)), 5,
-                     fill=(14, 12, 24, 225), outline=rgba(cat.color, 150), width=1)
-        ld.text((lx - tw / 2, ly - 27), label, font=fname, fill=rgba(mix_rgb(cat.color, 0xFFFFFF, 0.40), 255))
-        ld.text((lx - sw / 2, ly + 11), sub, font=fsub, fill=(200, 192, 218, 235))
+                     fill=(14, 12, 24, 235), outline=rgba(cat.color, 160), width=1)
+        ld.text((lx - tw / 2, ly - 27), pl["label"], font=pl["fname"],
+                fill=rgba(mix_rgb(cat.color, 0xFFFFFF, 0.40), 255))
+        ld.text((lx - sw / 2, ly + 11), pl["sub"], font=pl["fsub"], fill=(200, 192, 218, 235))
         ld.line([(lx - tw * 0.35, ly + 7), (lx + tw * 0.35, ly + 7)], fill=rgba(cat.color, 210), width=2)
     base.alpha_composite(label_layer)
 
@@ -1345,6 +1368,9 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
     else:
         draw_early_chrome(base, bank, fonts, tag, meta, len(runes), len(active_cats))
 
+    if tag == "v0.3.0":
+        assert len(runes) == 252 and len(nodes) == 265 and len(active_cats) == 12, (
+            f"v0.3.0 poster roster mismatch: {len(runes)} runes / {len(nodes)} nodes / {len(active_cats)} cats")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     base.convert("RGB").save(out_path, "PNG", optimize=True)
     print(f"Rendered {tag}: {out_path} ({out_path.stat().st_size / 1024:.0f} KiB, "
@@ -1451,20 +1477,22 @@ def draw_era_ornaments(
         draw_hud_chip(base, bank, fonts, W - 490, H - 250, 260, 64, "aegis", "Ready", 0x7CF79B, 1.0)
 
     elif era == "tree_v030":
-        hx, hy = 2160, 1556
-        f = fonts.get("sans", 19)
+        hx, hy = 2352, 1608
+        chamfer_rect(d, (hx - 14, hy - 36, W - 60, H - 78), 6,
+                     fill=(14, 12, 24, 242), outline=(255, 138, 92, 110), width=1)
+        f = fonts.get("sans", 18)
         d.text((hx, hy - 28), "ASCENDANT HUD · RELIC RIMS · TEMPO ×3/5 · PROC PULSES", font=f,
-               fill=(235, 226, 240, 235))
-        chamfer_rect(d, (hx, hy + 76, hx + 520, hy + 114), 6,
-                     fill=(20, 28, 34, 230), outline=(126, 232, 250, 200), width=1)
-        d.polygon([(hx + 20, hy + 95), (hx + 28, hy + 87), (hx + 36, hy + 95), (hx + 28, hy + 103)],
+               fill=(235, 226, 240, 240))
+        chamfer_rect(d, (hx, hy + 72, hx + 746, hy + 108), 6,
+                     fill=(20, 28, 34, 235), outline=(126, 232, 250, 200), width=1)
+        d.polygon([(hx + 18, hy + 90), (hx + 26, hy + 82), (hx + 34, hy + 90), (hx + 26, hy + 98)],
                   fill=(126, 232, 250, 255))
-        d.text((hx + 48, hy + 85), "285 Resonance    ·    12,450 Runic Coins    ·    Sets 1–3",
+        d.text((hx + 46, hy + 80), "285 Resonance    ·    12,450 Runic Coins    ·    Loadout Sets 1–3",
                font=fonts.get("sans", 18), fill=(206, 244, 252, 245))
         base.alpha_composite(layer)
-        draw_hud_chip(base, bank, fonts, hx, hy, 250, 62, "tempo", "3.2s · ×3/5", 0xB6A6FF, 0.53)
-        draw_hud_chip(base, bank, fonts, hx + 262, hy, 250, 62, "aegis_6", "14.0s", 0xFF8A5C, 0.72)
-        draw_hud_chip(base, bank, fonts, hx + 524, hy, 250, 62, "berserker", "Rage", 0xFF6B4A, 1.0)
+        draw_hud_chip(base, bank, fonts, hx, hy, 242, 60, "tempo", "3.2s · ×3/5", 0xB6A6FF, 0.53)
+        draw_hud_chip(base, bank, fonts, hx + 252, hy, 242, 60, "aegis_6", "14.0s", 0xFF8A5C, 0.72)
+        draw_hud_chip(base, bank, fonts, hx + 504, hy, 242, 60, "berserker", "Rage", 0xFF6B4A, 1.0)
         return
 
     elif era == "tree_v023":
@@ -1657,7 +1685,9 @@ def draw_detail_panel(
         max_tier = 7 if meta["era"] == "tree_v030" else 5
         gap_t = 6 if max_tier > 5 else 13
         chip_w = (838 - 44 - (max_tier - 1) * gap_t) / max_tier
-        ftier = fonts.get("sans", 16 if max_tier > 5 else 19)
+        ftier = fonts.get("sans", 19)
+        froman = fonts.get("serif", 15)
+        fname_t = fonts.get("sans", 13)
         chamfer_rect(d, (int(x0), int(y), int(x0 + 838), int(y + 118)), 6,
                      fill=(22, 18, 34, panel_a), outline=(106, 88, 144, 170), width=1)
         d.text((x0 + 22, y + 14), "LINEAGE TIERS & RARITY", font=fhead, fill=(239, 234, 247, 250))
@@ -1667,9 +1697,15 @@ def draw_detail_panel(
             col = RARITY_COLORS[lvl]
             chamfer_rect(d, (int(bx), int(by), int(bx + chip_w), int(by + 44)), 4,
                          fill=rgba(mix_rgb(col, 0x0F0D17, 0.82), 245), outline=rgba(col, 210), width=1)
-            lbl = f"{RARITY_ROMAN[lvl]} {RARITY_NAMES[lvl]}" if max_tier > 5 else f"{RARITY_ROMAN[lvl]} · {RARITY_NAMES[lvl]}"
-            d.text((bx + 9, by + (13 if max_tier > 5 else 10)), lbl, font=ftier,
-                   fill=rgba(mix_rgb(col, 0xFFFFFF, 0.25), 255))
+            tcol = rgba(mix_rgb(col, 0xFFFFFF, 0.25), 255)
+            if max_tier > 5:
+                rom, nam = RARITY_ROMAN[lvl], RARITY_NAMES[lvl]
+                rw = d.textlength(rom, font=froman)
+                nw = d.textlength(nam, font=fname_t)
+                d.text((bx + (chip_w - rw) / 2, by + 3), rom, font=froman, fill=tcol)
+                d.text((bx + (chip_w - nw) / 2, by + 23), nam, font=fname_t, fill=tcol)
+            else:
+                d.text((bx + 12, by + 10), f"{RARITY_ROMAN[lvl]} · {RARITY_NAMES[lvl]}", font=ftier, fill=tcol)
         y += 136
 
     cards = {
@@ -1812,12 +1848,12 @@ def draw_menu_chrome(
 
     # Right header pills: Runic Coins + Active count + ⚙
     fp = fonts.get("sans", 24)
-    if tag == "v0.3.0":
-        rx = W - 1016
-        chamfer_rect(d, (rx, 52, rx + 210, 104), 6, fill=(22, 32, 40, 235), outline=(126, 232, 250, 215), width=2)
-        d.polygon([(rx + 26, 78), (rx + 36, 68), (rx + 46, 78), (rx + 36, 88)], fill=(126, 232, 250, 255))
-        d.text((rx + 56, 64), "285 Resonance", font=fonts.get("sans", 22), fill=(198, 242, 252, 255))
     px = W - 790
+    if tag == "v0.3.0":
+        rx = px - 240
+        chamfer_rect(d, (rx, 52, rx + 224, 104), 6, fill=(22, 32, 40, 235), outline=(126, 232, 250, 215), width=2)
+        d.polygon([(rx + 26, 78), (rx + 36, 68), (rx + 46, 78), (rx + 36, 88)], fill=(126, 232, 250, 255))
+        d.text((rx + 54, 65), "285 Resonance", font=fonts.get("sans", 21), fill=(198, 242, 252, 255))
     chamfer_rect(d, (px, 52, px + 240, 104), 6, fill=(33, 26, 43, 230), outline=(240, 179, 90, 220), width=2)
     # Gold octagon coin pip
     pts = [(px + 28 + math.cos(math.pi / 8 + j * math.pi / 4) * 11,
@@ -1852,7 +1888,7 @@ def draw_menu_chrome(
     ff = fonts.get("sans", 21)
     stats = f"{rune_count} RUNES   ·   {cat_count} CATEGORIES   ·   {node_count} NODES"
     d.text((68, H - 50), stats, font=ff, fill=rgba(mix_rgb(meta["accent"], 0xFFFFFF, 0.35), 245))
-    hints = ("Drag: pan   ·   Wheel: zoom   ·   WASD: navigate   ·   /: search   ·   F: tier lens"
+    hints = ("Drag: pan  ·  Wheel: zoom  ·  F: fit  ·  /: search  ·  All/V+/VI+/VII: tier lens  ·  P: loadouts"
              if tag == "v0.3.0" else "Drag: pan   ·   Wheel: zoom   ·   WASD: navigate   ·   /: search")
     hw = d.textlength(hints, font=ff)
     d.text((W - 68 - hw, H - 50), hints, font=ff, fill=(170, 162, 190, 225))

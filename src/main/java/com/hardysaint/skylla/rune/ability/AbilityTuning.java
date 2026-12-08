@@ -16,7 +16,7 @@ import java.util.Set;
 /**
  * Immutable snapshot of server ability & activation tuning mirrored to clients in
  * {@link com.hardysaint.skylla.network.packet.S2CSyncEconomyPacket} so GUI stat lines, projectile notes,
- * activation buttons, HUD bars, and Sealed Rune tooltips display exact server numbers for all 120 runes.
+ * activation buttons, HUD bars, and Sealed Rune tooltips display exact server numbers for all 252 runes.
  *
  * <p>Server combat logic always reads {@link SkyllaConfig} directly; this snapshot exists purely for
  * presentation and preview. Decoded specs are defensively clamped by {@link RuneLevelSpec}.</p>

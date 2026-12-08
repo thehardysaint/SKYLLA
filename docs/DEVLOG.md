@@ -1075,3 +1075,81 @@ works without weakening any server-authoritative gameplay/economy rule.
     `skylla-0.2.5-forge-1.20.1.jar` (**1,027,864 B**), `skylla-0.2.5-forge-1.20.1.jar.sha256` (**100 B**),
     `skylla-v0.2.5-constellation.png` (**1,373,925 B**). `python3 tools/sync_release_art.py --tags v0.2.5` confirms
     live release body + poster parity at `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.5`.
+
+---
+
+## Milestone 13 — v0.3.0: Constellation Ascension (2026-12-06)
+
+- **Scope:** protocol **`8`**, player profile schema **`3`**, Sealed Rune item schema **`2`**, `mod_version=0.3.0`.
+  **252 runes** (12 categories × 36 families × I–VII; 144 Store-purchasable I–IV), **265 constellation nodes**
+  (1 Nexus + 12 category hubs + 252 runes), **7 chests**, **7 tome loot rules / 28 vanilla tables**,
+  **86 discovery JSONs**, **272-slot 576×612 atlas**, **1,620 `en_us.json` keys**, **139 Java classes**, **84 `@GameTest`s**.
+- **M1 — Roster & new mechanics:**
+  - `RuneRarity` gains `RELIC` (VI, `0xFF8A5C`) and `TRANSCENDENT` (VII, `0x9BF6FF`) with sort-order clamping;
+    `RuneCategories` adds `EMBER`, `CHRONOS`, `VOID`, `TIDE`; `RuneMechanic` + `RuneCatalog` register 12 new
+    I–VII families (`cinderwake`, `wildfire`, `phoenix`, `timewarp`, `rewind`, `tempo`, `singularity`, `nullveil`,
+    `eclipse`, `leviathan`, `undertow`, `springtide`) and extend all 24 legacy families to VI/VII with I–V untouched.
+  - `LeveledRuneAbility` + `RuneMath` implement all 12 mechanics (`cinderwakeBonus`, `leviathanDamage`,
+    `rewindRefund` capped at `RuneRewindTracker.BANK_CAP_FRACTION = 0.5`, `DEFAULT_DELAY_TICKS = 30L`,
+    `tempoBonusPercent`, `wouldBeAtOrBelowHealthPercent`, NaN-safe `amplifyDamage` ≤10,000%), backed by
+    `RuneTempoTracker` (UUID-keyed `STATES.remove(uuid, state)` on expiry) and `RuneRewindTracker`
+    (`RuneCooldowns.tryStart` BEFORE `schedule`, full-HP bank maturation + `rewindMatured` sync even at full HP).
+  - `RuneTriggerEffects` / `RuneProcService` emit server FX + event-driven `S2CRuneProcPacket` pulses (32-tick window).
+- **M2 — Resonance, Ascension & Attunement Sets:**
+  - `PlayerRuneProfile` schema `3` adds `resonance`, `totalResonanceEarned`, `totalResonanceSpent`,
+    once-per-rune keystone rebate ledger, and 3 sanitized `LoadoutPreset` slots; unknown rune IDs stay preserved;
+    admin `setResonance` adjusts balance without falsifying lifetime earned/spent counters.
+  - `[ascension]` server config + `AscensionRules` / `AscensionMath` / `AscensionService`:
+    Res `40 + base/div` (VI) & `120 + base/div` (VII); coins `max(1500, ceilTo25(35% × prereq ref))` (MAX-safe);
+    ordered blockers `UNKNOWN_RUNE → DISABLED → INVALID_TIER → RUNE_DISABLED → ALREADY_OWNED → HIGHER_TIER_OWNED →
+    MISSING_PREREQUISITE → INSUFFICIENT_BOTH → INSUFFICIENT_COINS → INSUFFICIENT_RESONANCE → READY`;
+    atomic dual-currency commit **keeping the prerequisite tier**; single keystone rebate per unlock path (`+10/+25/+60`).
+  - `TomeService.decipher` credits coin salvage + tier-scaled Resonance (`4/6/10/16/30/50/90` @35%) in ONE mutation/sync;
+    `ChestService` grants `chestResonance(price, 3%)` (`+96` Relic / `+225` Transcendent) **only on rune unlock**.
+  - `LoadoutMath` / `LoadoutPreview` resolve highest owned+enabled tier per saved family within active cap
+    (`RuneLoadout::compareIds` tie-break); cap `0` / `NO_USABLE_RUNES` / `ACTIVATION_NOT_REQUIRED` leave loadout unmutated;
+    `LoadoutPreset.decode` retains raw saved slot for accurate UI diffs; `S2CSyncProfilePacket` sanitizes before counting.
+- **M3 — Wire & commands:** protocol `"8"` adds id 8 `C2SAscendRunePacket` (4-tick limit), id 9
+  `C2SLoadoutPresetPacket` (`SAVE`/`APPLY`/`CLEAR`, 3-tick limit), id 10 `S2CRuneProcPacket`; `AbilityTuning`
+  widens to 9 components (7/8-arg decode compat → `-1`); `S2CSyncRuneStatusPacket` carries packed 3×21-bit
+  non-negative `RuneGaugeMath` gauges + clamped tick maps; `S2CChestOpenedPacket` adds `resonanceEarned` (6-arg compat → 0).
+  C2S rate-limit maps clear on disconnect; client status/proc caches clear on logout. `/skylla rune ascend`,
+  `/skylla loadout save|apply|clear <1..3>`, and `/skylla resonance get|give|take|set` join `/skylla`.
+- **M4 — Organic tree & Inspector:** `OrganicTreeLayout` + `SkillTreeGraph` + `SkillTreeEdge` (`TRUNK`, `BRANCH`,
+  `ASCENSION`, `CONVERGENCE`) grow 265 nodes within `MAX_COORD = 6400` (`TreeCamera.MIN_ZOOM = 0.06`);
+  `TreeViewFilter` cycles `ALL → V+ → VI+ → VII` via the canvas tier-lens button (`F` stays Fit / Focus Category);
+  `RuneInspectorPanel` adds a 7-pip track + `AscensionPreview` cost/blocker block & `Ascend` action;
+  `LoadoutPresetPopover` (`P`, Active Runes ▾ / right-click, `Ctrl+1..3` quick apply) previews attuned/+add/−remove/unavailable;
+  `RuneMenuScreen` adds the ◆ Resonance header pill & `flushPendingSave` on close; `SkillTreeView` gates coronae on J1
+  detail and zeroes `dashPhase` under Reduced Motion.
+- **M5 — HUD, shell & lifecycle:** `HudLayoutMath` raises `MAX_MAX_CHIPS = 16`, adds `Skin` (`ABYSSAL`/`PRISM`/`RELIC`),
+  `WalletMode` (`OFF`/`ON_CHANGE`/`ALWAYS`) with rect-accurate `(x,y,w,h)` `walletRect`, `procFlashStrength`
+  (`age < -40 || age >= 32 || NaN → 0`) & `procScaleBump`; `RuneLiveStatus` orders `STACKS` / `BANK` (before `COOLDOWN`);
+  `SettingsPopover` adds Ascend preset, Relic VI + Tempo preview badges, skin/rim/proc/wallet controls;
+  `SkyllaHudOverlay` renders `×N/max` Tempo stacks, `♥` Rewind banks, proc flashes, rarity rims, hold-`Left Alt` details,
+  and caption-scaled wallet inside the v0.2.5 throttled error/scissor boundary.
+- **M6 — Assets, datapacks & gates:**
+  - `generate_datapacks_v021.py` → 7 chests (Relic Cache 3,200c / 60% dup / 91.55% rune; Transcendent Vault 7,500c /
+    65% dup / 89.51% rune / ~1.40% VII; all 5 original pools widened to 36 families: 62.11% / 73.17% / 78.84% / 95.19% /
+    100%), 7 loot rules across 28 vanilla tables (+ Village Sanctuaries 6% ×4 & Ocean Depths 12% ×4, rare VI in End/Ancient),
+    86 discovery rules (36 adv + 34 kill base-I + 12 V + 4 VI; boss fallback remains II–V `40/25/20/6`).
+  - `generate_lang_v021.py` → 1,620 keys (chest Resonance wording states rune-unlock-only).
+  - `generate_v021_icons.py` + `generate_tree_textures.py` → 252 rune PNGs (**121 legacy PNGs SHA-256 identical** to v0.2.5;
+    VI/VII rarity rims over 36 glyphs), 7 chest sprites, 14 tree sprites; 272-slot 576×612 atlas.
+  - `check_static.py` & `verify_release_jar.py` updated for 36 families / 252 runes / 12 categories / ≥1,600 lang keys /
+    new pure-math & core classes; `SkyllaGameTests` grows 68 → **84** (16 `v30_*` tests + updated fixtures: admin
+    `setResonance` lifetime `130L`, `ClientRuneStatusCache.clear()` before idle Tempo inspect); both workflows `--expected 84`.
+- **Release art & docs:**
+  - `render_release_trees.py` + `sync_release_art.py` + `release-art-backfill.yml` add `v0.3.0` (`tree_v030`,
+    120-step exact-port `build_graph_v030`, VI/VII coronae & `CONVERGENCE` webs, de-overlapped 12-cat nameplates,
+    two-line I–VII rarity key, Resonance header pill, framed Ascendant HUD dock).
+  - Render audit caught `parse_runes` counting only `new RuneLevelSpec(` — `lifesteal` & `stoneguard` use the
+    `spec(lvl, power)` shorthand, yielding 240 runes / 253 nodes; parser now reads both forms and **asserts
+    `252 runes / 265 nodes / 12 categories`**. Footer corrected to actual keybinds (`F: fit`, `All/V+/VI+/VII: tier lens`,
+    `P: loadouts`). Poster committed at `releases/v0.3.0/constellation.png` (3200×1800) and embedded via
+    `sync_release_art.py --tags v0.3.0 --update-notes-files`.
+  - `README.md`, `docs/CURSEFORGE.md`, and `releases/v0.3.0/release-notes.md` updated against shipped code/lang/JSONs
+    (12-family mechanics verified in `LeveledRuneAbility`, exact chest odds, protocol `8` / schema `3` upgrade steps).
+- **Local gates (pre-push):** `python3 tools/check_static.py` PASS (139 classes); `git diff --check` clean;
+  104 resource JSONs parse; 121/121 legacy rune PNG hashes unchanged; poster renders 252 runes / 265 nodes at 3200×1800.
+- **v0.3.0 CI & publication:** pending GitHub Actions run IDs (recorded below after PR, merge, and tag release complete).
