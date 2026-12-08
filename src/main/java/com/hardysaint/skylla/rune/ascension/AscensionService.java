@@ -148,7 +148,7 @@ public final class AscensionService {
             case INSUFFICIENT_COINS, INSUFFICIENT_RESONANCE, INSUFFICIENT_BOTH -> ChatFormatting.GOLD;
             default -> ChatFormatting.RED;
         };
-        player.displayClientMessage(describe(def, quote, runeName).withStyle(color), true);
+        player.displayClientMessage(describe(def, quote, runeName).copy().withStyle(color), true);
     }
 
     /** Exact-arity status component shared by server feedback and client Inspector previews. */

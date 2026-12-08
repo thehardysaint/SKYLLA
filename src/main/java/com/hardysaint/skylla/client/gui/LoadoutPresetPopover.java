@@ -53,17 +53,17 @@ public final class LoadoutPresetPopover {
             int accent = SLOT_COLORS[(slot - 1) % SLOT_COLORS.length];
             RuneMenuButton apply = new RuneMenuButton(0, 0, 38, 15,
                     Component.translatable("gui.skylla.loadout.apply"), accent,
-                    () -> send(s, C2SLoadoutPresetPacket.Action.APPLY));
+                    () -> request(s, C2SLoadoutPresetPacket.Action.APPLY));
             apply.tooltip(() -> slotTooltip(s, true));
             RuneMenuButton save = new RuneMenuButton(0, 0, 36, 15,
                     Component.translatable("gui.skylla.loadout.save"), RuneTheme.COIN_GOLD,
-                    () -> send(s, C2SLoadoutPresetPacket.Action.SAVE));
+                    () -> request(s, C2SLoadoutPresetPacket.Action.SAVE));
             save.tooltip(() -> List.of(
                     Component.translatable("gui.skylla.loadout.save_tip", s).withStyle(ChatFormatting.GOLD),
                     Component.translatable("gui.skylla.loadout.save_tip_count",
                             host.profile().activeRunes().size()).withStyle(ChatFormatting.GRAY)));
             RuneMenuButton clear = new RuneMenuButton(0, 0, 15, 15, Component.literal("×"),
-                    RuneTheme.DANGER, () -> send(s, C2SLoadoutPresetPacket.Action.CLEAR));
+                    RuneTheme.DANGER, () -> request(s, C2SLoadoutPresetPacket.Action.CLEAR));
             clear.tooltip(Component.translatable("gui.skylla.loadout.clear_tip", s));
             slots.add(new SlotWidgets(s, apply, save, clear));
         }

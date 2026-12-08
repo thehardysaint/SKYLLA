@@ -817,7 +817,7 @@ public final class RuneInspectorPanel {
                 .withStyle(ChatFormatting.GOLD));
         lines.add(Component.translatable("gui.skylla.ascend.keep_prereq").withStyle(ChatFormatting.DARK_GRAY));
         lines.add(com.hardysaint.skylla.rune.ascension.AscensionService.describe(target, q, targetName)
-                .withStyle(q.canAscend() ? ChatFormatting.GREEN : ChatFormatting.RED));
+                .copy().withStyle(q.canAscend() ? ChatFormatting.GREEN : ChatFormatting.RED));
         return List.copyOf(lines);
     }
 
