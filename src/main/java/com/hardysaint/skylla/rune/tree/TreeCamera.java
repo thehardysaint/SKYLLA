@@ -246,6 +246,21 @@ public final class TreeCamera {
         if (!dragging) {
             x += velocityX * dt;
             y += velocityY * dt;
+            // Project onto the rim and cancel outward radial velocity at the exact sub-step crossing:
+            // with a wide soft band, applySpring + smoothing below can otherwise pull x back inside
+            // HARD_RADIUS before clampToHardBounds() runs, leaving outward fling velocity alive.
+            double inertiaR = Math.hypot(x, y);
+            if (inertiaR > HARD_RADIUS) {
+                double nx = x / inertiaR;
+                double ny = y / inertiaR;
+                double outward = velocityX * nx + velocityY * ny;
+                if (outward > 0.0D) {
+                    velocityX -= outward * nx;
+                    velocityY -= outward * ny;
+                }
+                x = nx * HARD_RADIUS;
+                y = ny * HARD_RADIUS;
+            }
             double decay = Math.exp(-INERTIA_DECAY * dt);
             velocityX *= decay;
             velocityY *= decay;

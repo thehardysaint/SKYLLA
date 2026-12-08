@@ -39,15 +39,15 @@ public final class RuneGaugeMath {
     }
 
     public static int value(final long packed) {
-        return (int) (packed & 0x1F_FFFFL);
+        return packed <= 0L ? 0 : (int) (packed & 0x1F_FFFFL);
     }
 
     public static int maxValue(final long packed) {
-        return (int) ((packed >>> 21) & 0x1F_FFFFL);
+        return packed <= 0L ? 0 : (int) ((packed >>> 21) & 0x1F_FFFFL);
     }
 
     public static int windowTicks(final long packed) {
-        return (int) ((packed >>> 42) & 0x1F_FFFFL);
+        return packed <= 0L ? 0 : (int) ((packed >>> 42) & 0x1F_FFFFL);
     }
 
     public static long tempo(final int stacks, final int maxStacks, final long windowRemaining) {

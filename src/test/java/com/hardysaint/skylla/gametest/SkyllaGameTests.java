@@ -746,12 +746,20 @@ public final class SkyllaGameTests {
         helper.assertTrue(mythical.duplicateCashbackPercent() == 50, "Duplicate refund must default to 50%");
         ChestTier relic = ChestService.getTier(Skylla.id("relic")).orElseThrow();
         ChestTier transcendent = ChestService.getTier(Skylla.id("transcendent")).orElseThrow();
-        helper.assertTrue(relic.cashback0Weight() == 0 && relic.cashback20Weight() == 0 && relic.cashback50Weight() == 0
-                        && relic.duplicateCashbackPercent() == 60,
-                "Relic Cache must guarantee a rune roll with 60% duplicate refund");
-        helper.assertTrue(transcendent.cashback0Weight() == 0 && transcendent.cashback20Weight() == 0
-                        && transcendent.cashback50Weight() == 0 && transcendent.duplicateCashbackPercent() == 65,
-                "Transcendent Vault must guarantee a rune roll with 65% duplicate refund");
+        helper.assertTrue(relic.cashback0Weight() == 6 && relic.cashback20Weight() == 8 && relic.cashback50Weight() == 10
+                        && relic.duplicateCashbackPercent() == 60
+                        && relic.totalRuneWeight() == 260L && relic.totalWeight() == 284L
+                        && ChestService.effectiveTotalWeight(relic) == 284L,
+                "Relic Cache must roll 260/284 (~91.55%) runes, 6/8/10 cashback bands & 60% duplicate refund");
+        long vaultRuneWeight = transcendent.runeWeights().values().stream().mapToLong(Integer::longValue).sum();
+        long vaultSevenWeight = transcendent.runeWeights().entrySet().stream()
+                .filter(e -> RuneCatalog.levelOf(e.getKey()) == 7).mapToLong(java.util.Map.Entry::getValue).sum();
+        helper.assertTrue(transcendent.cashback0Weight() == 10 && transcendent.cashback20Weight() == 10
+                        && transcendent.cashback50Weight() == 10 && transcendent.duplicateCashbackPercent() == 65
+                        && vaultRuneWeight == 256L && vaultSevenWeight == 4L
+                        && transcendent.totalRuneWeight() == 256L && transcendent.totalWeight() == 286L
+                        && ChestService.effectiveTotalWeight(transcendent) == 286L,
+                "Transcendent Vault must roll 256/286 (~89.51%) runes incl. 4/286 (~1.40%) VII & 65% duplicate refund");
         helper.assertTrue(transcendent.runeWeights().keySet().stream().allMatch(id -> RuneCatalog.levelOf(id) >= 5),
                 "Transcendent Vault must only roll Mythical V+ runes");
 
@@ -924,7 +932,8 @@ public final class SkyllaGameTests {
             runePkt.encode(buf);
             S2CChestOpenedPacket runeDecoded = S2CChestOpenedPacket.decode(buf);
             helper.assertTrue(runeDecoded.runeUnlocked() && SkyllaRunes.SHURA_ID.equals(runeDecoded.runeId())
-                    && runeDecoded.cashbackPercent() == -1, "Rune reveal packet round-trip failed");
+                    && runeDecoded.cashbackPercent() == -1 && runeDecoded.resonanceGranted() == 0L,
+                    "Rune reveal packet round-trip failed");
 
             S2CChestOpenedPacket dupPkt = S2CChestOpenedPacket.fromOutcome(
                     arcaneId, ChestOutcome.cashback(275L, 50, true));
@@ -941,9 +950,11 @@ public final class SkyllaGameTests {
             buf.writeLong(0L);
             buf.writeVarInt(-1);
             buf.writeBoolean(false);
+            buf.writeVarLong(0L);
             S2CChestOpenedPacket guarded = S2CChestOpenedPacket.decode(buf);
-            helper.assertTrue(!guarded.runeUnlocked() && guarded.runeId() == null,
-                    "Malformed reveal packet must degrade safely");
+            helper.assertTrue(!guarded.runeUnlocked() && guarded.runeId() == null
+                            && guarded.resonanceGranted() == 0L && buf.readableBytes() == 0,
+                    "Malformed v8 reveal packet must degrade safely");
 
             S2CSyncEconomyPacket sync = EconomyService.createEconomySyncPacket();
             sync.encode(buf);
@@ -3054,8 +3065,9 @@ public final class SkyllaGameTests {
                 "1-chip cap with overflow must collapse entirely into a single '+5' chip");
         helper.assertTrue(HudLayoutMath.visibleStatusSlots(10, 8) == 7 && HudLayoutMath.hiddenStatusCount(10, 8) == 3,
                 "8-chip cap must reserve 1 slot for '+3'");
-        helper.assertTrue(HudLayoutMath.clampMaxChips(-3) == 1 && HudLayoutMath.clampMaxChips(99) == 8,
-                "Max chips must clamp to [1, 8]");
+        helper.assertTrue(HudLayoutMath.clampMaxChips(-3) == 1 && HudLayoutMath.clampMaxChips(99) == HudLayoutMath.MAX_MAX_CHIPS
+                        && HudLayoutMath.MAX_MAX_CHIPS == 16,
+                "Max chips must clamp to [1, 16]");
         helper.assertTrue(HudLayoutMath.clampHudOpacityPercent(-10) == 0 && HudLayoutMath.clampHudOpacityPercent(140) == 100,
                 "HUD opacity percent must clamp to [0, 100]");
         helper.assertTrue(HudLayoutMath.clampMenuOpacityPercent(0) == 35 && HudLayoutMath.clampMenuOpacityPercent(150) == 100,
@@ -3240,16 +3252,24 @@ public final class SkyllaGameTests {
         fling.beginDrag();
         fling.dragBy(-400.0D, 0.0D, 0.016D);
         fling.endDrag(true);
-        // Frame 1 after release crosses HARD_RADIUS: position clamps to the wall and outward velocity is cancelled.
+        // Frame 1 after release crosses HARD_RADIUS: sub-step wall projection cancels outward radial velocity
+        // so soft spring + smoothing relax inward immediately (never exceeding HARD_RADIUS, never pinned).
         fling.step(0.016D, false);
         double wallR = Math.hypot(fling.x(), fling.y());
-        helper.assertTrue(Math.abs(wallR - TreeCamera.HARD_RADIUS) < 1.0E-6D,
-                "Strong outward fling must clamp exactly at HARD_RADIUS on the first step, got r=" + wallR);
-        // Cancelled outward velocity lets frame 2 spring inward immediately (without cancellation, vx*dt kept it pinned).
+        helper.assertTrue(wallR <= TreeCamera.HARD_RADIUS + 1.0E-6D && wallR < TreeCamera.HARD_RADIUS,
+                "Strong outward fling must stay inside HARD_RADIUS and relax inward on frame 1, got r=" + wallR);
         fling.step(0.016D, false);
         double afterWallR = Math.hypot(fling.x(), fling.y());
         helper.assertTrue(afterWallR < wallR - 1.0D,
                 "Outward velocity must be cancelled at the wall so soft spring pulls inward on frame 2 (r=" + afterWallR + ")");
+        double prevR = afterWallR;
+        for (int i = 0; i < 4; i++) {
+            fling.step(0.016D, false);
+            double nextR = Math.hypot(fling.x(), fling.y());
+            helper.assertTrue(nextR < prevR && nextR <= TreeCamera.HARD_RADIUS + 1.0E-6D,
+                    "Post-wall fling must keep relaxing inward without pinning (prev=" + prevR + ", next=" + nextR + ")");
+            prevR = nextR;
+        }
 
         // Separate camera pinned at the wall: reverse keyboard pan must respond on frame 1.
         TreeCamera pinned = new TreeCamera();
@@ -3869,21 +3889,36 @@ public final class SkyllaGameTests {
                         && !tp.isOwned(SkyllaRunes.AEGIS_ID),
                 "Lower-tier tome below owned V salvages without downgrading or adding keystone rebate");
 
-        // Transcendent Vault has zero empty-cashback weights and only V..VII runes: on a fresh profile every
-        // roll unlocks a new keystone, crediting keystone rebate + 3% chest Resonance (225) exactly once.
+        // Transcendent Vault rolls V..VII runes (256/286) against 10/10/10 cashback bands: retry funded fresh
+        // opens until a rune unlocks, verifying every non-unlock cashback band pays 0 Resonance along the way.
         ServerPlayer chestPlayer = mockPlayerAt(helper);
         PlayerRuneProfile cp = profileOf(helper, chestPlayer);
-        cp.setCoins(20_000L);
-        ChestOpenResult opened = ChestService.openChest(chestPlayer, Skylla.id("transcendent"));
-        helper.assertTrue(opened.status() == ChestOpenResult.Status.OPENED && opened.outcome() != null
-                        && opened.outcome().runeUnlocked() && opened.outcome().runeId() != null,
-                "Fresh Transcendent Vault open must unlock a rune: " + opened);
+        ResourceLocation vaultId = Skylla.id("transcendent");
+        ChestOpenResult opened = null;
+        for (int attempt = 0; attempt < 64; attempt++) {
+            ChestService.clearPlayer(chestPlayer.getUUID());
+            cp.setCoins(20_000L);
+            long resBeforeRoll = cp.resonance();
+            opened = ChestService.openChest(chestPlayer, vaultId);
+            helper.assertTrue(opened.status() == ChestOpenResult.Status.OPENED && opened.outcome() != null,
+                    "Funded Transcendent Vault open must resolve: " + opened);
+            if (opened.outcome().runeUnlocked()) {
+                break;
+            }
+            helper.assertTrue(!opened.outcome().duplicateRefund()
+                            && cp.resonance() == resBeforeRoll
+                            && cp.runicCoins() == 12_500L + opened.outcome().cashbackCoins(),
+                    "Empty Transcendent Vault cashback must refund its band and grant 0 Resonance: " + opened);
+            opened = null;
+        }
+        helper.assertTrue(opened != null && opened.outcome().runeUnlocked() && opened.outcome().runeId() != null,
+                "Transcendent Vault must unlock a rune within 64 funded rolls");
         int lvl = RuneCatalog.levelOf(opened.outcome().runeId());
         long expectedRes = com.hardysaint.skylla.rune.ascension.AscensionRules.keystoneUnlockBonus(lvl)
                 + SkyllaConfig.chestResonance(7500L);
         helper.assertTrue(lvl >= 5 && cp.resonance() == expectedRes && cp.runicCoins() == 12_500L,
-                "Transcendent Vault must charge 7500 and grant keystone(" + lvl + ") + 225 Res = " + expectedRes
-                        + ", got " + cp.resonance());
+                "Transcendent Vault rune unlock must charge 7500 and grant keystone(" + lvl + ") + 225 Res = "
+                        + expectedRes + ", got " + cp.resonance());
 
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
@@ -3903,6 +3938,7 @@ public final class SkyllaGameTests {
         } finally {
             buf.release();
         }
+        ChestService.clearPlayer(chestPlayer.getUUID());
         helper.succeed();
     }
 
@@ -4269,19 +4305,33 @@ public final class SkyllaGameTests {
             CombatEventHandler.onLivingDamage(new LivingDamageEvent(cow, melee, 4.0F));
             helper.assertTrue(Math.abs(cow.getHealth() - 196.0F) < EPS,
                     "Cinderwake I vs burning target must add +1.0 kindled bonus (2.5 total), hp=" + cow.getHealth());
-            ProfileService.setRuneActive(player, cinder1, false);
+            helper.assertTrue(ProfileService.setRuneActive(player, cinder1, false)
+                    == com.hardysaint.skylla.data.ActivationResult.DEACTIVATED, "Cinderwake I must deactivate");
             cow.clearFire();
+            helper.assertTrue(cow.getRemainingFireTicks() == 0, "clearFire must leave primary cow non-burning");
+            RuneCooldowns.clearPlayer(player.getUUID());
 
             ResourceLocation wild1 = SkyllaRunes.id("wildfire", 1);
             ProfileService.unlockRune(player, wild1, DiscoverySource.COMMAND);
-            ProfileService.setRuneActive(player, wild1, true);
+            helper.assertTrue(ProfileService.setRuneActive(player, wild1, true)
+                    == com.hardysaint.skylla.data.ActivationResult.ACTIVATED, "Wildfire I must activate");
+            var wildLoadout = com.hardysaint.skylla.rune.RuneLoadout.forProfile(
+                    PlayerProfileCapability.get(player).orElseThrow(), true).forPhase(
+                    com.hardysaint.skylla.rune.RuneLoadout.Phase.OFFENSIVE_HIT);
+            helper.assertTrue(wildLoadout.equals(java.util.List.of(wild1)),
+                    "Offensive loadout before Wildfire test must be [wildfire] only, got " + wildLoadout);
             bystander = helper.spawn(EntityType.COW, 2, 1, 2);
             bystander.setHealth(10.0F);
             cow.setHealth(200.0F);
             cow.invulnerableTime = 0;
             CombatEventHandler.onLivingDamage(new LivingDamageEvent(cow, melee, 4.0F));
-            helper.assertTrue(bystander.getRemainingFireTicks() == 0 && RuneCooldowns.isReady(player, Skylla.id("wildfire")),
-                    "Wildfire must not start cooldown against a non-burning primary target");
+            helper.assertTrue(bystander.getRemainingFireTicks() == 0 && Math.abs(bystander.getHealth() - 10.0F) < EPS,
+                    "Non-burning primary must not splash bystander (bystanderFire=" + bystander.getRemainingFireTicks()
+                            + ", bystanderHp=" + bystander.getHealth() + ", cowFire=" + cow.getRemainingFireTicks() + ")");
+            helper.assertTrue(RuneCooldowns.isReady(player, Skylla.id("wildfire")),
+                    "Wildfire must not start cooldown against a non-burning primary target (cowFire="
+                            + cow.getRemainingFireTicks() + ", cd=" + RuneCooldowns.remaining(player, Skylla.id("wildfire"))
+                            + ", active=" + wildLoadout + ")");
             cow.setSecondsOnFire(5);
             cow.invulnerableTime = 0;
             bystander.invulnerableTime = 0;
@@ -4720,12 +4770,18 @@ public final class SkyllaGameTests {
                 }
             }
         }
-        helper.assertTrue(vanillaAdvChecked >= 36, "Every built-in family advancement must resolve on server");
+        helper.assertTrue(vanillaAdvChecked == 36,
+                "All 36 built-in family advancements must resolve on 1.20.1 server, got " + vanillaAdvChecked);
+        java.util.Set<ResourceLocation> fallbackOnly = java.util.Set.of(Skylla.id("lifesteal"), Skylla.id("shura"));
         for (RuneFamily fam : RuneCatalog.families()) {
-            helper.assertTrue(killLevelOne.contains(fam.id()) && advLevelOne.contains(fam.id()),
-                    fam.id() + " must have both a level-I kill rule and a level-I advancement rule");
+            helper.assertTrue(advLevelOne.contains(fam.id()), fam.id() + " must have a level-I advancement rule");
+            helper.assertTrue(fallbackOnly.contains(fam.id()) || killLevelOne.contains(fam.id()),
+                    fam.id() + " must have a level-I kill rule (or undead/boss fallback for " + fallbackOnly + ")");
         }
-        helper.assertTrue(bossKeystones >= 14, "Expected 14 V/VI boss keystone rules, got " + bossKeystones);
+        helper.assertTrue(killLevelOne.size() == 34 && !killLevelOne.contains(Skylla.id("lifesteal"))
+                        && !killLevelOne.contains(Skylla.id("shura")),
+                "Expected 34 explicit level-I family kill hunts + 2 fallback families, got " + killLevelOne.size());
+        helper.assertTrue(bossKeystones == 16, "Expected 12 Mythical V + 4 Relic VI boss rules, got " + bossKeystones);
         helper.succeed();
     }
 

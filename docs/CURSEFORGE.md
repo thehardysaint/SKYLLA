@@ -158,7 +158,7 @@ You don't have to spend a single coin to complete your collection — **86 built
   - *Free the End* → Shura · *Dragon's Breath* → Soulbolt · *Totem of Undying* → Undying
   - *Hero of the Village* → Execution · *How Did We Get Here?* → Bloodrush · *A Furious Cocktail* → Berserker
   - *Hidden in the Depths* → Stoneguard · *Beaconator* → Aegis · *A Throwaway Joke* → Thorns
-  - *Very Very Frightening* → Tempest · *Light as a Rabbit* → Frostbite · *Over-Overkill* → Sunder
+  - *Very Very Frightening* → Tempest · *Light as a Rabbit* → Frostbite · *Bullseye* → Sunder
   - *With Our Powers Combined!* → Venom · *Withering Heights* → Wither · *Sneak 100* → Blight
   - *Sniper Duel* → Deadeye · *Into Fire* → Frenzy · *Sky's the Limit* → Tailwind
   - *The City at the End of the Game* → Opener · *Serious Dedication* → Spellblade · *Adventuring Time* → Colossus

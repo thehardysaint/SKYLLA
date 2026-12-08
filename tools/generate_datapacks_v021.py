@@ -266,7 +266,7 @@ def generate_discovery() -> None:
         "thorns": "minecraft:adventure/throw_trident",
         "tempest": "minecraft:adventure/very_very_frightening",
         "frostbite": "minecraft:adventure/walk_on_powder_snow_with_leather_boots",
-        "sunder": "minecraft:adventure/overoverkill",
+        "sunder": "minecraft:adventure/bullseye",
         "venom": "minecraft:husbandry/froglights",
         "wither": "minecraft:nether/summon_wither",
         "blight": "minecraft:adventure/avoid_vibration",

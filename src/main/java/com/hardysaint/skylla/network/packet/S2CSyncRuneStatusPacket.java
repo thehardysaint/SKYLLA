@@ -71,7 +71,7 @@ public record S2CSyncRuneStatusPacket(
         }
         Map<ResourceLocation, Long> out = new LinkedHashMap<>();
         input.entrySet().stream()
-                .filter(e -> e.getKey() != null && e.getValue() != null
+                .filter(e -> e.getKey() != null && e.getValue() != null && e.getValue() > 0L
                         && com.hardysaint.skylla.rune.ability.RuneGaugeMath.value(e.getValue()) > 0)
                 .sorted(Map.Entry.comparingByKey(java.util.Comparator.comparing(ResourceLocation::toString)))
                 .limit(MAX_ENTRIES)
