@@ -3262,13 +3262,13 @@ public final class SkyllaGameTests {
         double afterWallR = Math.hypot(fling.x(), fling.y());
         helper.assertTrue(afterWallR < wallR - 1.0D,
                 "Outward velocity must be cancelled at the wall so soft spring pulls inward on frame 2 (r=" + afterWallR + ")");
-        double prevR = afterWallR;
+        double relaxR = afterWallR;
         for (int i = 0; i < 4; i++) {
             fling.step(0.016D, false);
             double nextR = Math.hypot(fling.x(), fling.y());
-            helper.assertTrue(nextR < prevR && nextR <= TreeCamera.HARD_RADIUS + 1.0E-6D,
-                    "Post-wall fling must keep relaxing inward without pinning (prev=" + prevR + ", next=" + nextR + ")");
-            prevR = nextR;
+            helper.assertTrue(nextR < relaxR && nextR <= TreeCamera.HARD_RADIUS + 1.0E-6D,
+                    "Post-wall fling must keep relaxing inward without pinning (prev=" + relaxR + ", next=" + nextR + ")");
+            relaxR = nextR;
         }
 
         // Separate camera pinned at the wall: reverse keyboard pan must respond on frame 1.
@@ -4316,7 +4316,7 @@ public final class SkyllaGameTests {
             helper.assertTrue(ProfileService.setRuneActive(player, wild1, true)
                     == com.hardysaint.skylla.data.ActivationResult.ACTIVATED, "Wildfire I must activate");
             var wildLoadout = com.hardysaint.skylla.rune.RuneLoadout.forProfile(
-                    PlayerProfileCapability.get(player).orElseThrow(), true).forPhase(
+                    profileOf(helper, player), true).forPhase(
                     com.hardysaint.skylla.rune.RuneLoadout.Phase.OFFENSIVE_HIT);
             helper.assertTrue(wildLoadout.equals(java.util.List.of(wild1)),
                     "Offensive loadout before Wildfire test must be [wildfire] only, got " + wildLoadout);
