@@ -84,6 +84,7 @@ public final class EconomyService {
 
         // Atomic on the server thread: coins already deducted; grant discovery + ownership together.
         profile.unlock(runeId);
+        com.hardysaint.skylla.data.ProfileService.grantKeystoneResonance(profile, definition);
         com.hardysaint.skylla.data.ProfileService.revealNextTier(profile, definition);
         if (SkyllaConfig.autoActivateOnUnlock() && SkyllaConfig.requireActivation()) {
             profile.setActive(runeId, true, SkyllaConfig.maxActiveRunes());

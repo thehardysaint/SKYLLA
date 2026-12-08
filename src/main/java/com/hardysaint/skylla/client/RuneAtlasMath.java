@@ -64,8 +64,8 @@ public final class RuneAtlasMath {
     public static ParsedIndex parse(final BufferedReader reader) throws IOException {
         int width = 576, height = 324, cell = 36, pad = 2, icon = 32;
         boolean headerSeen = false;
-        Map<ResourceLocation, ResourceLocation> ordered = new HashMap<>(160);
-        java.util.List<ResourceLocation> ids = new java.util.ArrayList<>(144);
+        Map<ResourceLocation, ResourceLocation> ordered = new HashMap<>(288);
+        java.util.List<ResourceLocation> ids = new java.util.ArrayList<>(272);
         String line;
         while ((line = reader.readLine()) != null) {
             String trimmed = line.trim();

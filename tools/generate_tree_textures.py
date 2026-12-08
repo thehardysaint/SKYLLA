@@ -163,6 +163,10 @@ def gen_category_emblems() -> None:
         "venom": ((124, 227, 139, 255), (222, 255, 214, 255)),
         "gale": ((158, 232, 226, 255), (234, 255, 252, 255)),
         "astral": ((244, 154, 194, 255), (255, 228, 242, 255)),
+        "ember": ((255, 138, 92, 255), (255, 226, 170, 255)),
+        "chronos": ((244, 214, 122, 255), (255, 246, 205, 255)),
+        "void": ((155, 123, 224, 255), (226, 206, 255, 255)),
+        "tide": ((94, 196, 232, 255), (210, 246, 255, 255)),
     }
     for name, (main, hi) in specs.items():
         img = Image.new("RGBA", (sz, sz), (0, 0, 0, 0))
@@ -234,7 +238,7 @@ def gen_category_emblems() -> None:
             for off, span in ((3.5, 8.5), (7.0, 6.0)):
                 d.arc((c - span * ss, c + (off - 4) * ss, c + span * ss, c + (off + 2) * ss),
                       start=195, end=345, fill=hi, width=max(2, int(1.1 * ss)))
-        else:
+        elif name == "astral":
             # Eight-point astral star inside a tilted planetary orbit.
             d.ellipse((c - 11.5 * ss, c - 4.5 * ss, c + 11.5 * ss, c + 4.5 * ss),
                       outline=main, width=max(2, int(1.2 * ss)))
@@ -247,6 +251,54 @@ def gen_category_emblems() -> None:
                           fill=main if k % 2 == 0 else hi)
             d.ellipse((c - 2.2 * ss, c - 2.2 * ss, c + 2.2 * ss, c + 2.2 * ss), fill=(30, 14, 26, 255))
             d.ellipse((c - 1.2 * ss, c - 1.2 * ss, c + 1.2 * ss, c + 1.2 * ss), fill=hi)
+        elif name == "ember":
+            # Triple-tongued phoenix flame cradling a white-hot ember core.
+            outer = [p(0, -12), p(3.5, -6.5), p(6.5, -9.0), p(9.5, -2.0), p(9.0, 4.5),
+                     p(5.0, 9.5), p(0, 11.0), p(-5.0, 9.5), p(-9.0, 4.5), p(-9.5, -1.5),
+                     p(-6.0, -6.5), p(-4.0, -2.5), p(-2.0, -7.5)]
+            d.polygon(outer, fill=(28, 12, 10, 255))
+            mid = [p(0.5, -9.0), p(3.5, -4.5), p(6.0, -6.0), p(7.5, -0.5), p(6.5, 4.5),
+                   p(3.5, 8.0), p(0, 9.0), p(-3.8, 7.8), p(-6.8, 4.0), p(-7.0, -0.5),
+                   p(-4.0, -3.5), p(-3.0, 0.5), p(-1.0, -4.5)]
+            d.polygon(mid, fill=main)
+            core = [p(1.0, -3.5), p(4.2, 1.5), p(3.0, 6.0), p(0, 7.2), p(-3.0, 5.5),
+                    p(-3.8, 2.0), p(-1.2, -1.5), p(-0.5, 2.0)]
+            d.polygon(core, fill=hi)
+        elif name == "chronos":
+            # Hourglass suspended inside an arc-broken chronal dial.
+            d.arc((c - 11.0 * ss, c - 11.0 * ss, c + 11.0 * ss, c + 11.0 * ss),
+                  start=-70, end=95, fill=main, width=max(2, int(1.4 * ss)))
+            d.arc((c - 11.0 * ss, c - 11.0 * ss, c + 11.0 * ss, c + 11.0 * ss),
+                  start=110, end=250, fill=hi, width=max(2, int(1.1 * ss)))
+            d.polygon([p(-6.0, -9.5), p(6.0, -9.5), p(6.0, -6.5), p(1.6, 0.0),
+                       p(6.0, 6.5), p(6.0, 9.5), p(-6.0, 9.5), p(-6.0, 6.5),
+                       p(-1.6, 0.0), p(-6.0, -6.5)], fill=(22, 18, 12, 255))
+            d.polygon([p(-4.5, -8.0), p(4.5, -8.0), p(0.8, -2.0), p(0.0, -0.8),
+                       p(-0.8, -2.0)], fill=hi)
+            d.polygon([p(-4.5, 8.0), p(4.5, 8.0), p(2.2, 4.8), p(0.0, 1.8), p(-2.2, 4.8)], fill=main)
+            d.polygon([p(0.0, -0.5), p(1.2, 3.2), p(-1.2, 3.2)], fill=hi)
+        elif name == "void":
+            # Eclipsed singularity disc inside a tilted violet accretion ring.
+            d.ellipse((c - 12.0 * ss, c - 4.8 * ss, c + 12.0 * ss, c + 4.8 * ss),
+                      outline=main, width=max(2, int(1.3 * ss)))
+            d.ellipse((c - 7.2 * ss, c - 7.2 * ss, c + 7.2 * ss, c + 7.2 * ss), fill=main)
+            d.ellipse((c - 5.4 * ss, c - 5.4 * ss, c + 5.4 * ss, c + 5.4 * ss), fill=(10, 7, 18, 255))
+            d.polygon([p(0, -4.2), p(1.4, -1.4), p(4.2, 0), p(1.4, 1.4),
+                       p(0, 4.2), p(-1.4, 1.4), p(-4.2, 0), p(-1.4, -1.4)], fill=hi)
+        else:
+            # Abyssal tide trident crest over a curling leviathan wave.
+            wave = [p(-11.0, 5.5), p(-7.5, 1.5), p(-3.0, 0.5), p(1.5, 2.5), p(5.5, 5.5),
+                    p(9.5, 5.0), p(11.0, 2.5), p(10.5, 7.5), p(5.5, 10.0), p(-1.0, 10.0),
+                    p(-7.5, 8.5)]
+            d.polygon(wave, fill=(10, 20, 30, 255))
+            inner_wave = [p(-9.5, 6.0), p(-6.5, 3.0), p(-3.0, 2.5), p(1.0, 4.0), p(5.0, 7.0),
+                          p(8.5, 6.8), p(6.0, 8.5), p(-1.0, 8.8), p(-6.5, 7.5)]
+            d.polygon(inner_wave, fill=main)
+            d.polygon([p(-6.5, -9.5), p(-3.5, -4.5), p(-1.2, -5.5), p(-1.2, -11.0),
+                       p(1.2, -11.0), p(1.2, -5.5), p(3.5, -4.5), p(6.5, -9.5),
+                       p(5.5, -2.0), p(1.2, -1.0), p(1.2, 3.0), p(-1.2, 3.0),
+                       p(-1.2, -1.0), p(-5.5, -2.0)], fill=main)
+            d.polygon([p(-0.5, -9.5), p(0.5, -9.5), p(0.5, 1.5), p(-0.5, 1.5)], fill=hi)
 
         out = img.resize((32, 32), Image.Resampling.LANCZOS)
         out.save(CAT_DIR / f"{name}.png")
@@ -494,6 +546,111 @@ def gen_corona_spikes() -> None:
     supersample_mask(128, 3, alpha).save(TREE_DIR / "corona_spikes.png")
 
 
+def gen_corona_relic() -> None:
+    """128x128 Relic-VI solar corona: 12 curved flame petals + ember bead ring around an open center."""
+    petals = []
+    for k in range(12):
+        base = k * math.tau / 12.0
+        tip_r = 61.5 if k % 2 == 0 else 55.5
+        petals.append((base, 37.5, tip_r, 5.2 if k % 2 == 0 else 3.6, 0.22))
+
+    def alpha(dx: float, dy: float) -> float:
+        r = math.hypot(dx, dy)
+        if r < 34.5 or r > 62.8:
+            return 0.0
+        ang = math.atan2(dy, dx)
+        a = _stroke_alpha(abs(r - 37.2), 0.95)
+        # Inner scalloped flame collar.
+        collar = 40.0 + 1.4 * (0.5 + 0.5 * math.cos(ang * 24.0))
+        if 37.5 <= r <= collar:
+            a = max(a, 0.75 * min(1.0, (collar - r) / 0.9 + 0.25))
+        for base, r0, r1, w0, twist in petals:
+            # Curved petal: angle sweeps slightly outward like a solar prominence.
+            if r < r0 - 0.5 or r > r1 + 0.5:
+                continue
+            t = min(1.0, max(0.0, (r - r0) / (r1 - r0)))
+            ca = base + twist * (t * t)
+            da = (ang - ca + math.pi) % math.tau - math.pi
+            perp = abs(da) * r
+            width = w0 * (math.sin(math.pi * min(0.98, t * 0.85 + 0.12)) ** 0.9) * (1.0 - 0.35 * t)
+            if perp <= width + 0.6:
+                a = max(a, _stroke_alpha(perp - width * 0.45, max(0.3, width * 0.45)) * (1.0 - 0.25 * t))
+        # Twelve ember beads at r=43.5 between petals.
+        for k in range(12):
+            ba = (k + 0.5) * math.tau / 12.0
+            bx, by = math.cos(ba) * 43.5, math.sin(ba) * 43.5
+            if abs(dx - bx) <= 2.2 and abs(dy - by) <= 2.2:
+                d = math.hypot(dx - bx, dy - by)
+                a = max(a, _stroke_alpha(d, 1.05))
+        return min(1.0, a)
+
+    supersample_mask(128, 3, alpha).save(TREE_DIR / "corona_relic.png")
+
+
+def gen_corona_transcendent() -> None:
+    """128x128 Transcendent-VII celestial starburst: 6 long lances + 6 short prisms + {6/2} hexagram."""
+    lances = [(k * math.tau / 12.0, 38.0, 62.5 if k % 2 == 0 else 52.0,
+               3.4 if k % 2 == 0 else 2.2) for k in range(12)]
+    hexa_tris = []
+    for offset in (0.0, math.pi / 3.0):
+        pts = [(math.cos(offset + j * math.tau / 3.0) * 49.0,
+                math.sin(offset + j * math.tau / 3.0) * 49.0) for j in range(3)]
+        hexa_tris.extend((pts[j][0], pts[j][1], pts[(j + 1) % 3][0], pts[(j + 1) % 3][1]) for j in range(3))
+
+    def alpha(dx: float, dy: float) -> float:
+        r = math.hypot(dx, dy)
+        if r < 34.0 or r > 63.5:
+            return 0.0
+        a = _stroke_alpha(abs(r - 37.5), 0.65) * 0.85
+        a = max(a, _stroke_alpha(abs(r - 40.5), 0.45) * 0.55)
+        for x0, y0, x1, y1 in hexa_tris:
+            if abs(dx - (x0 + x1) * 0.5) > 26 or abs(dy - (y0 + y1) * 0.5) > 26:
+                continue
+            a = max(a, _stroke_alpha(_seg_dist(dx, dy, x0, y0, x1, y1), 0.55) * 0.70)
+        for rang, r0, r1, w0 in lances:
+            ca, sa = math.cos(rang), math.sin(rang)
+            along = dx * ca + dy * sa
+            if along < r0 or along > r1 + 0.5:
+                continue
+            perp = abs(-dx * sa + dy * ca)
+            t = (along - r0) / (r1 - r0)
+            # Diamond-lance profile: widens slightly then tapers to a needle tip.
+            prof = math.sin(math.pi * min(1.0, t * 0.85 + 0.15)) if t < 0.35 else (1.0 - t) / 0.65
+            width = w0 * max(0.0, prof)
+            if perp <= width + 0.5:
+                a = max(a, _stroke_alpha(perp - width * 0.4, max(0.25, width * 0.5)) * (1.0 - 0.2 * t))
+        return min(1.0, a)
+
+    supersample_mask(128, 3, alpha).save(TREE_DIR / "corona_transcendent.png")
+
+
+def gen_ring_keystone() -> None:
+    """64x64 ascended double-octagon keystone rim with four cardinal lozenge studs."""
+    def alpha(dx: float, dy: float) -> float:
+        d = oct_dist(dx, dy)
+        ax, ay = abs(dx), abs(dy)
+        a = 0.0
+        if 26.0 <= d <= 30.6:
+            a = 1.0
+        elif 22.8 <= d <= 24.2:
+            a = 0.85
+        # Cardinal diamond studs protruding to r=31.8 on both axes.
+        for cx, cy in ((0.0, 29.0), (0.0, -29.0), (29.0, 0.0), (-29.0, 0.0)):
+            if abs(dx - cx) <= 3.6 and abs(dy - cy) <= 3.6:
+                md = abs(dx - cx) + abs(dy - cy)
+                if md <= 3.2:
+                    a = max(a, min(1.0, 3.2 - md + 0.6))
+        return a
+
+    def color(dx: float, dy: float) -> tuple[int, int, int]:
+        d = oct_dist(dx, dy)
+        if d > 29.5 or d < 23.6:
+            return (185, 185, 198)
+        return (255, 255, 255) if dx + dy < 4 else (214, 214, 228)
+
+    supersample_mask(64, 4, alpha, color).save(TREE_DIR / "ring_keystone.png")
+
+
 def gen_rune_reticle() -> None:
     """64x64 precision selection reticle: four octagonal corner brackets + cardinal diamond ticks."""
     corners: list[tuple[float, float, float, float]] = []
@@ -557,9 +714,12 @@ def main() -> None:
     gen_star_dust()
     gen_halo_rune()
     gen_corona_spikes()
+    gen_corona_relic()
+    gen_corona_transcendent()
+    gen_ring_keystone()
     gen_rune_reticle()
     gen_vignette()
-    print("Generated 11 tree sprites + 8 category emblems.")
+    print("Generated 14 tree sprites + 12 category emblems.")
 
 
 if __name__ == "__main__":

@@ -75,6 +75,14 @@ public final class SkyllaConfig {
     private static final ForgeConfigSpec.LongValue TOME_MINIMUM_SALVAGE_COINS;
     private static final ForgeConfigSpec.BooleanValue TOME_ALLOW_DUPLICATE_SALVAGE;
 
+    private static final ForgeConfigSpec.BooleanValue ASCENSION_ENABLED;
+    private static final ForgeConfigSpec.IntValue ASCENSION_RELIC_RESONANCE_BASE;
+    private static final ForgeConfigSpec.IntValue ASCENSION_TRANSCENDENT_RESONANCE_BASE;
+    private static final ForgeConfigSpec.IntValue ASCENSION_FAMILY_PRICE_DIVISOR;
+    private static final ForgeConfigSpec.IntValue ASCENSION_COIN_PERCENT_OF_PREREQ;
+    private static final ForgeConfigSpec.LongValue ASCENSION_MIN_COINS;
+    private static final ForgeConfigSpec.IntValue ASCENSION_CHEST_RESONANCE_PERCENT;
+
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
 
@@ -97,13 +105,13 @@ public final class SkyllaConfig {
                 .comment("Send a chat announcement to a player when they discover or unlock a rune.")
                 .define("announceUnlocks", true);
         MAX_TOTAL_DAMAGE_REDUCTION_PERCENT = builder
-                .comment("Hard cap on combined rune damage reduction from all sources (Stoneguard, Aegis, Undying, "
+                .comment("Hard cap on combined rune damage reduction from all sources (Stoneguard, Aegis, Nullveil, Undying, "
                         + "etc.) so stacking defensive runes can never grant invulnerability.")
                 .defineInRange("maxTotalDamageReductionPercent", 80.0D, 50.0D, 90.0D);
         builder.pop();
 
-        builder.comment("Per-family rune tuning. Each family has levels I–V (Uncommon -> Mythical); "
-                + "powerMultiplier scales the primary effect magnitude of all five levels.").push("families");
+        builder.comment("Per-family rune tuning. Each family has levels I–VII (Uncommon -> Transcendent); "
+                + "powerMultiplier scales the primary effect magnitude of all seven levels.").push("families");
         for (RuneFamily family : RuneCatalog.families()) {
             builder.push(family.id().getPath());
             ForgeConfigSpec.BooleanValue enabled = builder
@@ -220,6 +228,32 @@ public final class SkyllaConfig {
                 .comment("Minimum Runic Coins awarded when salvaging a duplicate Sealed Rune (when percent > 0).")
                 .defineInRange("minimumSalvageCoins", 25L, 0L, 1_000_000_000L);
         builder.pop();
+        builder.pop();
+
+        builder.comment("v0.3.0 Resonance currency & Rune Ascension (V Mythical -> VI Relic -> VII Transcendent)")
+                .push("ascension");
+        ASCENSION_ENABLED = builder
+                .comment("Allow players to ascend an owned Mythical V / Relic VI rune to VI Relic / VII Transcendent "
+                        + "using Resonance + Runic Coins in the Rune Inspector.")
+                .define("enabled", true);
+        ASCENSION_RELIC_RESONANCE_BASE = builder
+                .comment("Base Resonance cost for V -> VI ascension (plus baseFamilyPrice / familyPriceDivisor).")
+                .defineInRange("relicResonanceBase", 40, 0, 100_000);
+        ASCENSION_TRANSCENDENT_RESONANCE_BASE = builder
+                .comment("Base Resonance cost for VI -> VII ascension (plus baseFamilyPrice / familyPriceDivisor).")
+                .defineInRange("transcendentResonanceBase", 120, 0, 1_000_000);
+        ASCENSION_FAMILY_PRICE_DIVISOR = builder
+                .comment("Divisor converting a family's base store price into extra Resonance (100 -> +1 per 100 base coins).")
+                .defineInRange("familyPriceDivisor", 100, 1, 10_000);
+        ASCENSION_COIN_PERCENT_OF_PREREQ = builder
+                .comment("Runic Coin cost as a percent of the prerequisite tier's effective reference price, rounded up to 25.")
+                .defineInRange("coinPercentOfPrereq", 35, 0, 500);
+        ASCENSION_MIN_COINS = builder
+                .comment("Minimum Runic Coin cost of any ascension before rounding to 25.")
+                .defineInRange("minCoins", 1500L, 0L, 1_000_000_000L);
+        ASCENSION_CHEST_RESONANCE_PERCENT = builder
+                .comment("Resonance earned from rune-yielding Rune Chest opens as a percent of chest price (min 1; 0 disables).")
+                .defineInRange("chestResonancePercent", 3, 0, 100);
         builder.pop();
 
         SERVER_SPEC = builder.build();
@@ -515,6 +549,35 @@ public final class SkyllaConfig {
             return 0L;
         }
         return Math.max(tomeMinimumSalvageCoins(), floorPercent(price, percent));
+    }
+
+    // ------------------------------------------------------------------ v0.3.0 · Ascension & Resonance
+
+    public static com.hardysaint.skylla.rune.ascension.AscensionRules ascensionRules() {
+        if (!SERVER_SPEC.isLoaded()) {
+            return com.hardysaint.skylla.rune.ascension.AscensionRules.DEFAULT;
+        }
+        return new com.hardysaint.skylla.rune.ascension.AscensionRules(
+                Boolean.TRUE.equals(ASCENSION_ENABLED.get()),
+                ASCENSION_RELIC_RESONANCE_BASE.get(),
+                ASCENSION_TRANSCENDENT_RESONANCE_BASE.get(),
+                ASCENSION_FAMILY_PRICE_DIVISOR.get(),
+                ASCENSION_COIN_PERCENT_OF_PREREQ.get(),
+                ASCENSION_MIN_COINS.get(),
+                ASCENSION_CHEST_RESONANCE_PERCENT.get());
+    }
+
+    public static boolean ascensionEnabled() {
+        return ascensionRules().enabled();
+    }
+
+    public static long chestResonance(final long chestPrice) {
+        return ascensionRules().chestResonance(chestPrice);
+    }
+
+    public static long tomeSalvageResonance(final int level) {
+        return com.hardysaint.skylla.rune.ascension.AscensionRules.tomeSalvageResonance(
+                level, tomeSalvagePercentOfStorePrice());
     }
 
     private static long floorPercent(final long price, final int percent) {

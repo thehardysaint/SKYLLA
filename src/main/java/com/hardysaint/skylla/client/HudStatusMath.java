@@ -84,6 +84,31 @@ public final class HudStatusMath {
     }
 
     /**
+     * v0.3.0 proc-flash envelope in [0, 1]: full strength for the first 25% of the window, then smooth
+     * quadratic fade to zero. Future timestamps within 40 ticks (sync skew) count as fresh; large clock
+     * regressions (dimension/world change) suppress stale pulses.
+     */
+    public static double procFlashStrength(
+            final long procGameTime, final double currentGameTime, final long windowTicks) {
+        if (procGameTime < 0L || windowTicks <= 0L || Double.isNaN(currentGameTime)) {
+            return 0.0D;
+        }
+        double age = currentGameTime - (double) procGameTime;
+        if (age < -40.0D || age >= (double) windowTicks) {
+            return 0.0D;
+        }
+        if (age <= 0.0D) {
+            return 1.0D;
+        }
+        double t = age / (double) windowTicks;
+        if (t <= 0.25D) {
+            return 1.0D;
+        }
+        double fade = 1.0D - (t - 0.25D) / 0.75D;
+        return Math.max(0.0D, Math.min(1.0D, fade * fade));
+    }
+
+    /**
      * Specular top-edge alpha for a progress bar fill. Must never exceed the fill's own alpha and
      * must scale down with translucent fills (bug fix: fixed 140 alpha made fading bars flash opaque).
      */

@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:timewarp",
+  "entities": [
+    "minecraft:shulker"
+  ],
+  "chance_percent": 6.0
+}

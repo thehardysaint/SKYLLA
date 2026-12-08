@@ -32,7 +32,20 @@ public final class RuneTriggerEffects {
     private RuneTriggerEffects() {
     }
 
+    /** Legacy particle/sound hook without a HUD proc pulse (no concrete tier context). */
     public static void onProc(final RuneFamily family, final ServerPlayer player, final LivingEntity focus) {
+        onProcInternal(family, -1, player, focus);
+    }
+
+    /** Canonical hook: emits a tier-accurate rate-limited HUD proc pulse plus world feedback. */
+    public static void onProc(
+            final RuneFamily family, final int level, final ServerPlayer player, final LivingEntity focus) {
+        com.hardysaint.skylla.network.RuneProcService.noteProc(family, level, player);
+        onProcInternal(family, level, player, focus);
+    }
+
+    private static void onProcInternal(
+            final RuneFamily family, final int runeLevel, final ServerPlayer player, final LivingEntity focus) {
         if (!SkyllaConfig.showAbilityEffects() || !(player.level() instanceof ServerLevel level)) {
             return;
         }
@@ -140,9 +153,88 @@ public final class RuneTriggerEffects {
                 burst(level, ParticleTypes.ELECTRIC_SPARK, fx, fy, fz, 3, 0.15D, 0.02D);
                 sound(level, focus, SoundEvents.ILLUSIONER_CAST_SPELL, 0.25F, 1.7F);
             }
+            case CINDERWAKE -> {
+                burst(level, ParticleTypes.SMALL_FLAME, fx, fy, fz, 6, 0.2D, 0.02D);
+                burst(level, ParticleTypes.LAVA, fx, fy, fz, 2, 0.15D, 0.02D);
+                sound(level, focus, SoundEvents.FIRECHARGE_USE, 0.25F, 1.4F);
+            }
+            case WILDFIRE -> {
+                burst(level, ParticleTypes.FLAME, fx, fy, fz, 18, 0.45D, 0.03D);
+                burst(level, ParticleTypes.ASH, fx, fy + 0.3D, fz, 10, 0.4D, 0.02D);
+                sound(level, focus, SoundEvents.BLAZE_SHOOT, 0.4F, 1.1F);
+                actionbar(player, family, ChatFormatting.GOLD);
+            }
+            case PHOENIX -> {
+                burst(level, ParticleTypes.FLAME, fx, fy + 0.3D, fz, 24, 0.4D, 0.05D);
+                burst(level, ParticleTypes.TOTEM_OF_UNDYING, fx, fy + 0.2D, fz, 18, 0.35D, 0.3D);
+                sound(level, player, SoundEvents.FIREWORK_ROCKET_BLAST, 0.6F, 1.2F);
+                actionbar(player, family, ChatFormatting.GOLD);
+            }
+            case TIMEWARP -> {
+                burst(level, ParticleTypes.REVERSE_PORTAL, fx, fy, fz, 14, 0.3D, 0.05D);
+                burst(level, ParticleTypes.ENCHANT, fx, fy + 0.3D, fz, 8, 0.25D, 0.3D);
+                sound(level, player, SoundEvents.CHORUS_FRUIT_TELEPORT, 0.45F, 0.8F);
+                actionbar(player, family, ChatFormatting.LIGHT_PURPLE);
+            }
+            case REWIND -> {
+                burst(level, ParticleTypes.PORTAL, fx, fy + 0.4D, fz, 16, 0.3D, 0.3D);
+                sound(level, player, SoundEvents.ENDER_EYE_DEATH, 0.4F, 1.6F);
+                actionbar(player, family, ChatFormatting.AQUA);
+            }
+            case TEMPO -> {
+                burst(level, ParticleTypes.NOTE, fx, fy + 0.4D, fz, 2, 0.25D, 0.05D);
+                burst(level, ParticleTypes.ENCHANTED_HIT, fx, fy, fz, 4, 0.2D, 0.1D);
+                sound(level, focus, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.22F, 1.8F);
+            }
+            case SINGULARITY -> {
+                burst(level, ParticleTypes.REVERSE_PORTAL, fx, fy, fz, 24, 0.5D, 0.08D);
+                burst(level, ParticleTypes.SQUID_INK, fx, fy, fz, 10, 0.35D, 0.02D);
+                sound(level, focus, SoundEvents.ENDERMAN_TELEPORT, 0.45F, 0.6F);
+                actionbar(player, family, ChatFormatting.DARK_PURPLE);
+            }
+            case NULLVEIL -> {
+                burst(level, ParticleTypes.SQUID_INK, fx, fy + 0.3D, fz, 14, 0.35D, 0.02D);
+                burst(level, ParticleTypes.END_ROD, fx, fy + 0.3D, fz, 6, 0.25D, 0.02D);
+                sound(level, player, SoundEvents.ENDERMAN_TELEPORT, 0.45F, 1.3F);
+                actionbar(player, family, ChatFormatting.LIGHT_PURPLE);
+            }
+            case ECLIPSE -> {
+                burst(level, ParticleTypes.SQUID_INK, fx, fy + 0.4D, fz, 20, 0.45D, 0.03D);
+                burst(level, ParticleTypes.SOUL, fx, fy + 0.2D, fz, 12, 0.35D, 0.03D);
+                sound(level, player, SoundEvents.WARDEN_SONIC_BOOM, 0.25F, 1.4F);
+                actionbar(player, family, ChatFormatting.DARK_PURPLE);
+            }
+            case LEVIATHAN -> {
+                burst(level, ParticleTypes.BUBBLE, fx, fy, fz, 10, 0.3D, 0.05D);
+                burst(level, ParticleTypes.SPLASH, fx, fy, fz, 12, 0.3D, 0.05D);
+                sound(level, focus, SoundEvents.TRIDENT_HIT, 0.25F, 0.9F);
+                actionbar(player, family, ChatFormatting.AQUA);
+            }
+            case UNDERTOW -> {
+                burst(level, ParticleTypes.SPLASH, fx, fy, fz, 16, 0.4D, 0.06D);
+                burst(level, ParticleTypes.BUBBLE_COLUMN_UP, fx, fy, fz, 10, 0.3D, 0.08D);
+                sound(level, player, SoundEvents.GENERIC_SPLASH, 0.5F, 0.9F);
+                actionbar(player, family, ChatFormatting.AQUA);
+            }
+            case SPRINGTIDE -> {
+                burst(level, ParticleTypes.HAPPY_VILLAGER, fx, fy + 0.2D, fz, 6, 0.3D, 0.03D);
+                burst(level, ParticleTypes.DOLPHIN, fx, fy + 0.3D, fz, 8, 0.3D, 0.03D);
+                sound(level, player, SoundEvents.AMETHYST_BLOCK_CHIME, 0.5F, 1.4F);
+                actionbar(player, family, ChatFormatting.AQUA);
+            }
             default -> {
             }
         }
+    }
+
+    /** Soft temporal heal feedback when a banked Rewind refund matures. */
+    public static void onRewindEcho(final RuneFamily family, final ServerPlayer player) {
+        if (!SkyllaConfig.showAbilityEffects() || !(player.level() instanceof ServerLevel level)) {
+            return;
+        }
+        burst(level, ParticleTypes.END_ROD, player.getX(), player.getY() + 1.0D, player.getZ(), 6, 0.25D, 0.04D);
+        burst(level, ParticleTypes.HEART, player.getX(), player.getY() + 1.2D, player.getZ(), 1, 0.15D, 0.02D);
+        sound(level, player, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.35F, 1.3F);
     }
 
     /** Draws an electric particle arc between two chain-lightning hops. */
@@ -183,7 +275,8 @@ public final class RuneTriggerEffects {
 
     private static boolean isRapidHit(final RuneMechanic m) {
         return switch (m) {
-            case LIFESTEAL, EXECUTION, OPENER, BERSERKER, DEADEYE, SPELLBLADE, FROSTBITE, VENOM, BLIGHT, THORNS, RENEWAL -> true;
+            case LIFESTEAL, EXECUTION, OPENER, BERSERKER, DEADEYE, SPELLBLADE, FROSTBITE, VENOM, BLIGHT, THORNS, RENEWAL,
+                    CINDERWAKE, TEMPO -> true;
             default -> false;
         };
     }
@@ -238,9 +331,11 @@ public final class RuneTriggerEffects {
         if (playerId != null) {
             LAST_HIT_FX_TICK.remove(playerId);
         }
+        com.hardysaint.skylla.network.RuneProcService.clearPlayer(playerId);
     }
 
     public static void clearAll() {
         LAST_HIT_FX_TICK.clear();
+        com.hardysaint.skylla.network.RuneProcService.clearAll();
     }
 }

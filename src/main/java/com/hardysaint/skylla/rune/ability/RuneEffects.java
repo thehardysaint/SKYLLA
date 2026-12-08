@@ -2,12 +2,15 @@ package com.hardysaint.skylla.rune.ability;
 
 import com.hardysaint.skylla.event.CombatEventHandler;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.AABB;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
@@ -108,6 +111,52 @@ public final class RuneEffects {
                         .comparingDouble((LivingEntity e) -> e.distanceToSqr(center))
                         .thenComparing(e -> e.getUUID().toString()))
                 .toList();
+    }
+
+    /** v0.3.0 Springtide: deterministic harmful-effect selection (strongest, then longest, then registry ID). */
+    public static List<MobEffect> selectHarmfulEffects(final LivingEntity entity, final int maxCount) {
+        if (maxCount <= 0) {
+            return List.of();
+        }
+        List<MobEffectInstance> harmful = new ArrayList<>();
+        for (MobEffectInstance inst : entity.getActiveEffects()) {
+            if (inst != null && inst.getEffect().getCategory() == MobEffectCategory.HARMFUL) {
+                harmful.add(inst);
+            }
+        }
+        if (harmful.isEmpty()) {
+            return List.of();
+        }
+        // Strongest amplifier first, then longest duration, then registry ID for stable ties.
+        harmful.sort(Comparator
+                .comparingInt((MobEffectInstance i) -> -i.getAmplifier())
+                .thenComparingInt(i -> -(i.isInfiniteDuration() ? Integer.MAX_VALUE : i.getDuration()))
+                .thenComparing(i -> String.valueOf(BuiltInRegistries.MOB_EFFECT.getKey(i.getEffect()))));
+        List<MobEffect> out = new ArrayList<>(Math.min(maxCount, harmful.size()));
+        for (int i = 0; i < harmful.size() && out.size() < maxCount; i++) {
+            out.add(harmful.get(i).getEffect());
+        }
+        return List.copyOf(out);
+    }
+
+    public static boolean hasHarmfulEffect(final LivingEntity entity) {
+        for (MobEffectInstance inst : entity.getActiveEffects()) {
+            if (inst != null && inst.getEffect().getCategory() == MobEffectCategory.HARMFUL) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static int purgeHarmfulEffects(final LivingEntity entity, final int maxCount) {
+        List<MobEffect> selected = selectHarmfulEffects(entity, maxCount);
+        int removed = 0;
+        for (MobEffect effect : selected) {
+            if (entity.removeEffect(effect)) {
+                removed++;
+            }
+        }
+        return removed;
     }
 
     public static String romanEffectLevel(final int amplifier) {

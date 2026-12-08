@@ -129,9 +129,14 @@ public final class SealedRuneItem extends Item {
             if (view.synced() && !view.enabled()) {
                 tooltip.add(Component.translatable("gui.skylla.status.disabled").withStyle(ChatFormatting.RED));
             } else if (view.owned()) {
-                tooltip.add(Component.translatable("item.skylla.sealed_rune.salvage_hint",
-                        String.format(Locale.ROOT, "%,d", view.salvageCoins()))
-                        .withStyle(ChatFormatting.GOLD));
+                String coinsText = String.format(Locale.ROOT, "%,d", view.salvageCoins());
+                if (view.salvageResonance() > 0L) {
+                    tooltip.add(Component.translatable("item.skylla.sealed_rune.salvage_hint_res",
+                            coinsText, view.salvageResonance()).withStyle(ChatFormatting.AQUA));
+                } else {
+                    tooltip.add(Component.translatable("item.skylla.sealed_rune.salvage_hint", coinsText)
+                            .withStyle(ChatFormatting.GOLD));
+                }
             } else {
                 tooltip.add(Component.translatable("item.skylla.sealed_rune.decipher_hint")
                         .withStyle(ChatFormatting.AQUA));
@@ -150,7 +155,8 @@ public final class SealedRuneItem extends Item {
             boolean discovered,
             boolean owned,
             boolean enabled,
-            long salvageCoins) {
+            long salvageCoins,
+            long salvageResonance) {
     }
 
     /**
@@ -160,6 +166,7 @@ public final class SealedRuneItem extends Item {
     private static ClientView clientView(final ResourceLocation runeId) {
         RuneDefinition def = RuneRegistry.get(runeId).orElse(null);
         long defaultSalvage = def != null ? SkyllaConfig.tomeSalvageCoins(RuneMetadataService.storePrice(def)) : 0L;
+        long defaultSalvageRes = def != null ? SkyllaConfig.tomeSalvageResonance(def.level()) : 0L;
         ClientView resolved = DistExecutor.unsafeCallWhenOn(Dist.CLIENT, () -> () -> {
             var profile = ClientProfileCache.get();
             var economy = ClientEconomyCache.get();
@@ -171,8 +178,10 @@ public final class SealedRuneItem extends Item {
                     profile.isDiscovered(runeId),
                     profile.ownsEqualOrHigherTier(runeId),
                     economy.isRuneEnabled(runeId),
-                    economy.displayTuning().tomeSalvageCoins(price));
+                    economy.displayTuning().tomeSalvageCoins(price),
+                    def != null ? economy.displayTuning().tomeSalvageResonance(def.level()) : 0L);
         });
-        return resolved != null ? resolved : new ClientView(false, true, false, true, defaultSalvage);
+        return resolved != null ? resolved
+                : new ClientView(false, true, false, true, defaultSalvage, defaultSalvageRes);
     }
 }

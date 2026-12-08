@@ -19,10 +19,19 @@ public final class SkyllaKeyBindings {
             GLFW.GLFW_KEY_L,
             CATEGORY);
 
+    /** Hold in-game to expand overflow HUD chips, show family names, and reveal the wallet strip. */
+    public static final KeyMapping HUD_DETAILS = new KeyMapping(
+            "key.skylla.hud_details",
+            KeyConflictContext.IN_GAME,
+            InputConstants.Type.KEYSYM,
+            GLFW.GLFW_KEY_LEFT_ALT,
+            CATEGORY);
+
     private SkyllaKeyBindings() {
     }
 
     public static void register(final RegisterKeyMappingsEvent event) {
         event.register(OPEN_MENU);
+        event.register(HUD_DETAILS);
     }
 }

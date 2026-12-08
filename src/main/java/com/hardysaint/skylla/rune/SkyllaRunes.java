@@ -5,12 +5,13 @@ import com.hardysaint.skylla.rune.ability.LeveledRuneAbility;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Registers all 120 built-in runes shipped with SKYLLA v0.2.1: 24 rune families across 8 categories,
- * each with levels I–V (Uncommon, Rare, Epic, Legendary, Mythical).
+ * Registers all 252 built-in runes shipped with SKYLLA v0.3.0: 36 rune families across 12 categories,
+ * each with levels I–VII (Uncommon, Rare, Epic, Legendary, Mythical, Relic, Transcendent).
  *
- * <p>Level I keeps the clean base ID ({@code skylla:lifesteal}); levels II–V append {@code _2}..{@code _5}.
- * Levels I–IV are purchasable in the Rune Store by default; level V Mythical keystones are earned through
- * Rune Chests, world tomes, boss kills, and advancements (datapacks may override store availability).</p>
+ * <p>Level I keeps the clean base ID ({@code skylla:lifesteal}); levels II–VII append {@code _2}..{@code _7}.
+ * Levels I–IV are purchasable in the Rune Store by default; V Mythical, VI Relic, and VII Transcendent
+ * keystones are earned through Rune Chests, world tomes, boss kills, advancements, and Rune Ascension
+ * (datapacks may override store availability).</p>
  */
 public final class SkyllaRunes {
     // Original v0.2.0 base IDs (= level I of their family).
@@ -46,7 +47,7 @@ public final class SkyllaRunes {
         }
     }
 
-    /** Resolves the registered rune ID for {@code familyPath} at {@code level} (1..5). */
+    /** Resolves the registered rune ID for {@code familyPath} at {@code level} (1..7). */
     public static ResourceLocation id(final String familyPath, final int level) {
         return RuneCatalog.runeId(Skylla.id(familyPath), level);
     }

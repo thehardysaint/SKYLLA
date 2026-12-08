@@ -18,8 +18,9 @@ public record RuneFamily(
         int branchIndex,
         List<RuneLevelSpec> levels
 ) {
-    /** Price growth per level I..V (level V is a discovery-only Mythical keystone by default). */
-    private static final long[] PRICE_MULTIPLIERS_PERMILLE = {1000L, 2200L, 4500L, 9000L, 25000L};
+    /** Reference price growth per level I..VII (V–VII are keystones: world, chests, or ascension). */
+    private static final long[] PRICE_MULTIPLIERS_PERMILLE =
+            {1000L, 2200L, 4500L, 9000L, 25000L, 75000L, 200000L};
 
     public RuneFamily {
         Objects.requireNonNull(id, "id");
@@ -31,7 +32,8 @@ public record RuneFamily(
         }
         levels = List.copyOf(levels);
         if (levels.size() != RuneLevelSpec.MAX_LEVEL) {
-            throw new IllegalArgumentException("Family " + id + " must define exactly 5 levels");
+            throw new IllegalArgumentException(
+                    "Family " + id + " must define exactly " + RuneLevelSpec.MAX_LEVEL + " levels");
         }
         for (int i = 0; i < levels.size(); i++) {
             if (levels.get(i).level() != i + 1) {
@@ -44,9 +46,9 @@ public record RuneFamily(
         return levels.get(Math.max(1, Math.min(RuneLevelSpec.MAX_LEVEL, level)) - 1);
     }
 
-    /** Levels I–IV are purchasable in the Rune Store; level V must be discovered in the world. */
+    /** Levels I–IV are purchasable in the Rune Store; V–VII are earned in the world or via Ascension. */
     public boolean storePurchasableByDefault(final int level) {
-        return level < RuneLevelSpec.MAX_LEVEL;
+        return level >= RuneLevelSpec.MIN_LEVEL && level <= RuneLevelSpec.STORE_MAX_LEVEL;
     }
 
     public long defaultStorePrice(final int level) {

@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:cinderwake",
+  "entities": [
+    "minecraft:blaze"
+  ],
+  "chance_percent": 2.0
+}

@@ -11,6 +11,7 @@ import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneLevelSpec;
 import com.hardysaint.skylla.rune.RuneLoadout;
 import com.hardysaint.skylla.rune.RuneMetadataService;
+import com.hardysaint.skylla.rune.RuneRarity;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.rune.SkyllaRunes;
 import com.hardysaint.skylla.rune.ability.RuneMath;
@@ -236,11 +237,14 @@ public final class DiscoveryService {
                 || type == EntityType.WITHER
                 || type == EntityType.WARDEN
                 || type == EntityType.ELDER_GUARDIAN;
+        // Generic boss fallback covers II..V only; Relic VI & Transcendent VII stay exclusive to explicit
+        // keystone rules, high chests, End/Ancient tomes, and Rune Ascension.
+        int maxBossFallbackLevel = RuneRarity.MYTHICAL.sortOrder();
         if (boss && !datapackRuneTargets.contains(SkyllaRunes.SHURA_ID)
-                && hasUnowned(profile, datapackRuneTargets, 2, 5)) {
+                && hasUnowned(profile, datapackRuneTargets, 2, maxBossFallbackLevel)) {
             profile.addDiscoveryProgress(Skylla.id("fallback/boss_kills"), 1L);
             if (RuneMath.rollChance(killer.getRandom(), SkyllaConfig.shuraKillDiscoveryChanceFraction())) {
-                List<ResourceLocation> bossPool = unownedPool(profile, datapackRuneTargets, 2, 5);
+                List<ResourceLocation> bossPool = unownedPool(profile, datapackRuneTargets, 2, maxBossFallbackLevel);
                 if (!bossPool.isEmpty()) {
                     ResourceLocation pick = pickWeightedByTier(killer.getRandom(), bossPool);
                     if (ProfileService.unlockRune(killer, pick, DiscoverySource.ENTITY_KILL).changed()) {
@@ -293,7 +297,7 @@ public final class DiscoveryService {
 
     private static final int[] BOSS_TIER_WEIGHTS = {0, 0, 40, 25, 20, 6};
 
-    /** Weights II/III/IV/V as 40/25/20/6 so boss fallback upgrades stay tier-appropriate. */
+    /** Weights II/III/IV/V as 40/25/20/6 so boss fallback upgrades stay tier-appropriate (VI–VII excluded). */
     static ResourceLocation pickWeightedByTier(
             final net.minecraft.util.RandomSource random, final java.util.List<ResourceLocation> pool) {
         long total = 0L;

@@ -27,7 +27,11 @@ public final class RuneLiveStatus {
     public enum Kind {
         SURGE,
         COOLDOWN,
-        STANCE
+        STANCE,
+        /** v0.3.0 Tempo rhythm stacks + remaining rhythm window (gated by the SURGE filter bit). */
+        STACKS,
+        /** v0.3.0 Rewind banked hearts + maturation delay (gated by the COOLDOWN filter bit). */
+        BANK
     }
 
     public record Entry(
@@ -37,7 +41,21 @@ public final class RuneLiveStatus {
             long remainingTicks,
             long totalTicks,
             boolean ready,
-            int priorityGroup) {
+            int priorityGroup,
+            int value,
+            int maxValue) {
+
+        /** v0.2.x-compatible constructor (no auxiliary gauge values). */
+        public Entry(
+                final ResourceLocation runeId,
+                final ResourceLocation familyId,
+                final Kind kind,
+                final long remainingTicks,
+                final long totalTicks,
+                final boolean ready,
+                final int priorityGroup) {
+            this(runeId, familyId, kind, remainingTicks, totalTicks, ready, priorityGroup, 0, 0);
+        }
 
         public double fraction() {
             if (kind == Kind.STANCE) {
@@ -87,6 +105,36 @@ public final class RuneLiveStatus {
             RuneLevelSpec spec = tuning.specFor(runeId);
             RuneMechanic.LiveKind live = mechanic.liveKind();
 
+            // v0.3.0 Tempo: while rhythm stacks are live, show stacks + rhythm window even without Haste.
+            if (mechanic == RuneMechanic.TEMPO && statusSynced && (kindMask & 0b001) != 0) {
+                long packed = ClientRuneStatusCache.gaugePacked(family.id(), nowGameTime);
+                int stacks = com.hardysaint.skylla.rune.ability.RuneGaugeMath.value(packed);
+                long window = ClientRuneStatusCache.gaugeWindowRemaining(family.id(), nowGameTime);
+                if (stacks > 0 && window > 0L) {
+                    int maxStacks = Math.max(stacks,
+                            com.hardysaint.skylla.rune.ability.RuneGaugeMath.maxValue(packed));
+                    long totalWindow = Math.max(window,
+                            com.hardysaint.skylla.rune.ability.RuneGaugeMath.windowTicks(packed));
+                    out.add(new Entry(runeId, family.id(), Kind.STACKS, window,
+                            Math.max(1L, totalWindow), false, 0, stacks, maxStacks));
+                    continue;
+                }
+            }
+            // v0.3.0 Rewind: while a temporal refund is maturing, surface banked hearts before cooldown.
+            if (mechanic == RuneMechanic.REWIND && statusSynced && (kindMask & 0b010) != 0) {
+                long packed = ClientRuneStatusCache.gaugePacked(family.id(), nowGameTime);
+                int tenths = com.hardysaint.skylla.rune.ability.RuneGaugeMath.value(packed);
+                long delay = ClientRuneStatusCache.gaugeWindowRemaining(family.id(), nowGameTime);
+                if (tenths > 0 && delay > 0L) {
+                    long totalDelay = Math.max(delay,
+                            com.hardysaint.skylla.rune.ability.RuneGaugeMath.windowTicks(packed));
+                    out.add(new Entry(runeId, family.id(), Kind.BANK, delay,
+                            Math.max(1L, totalDelay), false, 0, tenths,
+                            com.hardysaint.skylla.rune.ability.RuneGaugeMath.maxValue(packed)));
+                    continue;
+                }
+            }
+
             if (live.hasSurge() && (kindMask & 0b001) != 0) {
                 int surge = surgeTicks(mechanic, spec, effectLookup);
                 if (surge > 0) {
@@ -120,7 +168,8 @@ public final class RuneLiveStatus {
         }
         out.sort(Comparator
                 .comparingInt((Entry e) -> e.priorityGroup())
-                .thenComparingLong(e -> e.kind() == Kind.COOLDOWN && !e.ready() ? e.remainingTicks() : 0L)
+                .thenComparingLong(e -> !e.ready() && (e.kind() == Kind.COOLDOWN
+                        || e.kind() == Kind.STACKS || e.kind() == Kind.BANK) ? e.remainingTicks() : 0L)
                 .thenComparing((e1, e2) -> RuneLoadout.compareIds(e1.familyId(), e2.familyId())));
         return List.copyOf(out);
     }
@@ -142,6 +191,35 @@ public final class RuneLiveStatus {
         RuneMechanic mechanic = family.mechanic();
         RuneLevelSpec spec = tuning.specFor(runeId);
         RuneMechanic.LiveKind live = mechanic.liveKind();
+        if (statusSynced && mechanic == RuneMechanic.TEMPO) {
+            long packed = ClientRuneStatusCache.gaugePacked(family.id(), nowGameTime);
+            int stacks = com.hardysaint.skylla.rune.ability.RuneGaugeMath.value(packed);
+            long window = ClientRuneStatusCache.gaugeWindowRemaining(family.id(), nowGameTime);
+            if (stacks > 0 && window > 0L) {
+                return new Entry(runeId, family.id(), Kind.STACKS, window,
+                        Math.max(1L, com.hardysaint.skylla.rune.ability.RuneGaugeMath.windowTicks(packed)),
+                        false, 0, stacks,
+                        Math.max(stacks, com.hardysaint.skylla.rune.ability.RuneGaugeMath.maxValue(packed)));
+            }
+            if (!live.hasCooldown()) {
+                int surge = surgeTicks(mechanic, spec, effectLookup);
+                if (surge <= 0) {
+                    return new Entry(runeId, family.id(), Kind.STACKS, 0L,
+                            Math.max(1L, spec.cooldownTicks()), false, 0, 0, Math.max(1, spec.count()));
+                }
+            }
+        }
+        if (statusSynced && mechanic == RuneMechanic.REWIND) {
+            long packed = ClientRuneStatusCache.gaugePacked(family.id(), nowGameTime);
+            int tenths = com.hardysaint.skylla.rune.ability.RuneGaugeMath.value(packed);
+            long delay = ClientRuneStatusCache.gaugeWindowRemaining(family.id(), nowGameTime);
+            if (tenths > 0 && delay > 0L) {
+                return new Entry(runeId, family.id(), Kind.BANK, delay,
+                        Math.max(1L, com.hardysaint.skylla.rune.ability.RuneGaugeMath.windowTicks(packed)),
+                        false, 0, tenths,
+                        com.hardysaint.skylla.rune.ability.RuneGaugeMath.maxValue(packed));
+            }
+        }
         if (live.hasSurge()) {
             int surge = surgeTicks(mechanic, spec, effectLookup);
             if (surge > 0) {
@@ -182,6 +260,19 @@ public final class RuneLiveStatus {
             case FRENZY -> Math.max(
                     timedTicks(lookup.apply(MobEffects.DIG_SPEED), spec.amplifier(), spec.durationTicks()),
                     timedTicks(lookup.apply(MobEffects.MOVEMENT_SPEED), spec.amplifier2(), spec.durationTicks()));
+            case PHOENIX -> Math.max(
+                    timedTicks(lookup.apply(MobEffects.FIRE_RESISTANCE), Math.max(0, spec.amplifier()), spec.durationTicks()),
+                    timedTicks(lookup.apply(MobEffects.ABSORPTION), 0, spec.durationTicks()));
+            case TIMEWARP -> timedTicks(
+                    lookup.apply(MobEffects.MOVEMENT_SPEED), Math.max(0, spec.count()), spec.durationTicks());
+            case TEMPO -> Math.max(
+                    timedTicks(lookup.apply(MobEffects.DIG_SPEED), spec.amplifier(), spec.durationTicks()),
+                    timedTicks(lookup.apply(MobEffects.MOVEMENT_SPEED), spec.amplifier2(), spec.durationTicks()));
+            case UNDERTOW -> Math.max(
+                    timedTicks(lookup.apply(MobEffects.DOLPHINS_GRACE), spec.amplifier(), spec.durationTicks()),
+                    timedTicks(lookup.apply(MobEffects.MOVEMENT_SPEED), spec.amplifier2(), spec.durationTicks()));
+            case SPRINGTIDE -> timedTicks(
+                    lookup.apply(MobEffects.REGENERATION), Math.max(0, spec.amplifier()), spec.durationTicks());
             default -> 0;
         };
     }

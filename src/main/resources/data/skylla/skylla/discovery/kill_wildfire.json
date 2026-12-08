@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:wildfire",
+  "entities": [
+    "minecraft:ghast"
+  ],
+  "chance_percent": 5.0
+}

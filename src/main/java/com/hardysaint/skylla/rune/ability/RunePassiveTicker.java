@@ -27,6 +27,7 @@ import java.util.UUID;
  *   <li>Renewal: out-of-combat regeneration pulses.</li>
  *   <li>Colossus: additive max-health and knockback-resistance attribute modifiers, kept in sync with
  *       activation, config reloads, respawns, and datapack enable/disable changes.</li>
+ *   <li>Chronos gauges: settles matured Rewind refunds (even at full HP) and confirms Tempo/Rewind sync.</li>
  * </ul>
  */
 @Mod.EventBusSubscriber(modid = Skylla.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
@@ -60,6 +61,18 @@ public final class RunePassiveTicker {
         }
         RuneLoadout.EffectiveLoadout loadout = RuneLoadout.forProfile(
                 profile, SkyllaConfig.requireActivation());
+
+        // Chronos · Rewind: settle any matured temporal refund independently of current loadout swaps.
+        // Snapshot before pollDue: even a full-HP maturation (0 HP healed) consumes the bank and must sync.
+        RuneRewindTracker.PendingRefund rewindBefore = RuneRewindTracker.pending(player);
+        float rewound = RuneRewindTracker.pollDue(player);
+        boolean rewindMatured = rewindBefore != null && RuneRewindTracker.pending(player) == null;
+        boolean hadPendingGauge = rewound > 0.0F || rewindMatured
+                || RuneRewindTracker.pending(player) != null
+                || RuneTempoTracker.activeState(player) != null;
+        if (hadPendingGauge && player.connection != null) {
+            com.hardysaint.skylla.network.RuneStatusService.sync(player);
+        }
 
         ResourceLocation colossusId = null;
         for (ResourceLocation id : loadout.forPhase(RuneLoadout.Phase.PASSIVE)) {

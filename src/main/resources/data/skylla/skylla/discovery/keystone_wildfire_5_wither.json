@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:wildfire_5",
+  "entities": [
+    "minecraft:wither"
+  ],
+  "chance_percent": 4.0
+}

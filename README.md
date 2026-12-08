@@ -5,159 +5,190 @@
 SKYLLA is a vanilla+ Minecraft rune collection, ability, discovery, and runic economy mod built for
 **Minecraft 1.20.1 · Minecraft Forge 47.4.27 · Java 17**.
 
-Ancient inscriptions hold collectible runes that grant passive and active powers. Discover them through
-combat, advancements, **Sealed Rune Tomes** hidden in structure chests, and quests — or earn
-**Runic Coins** by selling spare loot and spend them in the Rune Store or on five tiers of
-**Rune Chests**. All progression is per-player, persistent, and server-authoritative for multiplayer and
-dedicated servers.
+Ancient inscriptions hold **252 collectible runes across 12 categories and 7 tiers (I–VII)** that grant
+passive, reactive, and combat powers. Discover them through combat hunts, vanilla advancements, **Sealed
+Rune Tomes** hidden in 28 vanilla structure chest tables — or earn **Runic Coins** by selling spare loot
+and spend them in the Rune Store or on seven tiers of **Rune Chests**. Unlock Mythical keystones, earn
+**Resonance**, **Ascend** your favorite lineages into **Relic VI** and **Transcendent VII**, and swap
+between **three Attunement Sets** on the fly. All progression is per-player, persistent, and
+server-authoritative for multiplayer and dedicated servers.
 
-## Current Release — v0.2.5 (Full-Screen Scissor & Render-State Stability Hotfix)
+## Current Release — v0.3.0 (Constellation Ascension)
 
-Artifact: **[`skylla-0.2.5-forge-1.20.1.jar`](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.5)**
+![SKYLLA v0.3.0 — Rune Constellation & Skill Tree](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.0/skylla-v0.3.0-constellation.png)
+
+Artifact: **[`skylla-0.3.0-forge-1.20.1.jar`](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.0)**
 (+ `.sha256` and 3200×1800 constellation poster; install on both client and server for multiplayer;
-network protocol **`7`**, profile schema **`2`** — drop-in compatible with v0.2.1–v0.2.4 saves, configs,
-tomes, and datapacks; v0.2.0 and older use protocol `6` and cannot cross-connect). Existing v0.2.0 profiles
-and Sealed Rune tomes still migrate automatically to the matching leveled tier (schema `2`): Stoneguard → II,
-Execution → II, Bloodrush → III, Aegis → III, Shura → V, Lifesteal → I.
+network protocol **`8`**, profile schema **`3`**, Sealed Rune item schema **`2`**). v0.2.1–v0.2.5 use
+protocol `7` and v0.2.0 and older use protocol `6`, so clients and servers must both run v0.3.0 to connect.
+v0.2.x profiles migrate in place to schema `3` (preserving all runes, coins, and loadouts while adding
+Resonance, lifetime Resonance counters, keystone rebates, and 3 Attunement Sets); v0.2.0 profiles/tomes
+still migrate to their matching leveled tier first (Stoneguard → II, Execution → II, Bloodrush → III,
+Aegis → III, Shura → V, Lifesteal → I).
 
-> **Upgrading from v0.2.4 or older:** fully close Minecraft, **delete every older SKYLLA jar** from `mods/`,
-> drop in `skylla-0.2.5-forge-1.20.1.jar` (verify against `.sha256`), and launch. A leaked OpenGL scissor state
-> from an older build only clears on client restart; all saves/configs/datapacks carry over unchanged.
+> **Upgrading from v0.2.x:** fully close Minecraft, **delete every older SKYLLA jar** from `mods/`, drop in
+> `skylla-0.3.0-forge-1.20.1.jar` (verify against `.sha256`), and launch on client **and** server. Existing
+> `skylla-server.toml` / `skylla-client.toml` files keep your settings and gain `[ascension]`, the 12 new
+> `[families.<name>]` sections, and new `[hud]` keys (`skin`, `procFlashes`, `rarityRims`, `wallet`,
+> `maxChips` up to `16`) automatically. Full details: [`releases/v0.3.0/release-notes.md`](releases/v0.3.0/release-notes.md).
 
-**What v0.2.5 fixes** (client render state & stability; includes all v0.2.4 work; zero gameplay balance changes):
-- **Bottom-left corner / whole-screen freeze on opening `L` fixed at the root:** on normal windows the constellation
-  minimap renders inside the canvas scissor on frame 1. Nested `GuiDraw.withScissor` previously called
-  `enableScissor(parent)` on exit — pushing `parent ∩ child = minimap` onto 1.20.1's `ScissorStack` — so the outer
-  `disableScissor()` landed back on the minimap and left **global OpenGL scissor enabled**. Because GL scissor has a
-  bottom-left origin and clips `glClear` as well as world/GUI draws, everything outside that small box froze on the
-  last frame, popovers/footers clipped away, and closing the menu did not recover. `withScissor` now pairs every
-  push with **exactly one `disableScissor()` pop** in `finally` (vanilla restores the parent on pop).
-- **Pose-exact, overflow-safe clipping (`ScissorMath`):** local scissor rects are transformed through all four
-  corners of the current affine GUI pose (view-switch `contentDy`, popover `slideDy`, HUD scale, modded transforms),
-  rounded outward (`floor`/`ceil`), and clamped to `[0, guiWidth] × [0, guiHeight]`; empty, off-screen, minimized,
-  or `NaN`/`Infinity` rects skip drawing without touching GL state.
-- **Render-state fail-safes:** `RuneMenuScreen.render` always runs `GuiDraw.unwindScissor(g)` in `finally`; HUD chip
-  and Sell-view item poses use `try/finally { popPose(); }`; `GuiDraw` primitives and dashed paths reject non-finite
-  coordinates/runaway dash counts before they reach `BufferBuilder`; shell/content rects clamp to `≥ 0` on tiny windows.
-- **No per-frame exception-storm lockup:** the HUD overlay listener runs behind an error boundary that restores
-  scissor state and logs at most once per 10 s; `UiClock.ensureActiveForScreen()` covers F1 / canceled GUI-Pre
-  frames; `RuneMenuButton` refreshes cached labels on `GuiDraw.textCacheEpoch()`.
-- **Regression gates:** `tools/check_static.py` enforces a single scissor choke point (no raw scissor calls outside
-  `GuiDraw`, no `enableScissor` in `finally`); **68/68 GameTests** add `ScissorMath` affine/NaN/extreme-int bounds plus
-  a 2,000-frame nested canvas→minimap balance check and a model reproducing the old leaked-minimap failure.
+**What's new in v0.3.0:**
+- **252 runes — 12 categories × 36 families × 7 tiers (I–VII):** four new categories — **Ember**
+  (Cinderwake, Wildfire, Phoenix), **Chronos** (Timewarp, Rewind, Tempo), **Void** (Singularity, Nullveil,
+  Eclipse), and **Tide** (Leviathan, Undertow, Springtide) — plus **Relic VI** & **Transcendent VII**
+  tiers for every family. Original I–V values are unchanged and all **121 legacy rune icons are byte-identical**.
+- **Resonance & server-atomic Ascension:** earn Resonance from first-time **V (+10) / VI (+25) / VII (+60)**
+  keystone unlocks (once per rune across all unlock paths), duplicate/superseded tome salvage
+  (**4 / 6 / 10 / 16 / 30 / 50 / 90 Res** at 35% default), and rune-unlocking chest opens (**3%** of price,
+  min 1 — never on pure cashback or duplicate refunds). Ascend **V→VI** (`40 + basePrice/100` Res) and
+  **VI→VII** (`120 + basePrice/100` Res) plus **Runic Coins** (`max(1500, ceilTo25(35% × prereq ref price))`)
+  from the Inspector or `/skylla rune ascend`; previous tiers are kept.
+- **Attunement Sets (`P` · `Ctrl+1`–`Ctrl+3`):** save, preview (attuned / +added / −removed / unavailable),
+  apply, and clear **3 server-side loadout presets** from the header Active Runes ▾ button or
+  `/skylla loadout save|apply|clear <1..3>`, re-filtering ownership, enabled state, and active cap on apply.
+- **265-node organic constellation & tier lens:** `OrganicTreeLayout` + `SkillTreeGraph` grow 1 Nexus +
+  12 hubs + 252 runes with VI triad webs, a VII polar ring per category, and **`CONVERGENCE`** ley lines;
+  cycle **`All Tiers → V+ → VI+ → VII`** to spotlight ascended lineages; wheel zoom **`0.06x`–`2.40x`**;
+  `[-6400, 6400]` world/datapack bounds; VI/VII coronae; 7-pip Inspector with live Ascension quotes; live
+  **◆ Resonance** header pill.
+- **16-chip live Ability HUD:** Tempo **`×N/max`** stack chips & Rewind **`♥` bank** gauges (Bank before
+  Cooldown), per-rarity rims, event-driven **proc flashes** (`S2CRuneProcPacket`, zero per-tick polling),
+  **hold `Left Alt`** for HUD details (rebindable), on-screen **Resonance & Runic Coin wallet** pill
+  (`OFF` / `ON_CHANGE` / `ALWAYS`), and one-click **Ascend** HUD preset.
+- **7 Rune Chests, 86 discovery rules & 28 tome loot tables:** adds **Relic Cache** (3,200c · 91.55% rune ·
+  60% dup refund · +96 Res on unlock) and **Transcendent Vault** (7,500c · V–VII · ~1.4% VII jackpot · 65%
+  dup refund · +225 Res on unlock); widens all 5 original pools to 36 families; adds **Village Sanctuaries**
+  (6%, 4 tables) & **Ocean Depths** (12%, 4 tables) tome rules plus rare Relic VI tomes in End/Ancient
+  City loot; adds 12 family advancements, 12 family kill hunts, 6 new Mythical V boss keystones, and 4
+  Relic VI boss drops.
+- **84/84 GameTests & release hardening:** protocol `8` (`C2SAscendRunePacket` id 8, `C2SLoadoutPresetPacket`
+  id 9, `S2CRuneProcPacket` id 10), C2S rate limits & disconnect cleanup, 9-component `AbilityTuning`,
+  packed 3×21-bit gauges, `S2CChestOpenedPacket` Resonance field, 272-slot **576×612** single-bind atlas,
+  **1,620 lang keys**, and all v0.2.5 scissor/pose/render-state fail-safes retained.
 
-**Highlights from v0.2.4** (retained in full; no gameplay balance changes):
-- **Instant Rune Menu (`L`) open:** `SkillTreeGraphCache` builds and relaxes the 129-node constellation once per
-  rules snapshot instead of twice per open; category chips use O(1) graph-hub lookups instead of 8 full-catalog
-  sorts; `RuneUiStateCache` reuses immutable per-snapshot presentation tables across menu opens; atlas-validated
-  icons skip ~128 pack scans; initial `fitAll(true)` now runs after viewport layout so first open frames the tree.
-- **Lower per-frame CPU & GC churn:** `SkyllaClientConfig` getters read a volatile `ReadCache` (including
-  `hudKindMask`) instead of walking NightConfig ~100–300×/frame; Inspector action buttons reuse stable
-  `Component`s behind an action-state memo; `RuneMenuButton.setMessage` preserves text caches on unchanged labels;
-  subtitle, keybind hint, starfield tables, and `ClientLang.prefixed` hits avoid per-frame string work.
-- **Clean GPU state & culled overdraw:** all three custom 2D render types use color-only depth write masks;
-  hidden full-window outer glows (≥90% shell over the void) and FX-off hub veils are skipped; nebula lattice spans
-  are pitch-bounded; off-screen Nexus halos, ley pulse waves, and veils are conservatively culled with exact
-  size/UVs preserved for every visible sprite.
-- **Coalesced settings saves:** continuous steppers/wheel/HUD-drag edits apply live in memory and coalesce
-  `skylla-client.toml` writes behind a 250 ms quiet window, flushing on drag release, popover/menu close, and logout.
+**Previous releases (retained in full):**
+- **v0.2.5:** root-fix for the bottom-left / whole-screen freeze on opening `L` — nested minimap scissor
+  previously re-pushed `parent ∩ child = minimap` onto 1.20.1's `ScissorStack`; `GuiDraw.withScissor` now
+  pairs every `enableScissor` with exactly one `disableScissor()` pop in `finally`, `ScissorMath` clips
+  pose-exact outward-rounded bounds, `RuneMenuScreen.render` unwinds scissor in `finally`, HUD/Sell poses
+  are `try/finally`-guarded, non-finite `GuiDraw` inputs are rejected, and HUD errors log at most once/10s.
+- **v0.2.4:** `SkillTreeGraphCache` (build & relax once per rules snapshot), O(1) category chips, shared
+  `RuneUiStateCache`, atlas fast-path icon checks, layout-before-`fitAll(true)`, volatile
+  `SkyllaClientConfig.ReadCache`, color-only depth masks, FX/overdraw culling, and 250 ms coalesced
+  `skylla-client.toml` saves.
+- **v0.2.3:** 0%–100% HUD & 35%–100% menu glass opacity, Live World Backdrop, Constellation FX / Vignette
+  toggles, draggable split-terrain HUD preview, Classic / Glass / Minimal HUD & Solid / Glass / Lite UI
+  presets, live language switching, and camera/resize/cooldown fixes.
+- **v0.2.2:** batched 2D render pipeline (`SkyllaRenderTypes` + `GuiDraw`), single-bind rune icon atlas,
+  Abyssal Constellation renderer, and native-refresh-rate motion (`UiClock` + `UiAnimMath`).
 
-**Highlights from v0.2.3** (retained in full; no gameplay balance changes):
-- **Transparent, fully adjustable Ability HUD:** chip background/border opacity from **0%–100%** (0% =
-  chromeless floating icons & text), optional **text shadow**, **Vertical or corner-pinned Horizontal flow**,
-  **1–8 chip cap** with a **`+N` overflow chip**, timer-text toggle (collapses full chips to minimal 30px
-  icon+bar chips, or pure icons when progress is off too), progress bar/radial-ring toggle, per-kind filters
-  (**Surges / Cooldowns / Ready Cooldowns / Rage Stance**), **Hide in F3 Debug**, and 4px/16px arrow nudging.
-- **Transparent Rune Menu ("glass mode"):** adjustable **panel/canvas/inset opacity (35%–100%)** with crisp
-  glass rims and full-opacity text/icons, **Live World Backdrop** (see your world under a soft violet tint
-  instead of the opaque void), and **Constellation FX** & **Canvas Vignette** toggles for low-end GPUs.
-- **Tabbed ⚙ Preferences (HUD / Interface)** with a **1:1 live draggable HUD preview** over split bright-sky /
-  dark-cave mock terrain (drag to move, Shift for fine, double-click to reset), wheel-adjustable steppers,
-  one-click presets (**HUD: Classic / Glass / Minimal**, **UI: Solid / Glass / Lite**), and **Reset All**.
-- **10 bug fixes:** live language switching across HUD/Menu/Tree/Store (no restart needed), same-tick cooldown
-  sync invalidation, translucent progress-bar highlight alpha, tree-camera hard-wall target clamping & outward
-  fling cancellation (no more stuck-at-edge camera), menu keybind now closes the menu again, rebound key/inventory
-  key support in header & close handling, Settings buttons survive window resize / GUI-scale changes, no
-  `0.0s` flash on Inspector cooldown expiry, single-frame `UiClock` advance, and tiny-window HUD clamping.
+---
 
-**Foundation from v0.2.2** (retained in full):
-- **Batched 2D render pipeline** (`SkyllaRenderTypes` + `GuiDraw`) with nest-safe scissor flushes.
-- **Single-bind rune icon atlas** (`RuneIconAtlas` + `RuneAtlasMath`): all **134** built-in icons (120 runes
-  + `rune_unknown` + 8 category sigils + 5 chest tiers) in one 576×324 atlas with 2px gutters.
-- **Abyssal Constellation renderer**: ~16 draw calls for all 129 nodes + edges via painter's-order passes
-  (nebula veils, LOD starfield, comet trails, twin Nexus rune halos, Mythical-V coronae, targeting reticles).
-- **Native-refresh-rate motion** (`UiClock` + `UiAnimMath`) and memoized client & server hot paths.
+## Roster, Tiers & Progression
 
-SKYLLA ships **120 collectible runes — 8 categories × 3 rune families × 5 tiers (I–V)** — arranged in a
-full-window **129-node Astral Constellation skill tree** (`L`), **Sealed Rune Tomes** in 20 vanilla
-structure loot tables, **52 combat/advancement discovery rules**, a customizable **live status HUD** for
-every cooldown/surge/stance rune, redesigned **Rune Store**, **Rune Chests**, and **Runic Exchange (Sell)**
-views, and in-menu **HUD & accessibility preferences**. All progression, rolls, and transactions remain
-strictly server-validated.
+SKYLLA ships **252 collectible runes — 12 categories × 3 rune families × 7 tiers (I–VII)** — arranged in a
+full-window **265-node organic Astral Constellation** (`L`), **Sealed Rune Tomes** in **28 vanilla
+structure loot tables** (7 loot rules), **86 combat/advancement discovery rules** plus tier-aware
+fallbacks, **3 Attunement Sets**, a customizable **live status HUD** with stack/bank gauges and proc
+pulses, redesigned **Rune Store**, **Rune Chests**, and **Runic Exchange (Sell)** views, and in-menu
+**HUD & accessibility preferences**. All progression, rolls, ascensions, and transactions remain strictly
+server-validated.
 
-**Tier & lineage rules:**
-- **Rarities:** I = Uncommon · II = Rare · III = Epic · IV = Legendary · V = Mythical.
-- **IDs:** level I uses `skylla:<family>` (e.g. `skylla:lifesteal`); II–V use `skylla:<family>_2`..`_5`.
-- **Store:** levels I–IV are purchasable (`×1 / ×2.2 / ×4.5 / ×9` of base price); **level V is discovery-only**.
+**Tier, lineage & Ascension rules:**
+- **Rarities:** I = Uncommon · II = Rare · III = Epic · IV = Legendary · V = Mythical · VI = Relic · VII = Transcendent.
+- **IDs:** level I uses `skylla:<family>` (e.g. `skylla:lifesteal`); II–VII use `skylla:<family>_2`..`_7`.
+- **Store:** levels I–IV (**144 runes**) are purchasable (`×1 / ×2.2 / ×4.5 / ×9` of base price);
+  **levels V–VII are earned** through discovery, chests, tomes, and Ascension.
+- **Ascension (V→VI & VI→VII):** own the previous tier and pay **Resonance + Runic Coins** (defaults:
+  `40` / `120` Res + `basePrice/100`; coins `max(1500, ceilTo25(35% × prereq effective reference price))`).
+  Commits atomically on the server and **keeps your previous tier**. Earn Resonance from first-time V/VI/VII
+  unlocks (`+10 / +25 / +60`, once per rune), duplicate tome salvage, and rune-unlocking chest opens.
+- **Attunement Sets:** save up to **3 active-loadout presets** (`P` or Active Runes ▾; `Ctrl+1..3` to apply;
+  `/skylla loadout ...`). Applying resolves each saved family to your highest owned, enabled tier within
+  the server active cap; `requireActivation = false` or a `0` cap never corrupts your loadout.
 - **One active rune per family:** activating a higher tier swaps in place without using an extra slot; with
   `requireActivation = false` your highest owned tier per family applies automatically.
-- **No downgrades:** owning tier `N` blocks lower-tier Store purchases, salvages lower-tier tomes, converts
-  lower-tier chest rolls to 50% duplicate cashback, and excludes superseded tiers from discovery fallbacks.
-  Unlocking tier `N` automatically reveals tier `N+1` on your constellation.
+- **No downgrades:** owning tier `N` blocks lower-tier Store purchases, salvages lower-tier tomes (coins +
+  Resonance), converts lower-tier chest rolls to duplicate cashback (no Resonance), and excludes superseded
+  tiers from discovery fallbacks. Unlocking tier `N` automatically reveals tier `N+1` on your constellation.
 - **Shared family cooldowns & DR cap:** swapping tiers mid-cooldown never resets or duplicates charges (HUD
   shows the exact duration started by the triggering tier); combined Stoneguard + Aegis reduction is capped
-  at **80%** by default.
+  at **80%** by default (single-rune caps: Stoneguard ≤60%, Aegis ≤85%).
 
-| Family | Category | Base Price (I) | Tier I → Tier V effect (defaults) |
-|--------|----------|---------------:|-----------------------------------|
-| **Lifesteal** | Vitality | 500 | Heals **0.5 → 5.0 HP** per successful hit |
-| **Renewal** | Vitality | 650 | Out-of-combat pulse heals **0.5 → 2.0 HP** every **8s → 4s** (lockout 6s → 4s after hurt) |
-| **Reaper** | Vitality | 900 | Kills grant stacking Absorption **+2 → +8 HP** up to **6 → 16 HP** (**6s → 15s**) |
-| **Shura** | Soul | 1,500 | On kill: **4% → 2%** chance to heal **20% → 100%** of max HP |
-| **Soulbolt** | Soul | 1,400 | Hits unleash **3 → 14** magic damage (**9s → 5s** CD) |
-| **Undying** | Soul | 2,200 | Negates lethal damage, restores **2 → 12 HP** + Resistance II–III (**5min → 3min** CD) |
-| **Execution** | Fury | 800 | **+15% → +70%** damage to targets at/below **25% → 45%** HP (melee by default) |
-| **Bloodrush** | Fury | 1,200 | Kills grant Speed I–III + Strength I–II for **3s → 8s** (III = Speed II + Strength I 5s) |
-| **Berserker** | Fury | 1,100 | While you are at/below **30% → 50%** HP: **+12% → +60%** damage |
-| **Stoneguard** | Bulwark | 600 | Passive **-6% → -24%** damage from living attackers (combined rune DR cap 80%) |
-| **Aegis** | Bulwark | 2,200 | Absorbs **30% → 75%** of a hit **≥30% → ≥20%** max HP (**26s → 14s** CD) |
-| **Thorns** | Bulwark | 1,000 | Direct melee attackers take **15% → 55%** of the hit (capped **4 → 16 HP**) |
-| **Tempest** | Storm | 1,300 | Chains **2 → 8** magic damage to **4/4/5/5/6** nearby hostiles within **4/4/5/5/6** blocks (**6s → 4s** CD) |
-| **Frostbite** | Storm | 950 | **1 → 4** magic damage + Slowness I–III (+ Weakness I at IV–V) for **2s → 6s** |
-| **Sunder** | Storm | 1,250 | Radial shockwave: **2 → 8** magic + knockback within **3 → 5** blocks (**5s → 3s** CD) |
-| **Venom** | Venom | 850 | Poison I–III on living targets (**3s → 8s**); deals **2 → 8** bonus magic to undead instead |
-| **Wither** | Venom | 1,350 | When hit, inflicts Wither I–III for **3s → 7s** (**8s → 4s** CD) |
-| **Blight** | Venom | 750 | Inflicts Weakness I–II for **3s → 8s** (+ Glowing at III–V) |
-| **Deadeye** | Gale | 900 | **+15% → +70%** projectile damage (+ Glowing **2s → 4s** at III–V; projectiles only) |
-| **Frenzy** | Gale | 1,000 | Combo hits grant Haste I–III (+ Speed I at V) for **3s → 8s** (**4s → 2s** CD) |
-| **Tailwind** | Gale | 800 | When hit, gain Speed I–IV + Jump I–II for **3s → 8s** + shove attacker (**10s → 6s** CD) |
-| **Opener** | Astral | 950 | **+20% → +90%** damage to targets at/above **80% → 95%** HP (+ Glowing at III–V) |
-| **Spellblade** | Astral | 1,150 | Bonus magic `max(1 → 4, targetArmor × 12% → 50%)` (bypasses armor) |
-| **Colossus** | Astral | 1,600 | Passive **+2 → +10 max HP** (+ **15% → 40%** KB resistance at III–V) |
+All values below are **defaults** (`I → V · VI · VII`) and scale via `[families.<name>]` in `skylla-server.toml`:
 
-### Rune Menu (`L`) — Astral Constellation UI (v0.2.0+)
+| Family | Category | Base Price (I) | Effect (Tier I → V · VI · VII defaults) |
+|--------|----------|---------------:|------------------------------------------|
+| **Lifesteal** | Vitality | 500 | Heals **0.5 → 5.0 · 6.5 · 8.5 HP** per successful hit |
+| **Renewal** | Vitality | 650 | Out-of-combat pulse heals **0.5 → 2.0 · 2.5 · 3.5 HP** every **8s → 4s · 3.5s · 3s** (lockout 6s → 4s · 4s · 3.5s after hurt) |
+| **Reaper** | Vitality | 900 | Kills grant stacking Absorption **+2 → +8 · +10 · +12 HP** up to **6 → 16 · 20 · 24 HP** (**6s → 15s · 17s · 20s**) |
+| **Shura** | Soul | 1,500 | On kill: **4% → 2% · 2.6% · 3.5%** chance to heal **20% → 100% · 100% · 100%** of max HP |
+| **Soulbolt** | Soul | 1,400 | Hits unleash **3 → 14 · 18 · 24** magic damage (**9s → 5s · 4.5s · 4s** CD) |
+| **Undying** | Soul | 2,200 | Negates lethal damage, restores **2 → 12 · 15 · 18 HP** + Resistance II–IV (**5min → 3min · 2m50s · 2m40s** CD) |
+| **Execution** | Fury | 800 | **+15% → +70% · +85% · +105%** damage to targets at/below **25% → 45% · 45% · 50%** HP (melee by default) |
+| **Bloodrush** | Fury | 1,200 | Kills grant Speed I–IV + Strength I–III for **3s → 8s · 9s · 11s** |
+| **Berserker** | Fury | 1,100 | At/below **30% → 50% · 55% · 60%** HP: **+12% → +60% · +75% · +90%** damage |
+| **Stoneguard** | Bulwark | 600 | Passive **-6% → -24% · -27% · -30%** damage from living attackers (combined rune DR cap 80%) |
+| **Aegis** | Bulwark | 2,200 | Absorbs **30% → 75% · 78% · 82%** of a hit **≥30% → ≥20% · ≥20% · ≥18%** max HP (**26s → 14s · 13s · 12s** CD) |
+| **Thorns** | Bulwark | 1,000 | Direct melee attackers take **15% → 55% · 65% · 80%** of the hit (capped **4 → 16 · 20 · 26 HP**) |
+| **Tempest** | Storm | 1,300 | Chains **2 → 8 · 10 · 13** magic to **4 → 6 · 7 · 8** hostiles within **4 → 6 · 6 · 7** blocks (**6s → 4s · 3.5s · 3s** CD) |
+| **Frostbite** | Storm | 950 | **1 → 4 · 5 · 6.5** magic + Slowness I–IV (+ Weakness I at IV–V, II at VI–VII) for **2s → 6s · 7s · 8s** |
+| **Sunder** | Storm | 1,250 | Radial shockwave: **2 → 8 · 10 · 13** magic + knockback within **3 → 5 · 5 · 6** blocks (**5s → 3s · 2.75s · 2.5s** CD) |
+| **Venom** | Venom | 850 | Poison I–IV on living targets (**3s → 8s · 9s · 10s**); deals **2 → 8 · 10 · 13** bonus magic to undead instead |
+| **Wither** | Venom | 1,350 | When hit, inflicts Wither I–IV for **3s → 7s · 8s · 9s** (**8s → 4s · 3.75s · 3.5s** CD) |
+| **Blight** | Venom | 750 | Inflicts Weakness I–III for **3s → 8s · 9s · 11s** (+ Glowing at III–VII) |
+| **Deadeye** | Gale | 900 | **+15% → +70% · +85% · +105%** projectile damage (+ Glowing **2s → 4s · 5s · 6s** at III–VII; projectiles only) |
+| **Frenzy** | Gale | 1,000 | Combo hits grant Haste I–IV (+ Speed I at V–VI, II at VII) for **3s → 8s · 9s · 11s** (**4s → 2s · 1.75s · 1.5s** CD) |
+| **Tailwind** | Gale | 800 | When hit, gain Speed I–V + Jump I–III for **3s → 8s · 9s · 10s** + shove attacker (**10s → 6s · 5.5s · 5s** CD) |
+| **Opener** | Astral | 950 | **+20% → +90% · +110% · +135%** damage to targets at/above **80% → 95% · 92% · 90%** HP (+ Glowing at III–VII) |
+| **Spellblade** | Astral | 1,150 | Bonus magic `max(1 → 4 · 5 · 6.5, targetArmor × 12% → 50% · 60% · 75%)` (bypasses armor) |
+| **Colossus** | Astral | 1,600 | Passive **+2 → +10 · +14 · +18 max HP** (+ **15% → 40% · 50% · 60%** KB resistance at III–VII) |
+| **Cinderwake** | Ember | 1,000 | Hits deal **1.5 → 5.5 · 7.0 · 9.0** magic + ignite **≥3s → ≥5s · ≥6s · ≥7s**; burning foes take **+1.0 → +4.0 · +5.0 · +6.5** extra |
+| **Wildfire** | Ember | 1,350 | Hitting a burning foe splashes **2.0 → 7.0 · 9.0 · 11.5** magic + fire to **2 → 4 · 5 · 6** foes within **3 → 5 · 5 · 6** blocks + **1.0 → 3.5 · 4.5 · 6.0** on primary (**6s → 4s · 3.5s · 3s** CD) |
+| **Phoenix** | Ember | 2,000 | Blow leaving you **≤30% → ≤38% · ≤40% · ≤40%** HP: quenches fire, grants **3 → 10 · 12 · 16** Absorption HP + Fire Resistance **5s → 7s · 8s · 9s**, ignites attacker at V+ (**45s → 33s · 30s · 27s** CD) |
+| **Timewarp** | Chronos | 1,100 | When hurt: Slowness II–IV + Weakness (III+) on attacker & Speed I–III on you for **3s → 5s · 5.5s · 6s** (**9s → 7s · 6.5s · 6s** CD) |
+| **Rewind** | Chronos | 1,500 | Heavy hits (**≥35% → ≥55% · ≥60% · ≥65%** max HP) refund **8% → 18% · 22% · 26%** of the blow after **1.5s** (cap **50%** max HP; **12s → 8s · 7.25s · 6.5s** CD) with live `♥` bank |
+| **Tempo** | Chronos | 1,050 | Melee chains build **3 → 5 · 5 · 6 stacks** (**4s → 5.5s · 6s · 6.5s** window) for **+0.6% → +1.6% · +2.0% · +2.5%** damage/stack; Haste at V+, Speed at VII |
+| **Singularity** | Void | 1,450 | Hits pull **2 → 5 · 6 · 7** foes within **4 → 6 · 6 · 7** blocks inward for **2.0 → 7.0 · 9.0 · 11.5** magic + Slowness (**7s → 5s · 4.5s · 4s** CD) |
+| **Nullveil** | Void | 1,300 | Blunts arrows/tridents/indirect magic **20% → 40% · 45% · 50%** + Invisibility (Resistance & shooter Darkness at V+) for **3s → 5s · 5.5s · 6s** (**10s → 8s · 7.5s · 7s** CD) |
+| **Eclipse** | Void | 1,700 | Kills detonate **2.5 → 7.5 · 9.5 · 12.0** magic + Darkness (Blindness at V+) on **2 → 4 · 5 · 6** foes within **3 → 5 · 5 · 6** blocks (**4s → 3s · 2.75s · 2.5s** CD) |
+| **Leviathan** | Tide | 1,250 | Hits deal **1.5% → 3.8% · 4.5% · 5.5%** of target max HP as magic, capped at **4 → 13 · 16 · 20** (**5s → 4s · 3.75s · 3.5s** CD); Slowness at V+ |
+| **Undertow** | Tide | 950 | Melee attackers shoved (`0.6 → 1.0 · 1.1 · 1.2`) + slowed while you gain Dolphin's Grace & Speed **3s → 5s · 5.5s · 6s**; **2.0 → 2.5 · 3.5** magic thorns at V+ (**9s → 7s · 6.5s · 6s** CD) |
+| **Springtide** | Tide | 1,400 | When hurt while afflicted or ≤60% HP: purges **1 → 3 · 3 · 4** debuffs (strongest first), heals **1.5 → 5.0 · 6.5 · 8.0 HP** + Regeneration I–III **3s → 5s · 5.5s · 6s** (**15s → 11s · 10s · 9s** CD) |
+
+### Rune Menu (`L`) — Astral Constellation UI (v0.3.0)
 Press **L** in-game (rebindable under *Options → Controls → Key Binds → SKYLLA*) to open the full-window
 Rune Menu. Narrow windows and GUI scales adapt automatically (compact header, bottom nav bar, stacked
-panels) without overlapping controls. Every stat line, price, odd, and activation rule reads
-**server-synced** snapshots (`AbilityTuning` + `S2CSyncEconomyPacket`), never the client's local config.
+panels) without overlapping controls. Every stat line, price, odd, Ascension cost, and activation rule
+reads **server-synced** snapshots (`AbilityTuning` + `S2CSyncEconomyPacket`), never the client's local config.
 
-- **Collection — Astral Constellation Skill Tree (default):**
-  - **Infinite-feeling canvas (129 nodes):** two-plane parallax eldritch nebula veils, two-layer twinkling
+- **Header & Attunement Sets:** live **◆ Resonance** pill (click to open Nexus Resonance & Ascension
+  summary), **Runic Coins** balance, and **Active Runes ▾** — click ▾, right-click Active Runes, or press
+  **`P`** for **Attunement Sets** (Save / Apply / Clear Sets 1–3 with live attuned / +added / −removed /
+  unavailable hover diffs); **`Ctrl+1` / `Ctrl+2` / `Ctrl+3`** quick-applies a set.
+- **Collection — Organic Astral Constellation (default):**
+  - **Infinite-feeling canvas (265 nodes):** two-plane parallax eldritch nebula veils, two-layer twinkling
     starfield + foreground star-dust motes, smooth power-of-two LOD grid, twin counter-rotating Nexus rune
     halos with expanding ley-line pulse waves, and orbital rings around the central **Runic Nexus** →
-    **8 category sigil hubs** → 3 family spokes × 5 outward tier rings linked by curved prerequisite paths
-    and an outer **Ascension** keystone ring. All 134 built-in icons draw from a single-bind atlas.
+    **12 category sigil hubs** → 3 family spokes × 7 tiers per category grown by deterministic
+    `OrganicTreeLayout` relaxation (`TRUNK`, `BRANCH`, `ASCENSION`, and **`CONVERGENCE`** edges linking
+    each category's VI triad web & VII polar ring). All **272 atlas slots** (252 runes + unknown + 12
+    sigils + 7 chests) draw from a single-bind **576×612** atlas.
   - **Pan & zoom:** drag with left/right/middle mouse (release flings with decaying inertia); **mouse
-    wheel** zooms around the cursor (`0.12x`–`2.40x`); `+`/`-`, zoom `%` pill, **Fit** (`F`),
-    **Center Active**, and `Home` recentering. Frame-rate-independent exponential smoothing plus soft and
-    hard world boundaries prevent getting lost.
+    wheel** zooms around the cursor (`0.06x`–`2.40x`); `+`/`-`, zoom `%` pill, **Fit** (`F`, or focus the
+    selected category), **Center Active**, and `Home` / `0` recentering. Frame-rate-independent exponential
+    smoothing plus soft and hard world boundaries (`[-6400, 6400]`) prevent getting lost.
+  - **Tier lens (`All Tiers` → `V+` → `VI+` → `VII`):** click the tier-lens button beside Fit/Center Active
+    to spotlight Mythical keystones, Relic ascensions, or only Transcendent VII apexes while dimming lower
+    tiers; combines with search and category filters and remembers your choice for the session.
   - **Live node states:** active runes glow green with rotating orbital arcs and tapered comet streams along
     their branches; owned runes glow in their accent color; discovered/unowned runes show rarity frames and
-    store prices; revealed **Mythical V** keystones wear spinning spike coronae; hovered/selected nodes snap
-    luminous targeting reticles into place with per-node springs; undiscovered runes stay spoiler-safe `???`
-    silhouettes; server-disabled runes are muted.
+    store prices; revealed **Mythical V**, **Relic VI**, and **Transcendent VII** nodes wear rarity-scaled
+    spike coronae (static under Reduced Motion); hovered/selected nodes snap luminous targeting reticles
+    into place with per-node springs; undiscovered runes stay spoiler-safe `???` silhouettes;
+    server-disabled runes are muted.
   - **Search spotlight (`/` or `Ctrl+F`):** matching runes pulse while unrelated branches dim; `Enter`
-    cycles matches and centers them. Multi-row wrapping category chips (`All` + 8 categories) filter and
+    cycles matches and centers them. Multi-row wrapping category chips (`All` + 12 categories) filter and
     frame a branch. Undiscovered runes never match hidden names, IDs, or rarities.
   - **Interactive minimap** (bottom-right): shows node states and the camera viewport; click or drag to
     jump anywhere in the constellation.
@@ -165,27 +196,31 @@ panels) without overlapping controls. Every stat line, price, odd, and activatio
     **Space** toggles activation of an owned rune, **Tab** switches views, `F1`–`F4` jump to a view, and
     the **Tree / List** toggle switches to a sortable list view sharing the same inspector.
 - **Unified Scrollable Inspector (Tree & Store):**
-  - Docked on wide windows (`≥480px`), dismissible overlay sheet on narrow windows; mouse-wheel scrolls
-    long descriptions, stat lines, hints, and lore without clipping.
-  - **Runes:** server-tuned stat lines, projectile policy, live **surge / cooldown / Berserker stance**
-    bars for every timed rune, family lineage I–V, discovery hints, price/balance-after/missing-coins, and lore.
-  - **Runic Nexus:** profile mastery bars, lifetime coins earned/spent, clickable category mastery bars.
-    **Categories:** branch description + clickable rune roster.
-  - **Actions:** **Activate / Deactivate** owned runes, **Inspect in Store** for undiscovered store runes,
-    direct **Buy / Claim**, and **Center** on the canvas.
+  - Docked on wide windows / slide-over on narrow ones. **Runes:** server-tuned stat lines, projectile
+    policy, live **surge / cooldown / stack / bank / Berserker stance** readouts, **7-pip lineage track
+    (I–VII)**, **Ascension → VI / VII** cost quote & tooltip (Resonance + Coins, balances, keep-prereq note,
+    exact blocker reason), discovery hints, price/balance-after/missing-coins, and lore.
+  - **Runic Nexus:** profile mastery bars, lifetime coins & Resonance earned/spent, clickable category
+    mastery bars. **Categories:** branch description + clickable rune roster.
+  - **Actions:** **Activate / Deactivate** owned runes, **Ascend** ready V/VI lineages,
+    **Inspect in Store** for undiscovered store runes, direct **Buy / Claim**, and **Center** on the canvas.
 - **Rune Store:**
   - Responsive multi-column card grid at **exact server-synced prices** (config + datapack overrides),
     with affordability bars, owned/free/missing-coins states, category chips, and **5 sort modes**
     (Default · Status · Rarity · Name · Price).
 - **Rune Chests:**
-  - Five tiers — **Worn** (100, tier I) · **Runic** (250, I–II) · **Arcane** (550, II–III) · **Exalted**
-    (1,000, III–V) · **Mythical** (1,800, IV–V Runic Coins) — with live effective rune-chance bars (Worn
-    **53.25%** · Runic **64.97%** · Arcane **71.63%** · Exalted **92.96%** · Mythical **100%**;
-    disabled/unknown runes excluded from the denominator).
+  - Seven tiers — **Worn** (100, I) · **Runic** (250, I–II) · **Arcane** (550, II–III) · **Exalted**
+    (1,000, III–V) · **Mythical** (1,800, IV–V) · **Relic Cache** (3,200, IV–VI) · **Transcendent Vault**
+    (7,500, V–VII) — with live effective rune-chance bars at default config (Worn **62.11%** · Runic
+    **73.17%** · Arcane **78.84%** · Exalted **95.19%** · Mythical **100%** · Relic **91.55%** ·
+    Transcendent **89.51%**, including a **~1.40% VII jackpot**; disabled/unknown runes are excluded from
+    the denominator).
   - One server-side roll grants a rune or **0% / 20% / 50% cashback**; owned or superseded lower-tier
-    runes refund **50%**.
-  - Scissored, wheel-scrollable exact odds table plus an animated **reveal celebration** with a one-click
-    **Inspect Rune →** jump onto the constellation skill tree.
+    runes refund **50%** on Worn–Mythical, **60%** on Relic Cache, and **65%** on Transcendent Vault.
+  - Rune-unlocking opens also grant **3% of chest price as Resonance** (min 1: `+3 / +7 / +16 / +30 / +54 /
+    +96 / +225`); pure cashback and duplicate refunds grant none.
+  - Scissored, wheel-scrollable exact odds table (showing duplicate refund & `Rune unlock: +N Resonance`)
+    plus an animated **reveal celebration** with a one-click **Inspect Rune →** jump onto the constellation.
 - **Runic Exchange (Sell):**
   - 9×4 main-inventory + hotbar grid (36 slots; slot mapping `row < 3 ? 9 + row*9 + col : col`) with gold
     sellable pips, darkened unsellable veils, full item tooltips + unit/stack/durability quotes, enlarged
@@ -200,74 +235,105 @@ panels) without overlapping controls. Every stat line, price, odd, and activatio
 
 ### In-game Status HUD & Preferences (`⚙`)
 Themed status chips render on the HUD with zero per-tick network traffic (cooldowns count down from
-event-driven family syncs; surges read exact local potion amplifiers):
-- **Surges:** Bloodrush (Speed/Strength), Reaper (Absorption), Tailwind (Speed/Jump), Frenzy (Haste/Speed) —
-  beacons/stronger external potions are never misreported.
-- **Cooldowns:** Aegis, Undying, Tempest, Soulbolt, Sunder, Wither, Tailwind, Frenzy — live countdowns plus
+event-driven family syncs; surges read exact local potion amplifiers; Tempo stacks & Rewind banks arrive
+via packed status syncs; `S2CRuneProcPacket` drives rarity-colored proc flashes):
+- **Stacks & Banks:** **Tempo** shows live `×N/max` rhythm stacks (with an idle `×0/max` chip when synced);
+  **Rewind** shows its banked hearts (e.g. `4.5♥`) ahead of its cooldown chip so you can see what is ready
+  to return after a heavy blow.
+- **Surges:** Bloodrush (Speed/Strength), Reaper (Absorption), Tailwind (Speed/Jump), Frenzy (Haste/Speed),
+  Tempo (Haste/Speed), Timewarp (Speed), Undertow (Dolphin's Grace/Speed), Phoenix (Absorption/Fire Res),
+  Nullveil (Invisibility/Resistance), Springtide (Regeneration) — beacons/stronger external potions are
+  never misreported.
+- **Cooldowns:** Aegis, Undying, Tempest, Soulbolt, Sunder, Wither, Tailwind, Frenzy, Wildfire, Phoenix,
+  Timewarp, Rewind, Singularity, Nullveil, Eclipse, Leviathan, Undertow, Springtide — live countdowns plus
   optional ready chips (defensive ready chips lead offensive ones; optionally hidden while ready).
 - **Stance:** Berserker appears while your health is at/below its rage threshold.
+- **Wallet & Details:** optional **◆ Resonance & Runic Coin wallet** pill (`OFF` / `ON_CHANGE` / `ALWAYS`)
+  placed rect-accurately on screen; hold **`Left Alt`** (*HUD Details (Hold)*, rebindable) for expanded details.
 
-Open **⚙ Preferences** inside the Rune Menu (saved immediately to `config/skylla-client.toml`; **Esc** or the
-menu key closes Preferences first, then the menu). The popover has **HUD** and **Interface** tabs:
+Open **⚙ Preferences** inside the Rune Menu (saved to `config/skylla-client.toml` with 250 ms coalesced
+writes, flushed on close/logout; **Esc** or the menu key closes Preferences first, then the menu). The
+popover has **HUD** and **Interface** tabs:
 - **HUD tab — live preview & layout:** drag chips inside the split bright-sky / dark-cave preview box to
-  reposition (Shift = fine, double-click = reset); presets **Classic / Glass / Minimal**; `enabled`;
-  `anchor` (`BOTTOM_RIGHT` / `BOTTOM_LEFT` / `TOP_LEFT` / `TOP_RIGHT`); `orientation` (`VERTICAL` /
-  `HORIZONTAL`, corner-pinned so slot 0 never shifts as chips appear); `scale` (`0.75`–`1.50`, `0.25` steps);
-  `backgroundOpacity` (`0`–`100%`, 0% = floating icons/text); `maxChips` (`1`–`8`, extra statuses collapse
-  into a `+N` chip); `offsetX` / `offsetY` via ◀ ▶ ▲ ▼ (4px, Shift 16px) + **Reset Pos**; `compact` (24px
-  square icon chips with radial sweep); `showTimers` (off = minimal 30px icon+bar chips); `showProgress`;
-  `textShadow`; `showReadyCooldowns`; `showSurges`; `showCooldowns`; `showStances`; `hideInDebug` (F3).
+  reposition (Shift = fine, double-click = reset); presets **Classic / Glass / Minimal / Ascend**;
+  `enabled`; `skin` (`ABYSSAL` / `PRISM` / `RELIC`); `procFlashes`; `rarityRims`; `wallet`; `anchor` (`BOTTOM_RIGHT` /
+  `BOTTOM_LEFT` / `TOP_LEFT` / `TOP_RIGHT`); `orientation` (`VERTICAL` / `HORIZONTAL`, corner-pinned so
+  slot 0 never shifts as chips appear); `scale` (`0.75`–`1.50`, `0.25` steps); `backgroundOpacity`
+  (`0`–`100%`, 0% = floating icons/text); `maxChips` (`1`–`16`, extra statuses collapse into a `+N` chip);
+  `offsetX` / `offsetY` via ◀ ▶ ▲ ▼ (4px, Shift 16px) + **Reset Pos**; `compact` (24px square icon chips
+  with radial sweep); `showTimers` (off = minimal 30px icon+bar chips); `showProgress`; `textShadow`;
+  `showReadyCooldowns`; `showSurges`; `showCooldowns`; `showStances`; `hideInDebug` (F3).
 - **Interface tab — live menu glass & accessibility:** presets **Solid / Glass / Lite**; `menuOpacity`
   (`35`–`100%` on shell, panels, constellation floor & insets; text/icons stay crisp); `transparentBackdrop`
-  (live world under a soft violet tint); `atmosphereFx` (nebulae, Nexus waves, dust/comets, Mythical coronae —
+  (live world under a soft violet tint); `atmosphereFx` (nebulae, Nexus waves, dust/comets, V–VII coronae —
   disable to save GPU frames); `treeVignette`; `reducedMotion`; `rememberCamera`; `treeLabels`; **Reset All**.
 
 ### Sealed Rune Tomes (world loot)
 **Sealed Rune** tablets (`skylla:sealed_rune`, max stack 16, enchant glint when bound) can appear as bonus
-loot in **20 vanilla structure chest tables** via Forge's `SealedRuneLootModifier` global loot modifier:
-- **Overworld dungeons (8%):** Simple Dungeon, Desert Pyramid, Jungle Temple, Abandoned Mineshaft,
-  Shipwreck Treasure → tiers **I–II** (48 runes)
-- **Overworld treasure (12%):** Buried Treasure, Woodland Mansion, Pillager Outpost → tiers **I–III** (72 runes)
-- **Nether & Ruined Portals (10%):** Nether Fortress, all 4 Bastion chest tables, Ruined Portal → tiers **I–IV** (78 runes)
-- **Strongholds (10%):** Library, Crossing, Corridor → tiers **I–III** (72 runes)
-- **End Cities & Ancient Cities (14%):** End City Treasure, Ancient City, Ancient City Ice Box → tiers **I, III–V** (79 runes)
+loot in **28 vanilla structure chest tables** across **7 loot rules** via Forge's `SealedRuneLootModifier`
+global loot modifier:
+
+| Loot Rule | Chance | Vanilla Tables | Pool (36 families) |
+|-----------|-------:|---------------:|--------------------|
+| **Village Sanctuaries** *(Temple, Armorer, Toolsmith, Weaponsmith)* | 6% | 4 | I–II (72 runes) |
+| **Overworld Dungeons** *(Simple Dungeon, Desert Pyramid, Jungle Temple, Mineshaft, Shipwreck Treasure)* | 8% | 5 | I–II (72 runes) |
+| **Nether & Ruined Portals** *(Nether Bridge, 4 Bastion tables, Ruined Portal)* | 10% | 6 | I–IV (114 runes) |
+| **Strongholds** *(Library, Crossing, Corridor)* | 10% | 3 | I–III (108 runes) |
+| **Overworld Treasure** *(Buried Treasure, Woodland Mansion, Pillager Outpost)* | 12% | 3 | I–III (108 runes) |
+| **Ocean Depths** *(Big/Small Underwater Ruin, Shipwreck Map & Supply)* | 12% | 4 | I–III (108 runes) |
+| **End & Deep Dark** *(End City Treasure, Ancient City, Ancient City Ice Box)* | 14% | 3 | I, III–V + 2 rare VI (117 runes) |
 
 - **Right-click** (or `/skylla tome decipher`) deciphers an unowned rune into permanent discovery + ownership
-  (`DiscoverySource.EXPLORATION`) with enchant/end-rod particles.
-- **Already own that tier or higher?** Deciphering salvages it for **max(25, 35% of effective store price)**
-  Runic Coins by default (e.g. Lifesteal I 175 · Stoneguard I 210 · Aegis I 770).
-- **Safe by design:** disabled runes, unknown/corrupted seals, disabled salvage, or a full (`Long.MAX_VALUE`)
-  coin balance **never consume** the tome. Undiscovered tomes show `Sealed: ???` until deciphered/discovered
-  (or `F3+H` advanced tooltips). All 120 bound variants appear in Creative *Tools & Utilities* / Search.
+  (`DiscoverySource.EXPLORATION`) with enchant/end-rod particles (and keystone Resonance on first V/VI/VII unlock).
+- **Already own that tier or higher?** Deciphering salvages it in **one atomic profile sync** for
+  **max(25, 35% of effective store price)** Runic Coins **plus tier-scaled Resonance**
+  (**4 / 6 / 10 / 16 / 30 / 50 / 90** for I–VII at default 35%).
+- Tomes for disabled runes, unbound/corrupt seals, disabled salvage, or a maxed-out Runic Coin balance
+  **never consume** the tome. Undiscovered tomes show `Sealed: ???` until deciphered/discovered
+  (or `F3+H` advanced tooltips). All **252** bound variants appear in Creative *Tools & Utilities* / Search.
 
-### Other ways to obtain runes (52 discovery rules)
-- **Family kill hunts & advancements (base inscription):** every family has both a themed mob hunt and a
-  vanilla advancement — e.g. Iron Golems (5%) / *Hidden in the Depths* → Stoneguard; `#minecraft:raiders`
-  (1.5%) / *Hero of the Village* → Execution; Blazes (2.5%) / *How Did We Get Here?* → Bloodrush; Elder
-  Guardians (12%) / *Beaconator* → Aegis; Strays (3%) / *Light as a Rabbit* → Frostbite; Drowned (1.5%) /
-  *Very Very Frightening* → Tempest; Witches (3%) / *Bring Home the Beacon* → Renewal; Wardens (25%) /
-  *Totem of Undying* → Undying; Wardens (20%) / *Adventuring Time* → Colossus; Phantoms (2.5%) /
-  *Sky's the Limit* → Tailwind; *Monsters Hunted* → Lifesteal; *Free the End* → Shura (full list in
-  `src/main/resources/data/skylla/skylla/discovery/`).
-- **Mythical V boss keystones (6 rules):** Ender Dragon → Shura V (8%) & Undying V (5%) · Wither →
-  Bloodrush V (5%) · Elder Guardian → Aegis V (5%) & Tempest V (4%) · Warden → Colossus V (5%).
+### Other ways to obtain runes (86 discovery rules + fallbacks)
+- **Family kill hunts & advancements (base inscription):** every one of the 36 families has a vanilla
+  advancement, and 34 families have a themed mob hunt — e.g. Iron Golems (5%) / *Hidden in the Depths* →
+  Stoneguard; `#minecraft:raiders` (1.5%) / *Hero of the Village* → Execution; Blazes (2.5%) / *How Did We
+  Get Here?* → Bloodrush; Elder Guardians (12%) / *Beaconator* → Aegis; Wardens (25%) / *Totem of Undying* →
+  Undying; *Monsters Hunted* → Lifesteal; *Free the End* → Shura. New v0.3.0 inscriptions:
+  - **Ember:** Blazes (2%) / *Return to Sender* → Cinderwake · Ghasts (5%) / *Loot Bastion* → Wildfire ·
+    Wither (22%) / *Not Quite "Nine" Lives* → Phoenix.
+  - **Chronos:** Shulkers (6%) / *Subspace Bubble* → Timewarp · Shulkers (4%) / *Remote Getaway* → Rewind ·
+    `#minecraft:raiders` (1.2%) / *Who's the Pillager Now?* → Tempo.
+  - **Void:** Shulkers (7%) / *Great View From Up Here* → Singularity · Pillagers (2%) / *Ol' Betsy* →
+    Nullveil · Ender Dragon (30%) / *The Next Generation* → Eclipse.
+  - **Tide:** Elder Guardians (10%) / *Tactical Fishing* → Leviathan · Drowned (2%) / *Whatever Floats Your
+    Goat!* → Undertow · Guardians (2.5%) / *The Healing Power of Friendship!* → Springtide.
+- **Mythical V boss keystones (12 rules):** Ender Dragon → Shura V (8%), Undying V (5%), Rewind V (4%) &
+  Singularity V (4%) · Wither → Bloodrush V (5%), Phoenix V (4%) & Wildfire V (4%) · Elder Guardian →
+  Aegis V (5%), Tempest V (4%) & Leviathan V (4%) · Warden → Colossus V (5%) & Timewarp V (4%).
+- **Relic VI boss drops (4 rules):** Ender Dragon → Eclipse VI (2.5%) · Wither → Phoenix VI (2%) · Warden →
+  Timewarp VI (2%) · Elder Guardian → Leviathan VI (2%).
 - **Tier-aware fallbacks:** undead kills (0.5% default) roll any unowned level-I rune when no undead rule
   targets Lifesteal I; Ender Dragon / Wither / Warden / Elder Guardian kills (4% default) roll unowned
-  levels **II–V** weighted **40 / 25 / 20 / 6** when no boss rule targets Shura I — never awarding a tier
-  at or below one you already own in that family.
-- **Testing / admin:** `/skylla rune unlock skylla:lifesteal [player]` or
-  `/skylla tome give <rune> [count] [player]` (permission level 2).
+  levels **II–V** weighted **40 / 25 / 20 / 6** (VI–VII excluded so Ascension stays meaningful) when no boss
+  rule targets Shura I — never awarding a tier at or below one you already own in that family.
+- Full list: `src/main/resources/data/skylla/skylla/discovery/`. **Testing / admin:**
+  `/skylla rune unlock skylla:lifesteal [player]`, `/skylla rune discover <rune> [player]`,
+  `/skylla rune ascend <rune> [player]`, or `/skylla tome give <rune> [count] [player]` (permission level 2).
 
 Offensive runes and kill discovery **never** trigger on Armor Stands, FakePlayers, scoreboard teammates,
-or your own tamed/owned pets; allied/pet hits never burn Aegis cooldown or get reduced by Stoneguard.
+or your own tamed/owned pets; allied/pet hits never burn Aegis cooldown or get reduced by Stoneguard;
+secondary rune damage is recursion-guarded so Thorns/Undertow users can never ping-pong infinitely.
 
 ### Commands
-- `/skylla profile` — Runic Coin balance and collection summary
+- `/skylla profile` — Runic Coin & Resonance balance and collection summary
 - `/skylla rune list` · `/skylla rune info <rune>` · `/skylla rune activate|deactivate|toggle <rune>`
 - `/skylla rune buy <rune>` — purchase a rune from the Rune Store
+- `/skylla rune ascend <rune> [player]` — ascend an owned V→VI or VI→VII lineage (`[player]`: OP level 2)
+- `/skylla loadout save|apply|clear <slot 1..3>` — manage Attunement Sets
+- `/skylla resonance get [player]` — check Resonance (`give|take|set <amount> [player]` require OP level 2)
+- `/skylla rune unlock|discover|revoke <rune> [player]` — admin progression controls (OP level 2)
 - `/skylla chest list` · `/skylla chest open <tier>` — inspect tiers or open a Rune Chest
 - `/skylla tome decipher` — decipher/salvage the Sealed Rune held in your main hand
-- `/skylla tome give <rune> [count] [player]` — give bound Sealed Runes (op level 2; drops overflow safely)
+- `/skylla tome give <rune> [count] [player]` — give bound Sealed Runes (OP level 2; drops overflow safely)
 - `/skylla sell hand` · `/skylla sell all` — sell held stack or all sellable items (main 36 inventory slots)
 - `/skylla value` — inspect held item's base value, per-item payout, stack payout, or rejection reason
 - `/skylla coins get` — check balance (`give|take|set` require permission level 2)
@@ -280,12 +346,18 @@ server and synced to clients automatically.
 
 - `runes`: `requireActivation`, `autoActivateOnUnlock`, `maxActiveRunes` (`-1` = unlimited),
   `showAbilityEffects`, `announceUnlocks`, `maxTotalDamageReductionPercent` (`80.0`, range `50`–`90`)
-- `families.<family>` (all 24 families: `lifesteal`, `renewal`, `reaper`, `shura`, `soulbolt`, `undying`,
+- `ascension`: `enabled` (`true`), `relicResonanceBase` (`40`), `transcendentResonanceBase` (`120`),
+  `familyPriceDivisor` (`100`), `coinPercentOfPrereq` (`35`, rounded up to 25), `minCoins` (`1500`),
+  `chestResonancePercent` (`3`, min 1 on rune unlock; `0` disables chest Resonance)
+- `families.<family>` (all **36 families**: `lifesteal`, `renewal`, `reaper`, `shura`, `soulbolt`, `undying`,
   `execution`, `bloodrush`, `berserker`, `stoneguard`, `aegis`, `thorns`, `tempest`, `frostbite`, `sunder`,
-  `venom`, `wither`, `blight`, `deadeye`, `frenzy`, `tailwind`, `opener`, `spellblade`, `colossus`):
-  - `enabled` (`true`), `powerMultiplier` (`1.0`, range `0.0`–`10.0`; scales primary effect across I–V),
+  `venom`, `wither`, `blight`, `deadeye`, `frenzy`, `tailwind`, `opener`, `spellblade`, `colossus`,
+  `cinderwake`, `wildfire`, `phoenix`, `timewarp`, `rewind`, `tempo`, `singularity`, `nullveil`, `eclipse`,
+  `leviathan`, `undertow`, `springtide`):
+  - `enabled` (`true`), `powerMultiplier` (`1.0`, range `0.0`–`10.0`; scales primary effect across I–VII),
     `cooldownMultiplier` (`1.0`, range `0.1`–`10.0`), `allowProjectiles` (per-mechanic default; Deadeye
-    always requires projectiles). Single-rune caps are preserved: Stoneguard ≤60%, Aegis ≤85%.
+    always requires projectiles, Tempo melee by default). Single-rune caps are preserved: Stoneguard ≤60%,
+    Aegis ≤85%.
 - `economy`: `startingRunicCoins` (`100`), `storeEnabled` (`true`), `chestsEnabled` (`true`),
   `runePriceOverrides` (list of `"namespace:rune=coins"`, e.g. `"skylla:lifesteal_4=6000"`; datapack
   `store_price` overrides take priority)
@@ -303,7 +375,7 @@ server and synced to clients automatically.
   - `worldLootEnabled` (`true`)
   - `globalChanceMultiplier` (`1.0`, range `0.0`–`5.0`; `0.0` disables world tome drops)
   - `allowDuplicateSalvage` (`true`)
-  - `salvagePercentOfStorePrice` (`35`, range `0`–`100`)
+  - `salvagePercentOfStorePrice` (`35`, range `0`–`100`; drives both coin salvage & tier-based Resonance salvage)
   - `minimumSalvageCoins` (`25`, range `0`–`1,000,000,000`)
 
 All numeric values are range-validated by Forge and defensively clamped at read time (including NaN
@@ -311,7 +383,15 @@ protection) so invalid edits cannot corrupt balances or crash gameplay. Live edi
 `world/serverconfig/skylla-server.toml` (both `Loading` and `Reloading`) re-sync economy/tuning and ability
 status to all online players and immediately re-normalize active rune loadouts if `maxActiveRunes` shrinks.
 
-Client-only HUD & UI preferences live in `config/skylla-client.toml` (`[hud]`: `enabled`, `anchor`, `orientation`, `scale`, `compact`, `backgroundOpacity`, `textShadow`, `showTimers`, `showProgress`, `maxChips`, `showReadyCooldowns`, `showSurges`, `showCooldowns`, `showStances`, `hideInDebug`, `offsetX`, `offsetY`; `[ui]`: `menuOpacity`, `transparentBackdrop`, `atmosphereFx`, `treeVignette`, `reducedMotion`, `rememberCamera`, `treeLabels`) and can be edited live via the Rune Menu's tabbed **⚙ Preferences** popover (v0.2.2 TOML files upgrade in place with new keys defaulted). Clients never read `SkyllaConfig`: all displayed stats/odds come from synced `AbilityTuning` / `S2CSyncEconomyPacket` (with pure `RuneCatalog` defaults before login sync).
+Client-only HUD & UI preferences live in `config/skylla-client.toml` (`[hud]`: `enabled`, `anchor`,
+`orientation`, `scale`, `compact`, `skin`, `procFlashes`, `rarityRims`, `wallet`, `backgroundOpacity`,
+`textShadow`, `showTimers`, `showProgress`, `maxChips` `1`–`16`, `showReadyCooldowns`, `showSurges`,
+`showCooldowns`, `showStances`, `hideInDebug`, `offsetX`, `offsetY`; `[ui]`: `menuOpacity`,
+`transparentBackdrop`, `atmosphereFx`, `treeVignette`, `reducedMotion`, `rememberCamera`, `treeLabels`)
+and can be edited live via the Rune Menu's tabbed **⚙ Preferences** popover (older TOML files upgrade in
+place with new keys defaulted). Clients never read `SkyllaConfig`: all displayed stats/odds/ascension
+quotes come from synced `AbilityTuning` / `S2CSyncEconomyPacket` / `S2CSyncProfilePacket` (with pure
+`RuneCatalog` defaults before login sync).
 
 ## Datapack Extensibility
 
@@ -330,9 +410,9 @@ Client-only HUD & UI preferences live in `config/skylla-client.toml` (`[hud]`: `
 }
 ```
 - Optional `skill_tree` (or flat `tree_x` / `tree_y` / `tree_parents`) customizes constellation placement
-  and prerequisite edges. Coordinates clamp to `[-3600, 3600]`; up to 8 unique parents are kept;
+  and prerequisite edges. Coordinates clamp to `[-6400, 6400]`; up to 8 unique parents are kept;
   self-loops, unknown parents, and cycles are repaired deterministically client-side.
-- Overrides sync to clients through `S2CSyncEconomyPacket` (protocol `7`) on join/reload. Tree edges are
+- Overrides sync to clients through `S2CSyncEconomyPacket` (protocol `8`) on join/reload. Tree edges are
   **visual only** — ownership and activation remain governed by normal progression.
 
 ### Item sale values — `data/<namespace>/skylla/sell_values/<file>.json`
@@ -369,7 +449,9 @@ Client-only HUD & UI preferences live in `config/skylla-client.toml` (`[hud]`: `
 }
 ```
 Weights are relative (percentages = weight / total). Built-in tiers live at `skylla:worn` (100),
-`skylla:runic` (250), `skylla:arcane` (550), `skylla:exalted` (1000), and `skylla:mythical` (1800).
+`skylla:runic` (250), `skylla:arcane` (550), `skylla:exalted` (1000), `skylla:mythical` (1800),
+`skylla:relic` (3200, 60% dup refund), and `skylla:transcendent` (7500, 65% dup refund).
+Rune-unlocking opens also grant `[ascension].chestResonancePercent` Resonance.
 Chest icons resolve to `assets/<namespace>/textures/gui/chests/<tier>.png` (falls back to the unknown
 medallion if a custom tier has no texture). Name/description keys are `chest.<namespace>.<tier>` and
 `chest.<namespace>.<tier>.desc`.
@@ -424,8 +506,8 @@ Requires JDK 17 and internet access to Gradle, Forge Maven, and Mojang servers:
 
 ```bash
 python3 tools/check_static.py  # JSON/PNG/atlas/package/import/client-leak/client-config-desync, lang args, item/chest/loot/GLM assets
-./gradlew build                # compiles & reobfuscates build/libs/skylla-0.2.5-forge-1.20.1.jar
-./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 68 SkyllaGameTests
+./gradlew build                # compiles & reobfuscates build/libs/skylla-0.3.0-forge-1.20.1.jar
+./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 84 SkyllaGameTests
 ./gradlew runClient            # launches a dev client
 ./gradlew runServer            # launches a dev dedicated server (accept EULA in run/server)
 ```
@@ -439,9 +521,9 @@ python3 tools/check_static.py  # JSON/PNG/atlas/package/import/client-leak/clien
   (`skylla-v<version>-constellation.png`, embedded at the top of the release notes) to the GitHub Release.
 - **Release constellation posters** (`tools/render_release_trees.py`, `tools/sync_release_art.py`): each poster
   reads that tag's actual Java rune/category catalog and datapack chest odds via `git show`, ports
-  `SkillTreeGraph` + `SkillTreeEdge` + the 72-step relaxation verbatim, and composites that tag's own pixel-art
+  `SkillTreeGraph` + `SkillTreeEdge` + `OrganicTreeLayout` (120-step relaxation for v0.3.0, 72-step for earlier eras), and composites that tag's own pixel-art
   sprites with era-specific framing. Re-render with `pip install Pillow numpy` then
-  `python3 tools/render_release_trees.py --tags v0.2.5` (OFL Cinzel/Inter fonts bundled in `tools/fonts/`);
+  `python3 tools/render_release_trees.py --tags v0.3.0` (OFL Cinzel/Inter fonts bundled in `tools/fonts/`);
   backfill or republish existing releases via the **Release Constellation Art** workflow
   (`.github/workflows/release-art-backfill.yml`).
 

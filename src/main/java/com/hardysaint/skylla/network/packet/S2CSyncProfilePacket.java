@@ -25,8 +25,44 @@ public record S2CSyncProfilePacket(
         Set<ResourceLocation> discoveredRunes,
         Set<ResourceLocation> ownedRunes,
         Set<ResourceLocation> activeRunes,
-        Map<ResourceLocation, Long> discoveryProgress
+        Map<ResourceLocation, Long> discoveryProgress,
+        long resonance,
+        java.util.List<com.hardysaint.skylla.rune.LoadoutPreset> loadoutPresets
 ) {
+    public S2CSyncProfilePacket {
+        loadoutPresets = sanitizePresets(loadoutPresets);
+    }
+
+    /** Keeps at most one non-empty preset per valid slot (1..3) in slot order so count == encoded entries. */
+    private static java.util.List<com.hardysaint.skylla.rune.LoadoutPreset> sanitizePresets(
+            final java.util.List<com.hardysaint.skylla.rune.LoadoutPreset> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return java.util.List.of();
+        }
+        Map<Integer, com.hardysaint.skylla.rune.LoadoutPreset> bySlot = new java.util.TreeMap<>();
+        for (com.hardysaint.skylla.rune.LoadoutPreset preset : raw) {
+            if (preset != null && com.hardysaint.skylla.rune.LoadoutPreset.isValidSlot(preset.slot())
+                    && !preset.runeIds().isEmpty()) {
+                bySlot.putIfAbsent(preset.slot(), preset);
+            }
+        }
+        return java.util.List.copyOf(bySlot.values());
+    }
+
+    /** v7-compatible convenience constructor (zero Resonance, no presets). */
+    public S2CSyncProfilePacket(
+            final long revision,
+            final long runicCoins,
+            final long totalCoinsEarned,
+            final long totalCoinsSpent,
+            final Set<ResourceLocation> discoveredRunes,
+            final Set<ResourceLocation> ownedRunes,
+            final Set<ResourceLocation> activeRunes,
+            final Map<ResourceLocation, Long> discoveryProgress) {
+        this(revision, runicCoins, totalCoinsEarned, totalCoinsSpent, discoveredRunes, ownedRunes,
+                activeRunes, discoveryProgress, 0L, java.util.List.of());
+    }
+
     public S2CSyncProfilePacket(final PlayerRuneProfile profile) {
         this(
                 profile.revision(),
@@ -36,7 +72,9 @@ public record S2CSyncProfilePacket(
                 Set.copyOf(profile.discoveredRunes()),
                 Set.copyOf(profile.ownedRunes()),
                 Set.copyOf(profile.activeRunes()),
-                Map.copyOf(profile.discoveryProgress())
+                Map.copyOf(profile.discoveryProgress()),
+                profile.resonance(),
+                java.util.List.copyOf(profile.loadoutPresets().values())
         );
     }
 
@@ -49,6 +87,11 @@ public record S2CSyncProfilePacket(
         buf.writeCollection(ownedRunes, (b, id) -> b.writeResourceLocation(id));
         buf.writeCollection(activeRunes, (b, id) -> b.writeResourceLocation(id));
         buf.writeMap(discoveryProgress, (b, id) -> b.writeResourceLocation(id), (b, count) -> b.writeLong(count));
+        buf.writeVarLong(Math.max(0L, resonance));
+        buf.writeVarInt(loadoutPresets.size());
+        for (com.hardysaint.skylla.rune.LoadoutPreset preset : loadoutPresets) {
+            preset.encode(buf);
+        }
     }
 
     public static S2CSyncProfilePacket decode(final FriendlyByteBuf buf) {
@@ -60,7 +103,14 @@ public record S2CSyncProfilePacket(
         Set<ResourceLocation> owned = buf.readCollection(LinkedHashSet::new, b -> b.readResourceLocation());
         Set<ResourceLocation> active = buf.readCollection(LinkedHashSet::new, b -> b.readResourceLocation());
         Map<ResourceLocation, Long> progress = buf.readMap(LinkedHashMap::new, b -> b.readResourceLocation(), b -> b.readLong());
-        return new S2CSyncProfilePacket(revision, coins, earned, spent, discovered, owned, active, progress);
+        long resonance = Math.max(0L, buf.readVarLong());
+        int presetCount = Math.max(0, Math.min(com.hardysaint.skylla.rune.LoadoutPreset.MAX_SLOT, buf.readVarInt()));
+        java.util.List<com.hardysaint.skylla.rune.LoadoutPreset> presets = new java.util.ArrayList<>(presetCount);
+        for (int i = 0; i < presetCount; i++) {
+            presets.add(com.hardysaint.skylla.rune.LoadoutPreset.decode(buf));
+        }
+        return new S2CSyncProfilePacket(revision, coins, earned, spent, discovered, owned, active, progress,
+                resonance, presets);
     }
 
     public void handle(final Supplier<NetworkEvent.Context> contextSupplier) {

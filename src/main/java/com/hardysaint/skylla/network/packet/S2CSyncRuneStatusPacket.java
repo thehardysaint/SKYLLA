@@ -22,13 +22,23 @@ import java.util.function.Supplier;
 public record S2CSyncRuneStatusPacket(
         long serverGameTime,
         Map<ResourceLocation, Long> cooldowns,
-        Map<ResourceLocation, Long> totalCooldowns) {
+        Map<ResourceLocation, Long> totalCooldowns,
+        Map<ResourceLocation, Long> gauges) {
     private static final int MAX_ENTRIES = 128;
     private static final long MAX_TICKS = 1_440_000L;
 
     public S2CSyncRuneStatusPacket {
         cooldowns = sanitize(cooldowns);
         totalCooldowns = sanitize(totalCooldowns);
+        gauges = sanitizeGauges(gauges);
+    }
+
+    /** v7-compatible constructor (no auxiliary gauges). */
+    public S2CSyncRuneStatusPacket(
+            final long serverGameTime,
+            final Map<ResourceLocation, Long> cooldowns,
+            final Map<ResourceLocation, Long> totalCooldowns) {
+        this(serverGameTime, cooldowns, totalCooldowns, Map.of());
     }
 
     /** Convenience single-Aegis constructor retained for tests and external integrations. */
@@ -55,6 +65,20 @@ public record S2CSyncRuneStatusPacket(
         return Collections.unmodifiableMap(out);
     }
 
+    private static Map<ResourceLocation, Long> sanitizeGauges(final Map<ResourceLocation, Long> input) {
+        if (input == null || input.isEmpty()) {
+            return Map.of();
+        }
+        Map<ResourceLocation, Long> out = new LinkedHashMap<>();
+        input.entrySet().stream()
+                .filter(e -> e.getKey() != null && e.getValue() != null && e.getValue() > 0L
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.value(e.getValue()) > 0)
+                .sorted(Map.Entry.comparingByKey(java.util.Comparator.comparing(ResourceLocation::toString)))
+                .limit(MAX_ENTRIES)
+                .forEach(e -> out.put(e.getKey(), e.getValue() & 0x7FFF_FFFF_FFFF_FFFFL));
+        return Collections.unmodifiableMap(out);
+    }
+
     public void encode(final FriendlyByteBuf buf) {
         buf.writeLong(serverGameTime);
         buf.writeVarInt(cooldowns.size());
@@ -62,6 +86,11 @@ public record S2CSyncRuneStatusPacket(
             buf.writeResourceLocation(id);
             buf.writeVarLong(ticks);
             buf.writeVarLong(Math.max(ticks, totalCooldowns.getOrDefault(id, ticks)));
+        });
+        buf.writeVarInt(gauges.size());
+        gauges.forEach((id, packed) -> {
+            buf.writeResourceLocation(id);
+            buf.writeVarLong(packed);
         });
     }
 
@@ -79,7 +108,16 @@ public record S2CSyncRuneStatusPacket(
                 tot.put(id, total);
             }
         }
-        return new S2CSyncRuneStatusPacket(gameTime, rem, tot);
+        int gaugeCount = Math.max(0, Math.min(MAX_ENTRIES, buf.readVarInt()));
+        Map<ResourceLocation, Long> gauges = new LinkedHashMap<>();
+        for (int i = 0; i < gaugeCount; i++) {
+            ResourceLocation id = buf.readResourceLocation();
+            long packed = buf.readVarLong() & 0x7FFF_FFFF_FFFF_FFFFL;
+            if (com.hardysaint.skylla.rune.ability.RuneGaugeMath.value(packed) > 0) {
+                gauges.put(id, packed);
+            }
+        }
+        return new S2CSyncRuneStatusPacket(gameTime, rem, tot, gauges);
     }
 
     public void handle(final Supplier<NetworkEvent.Context> contextSupplier) {

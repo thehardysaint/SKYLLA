@@ -26,6 +26,10 @@ public final class RuneCategories {
     public static final RuneCategory VENOM = register(new RuneCategory(Skylla.id("venom"), 0x7CE38B, 60));
     public static final RuneCategory GALE = register(new RuneCategory(Skylla.id("gale"), 0x9EE8E2, 70));
     public static final RuneCategory ASTRAL = register(new RuneCategory(Skylla.id("astral"), 0xF49AC2, 80));
+    public static final RuneCategory EMBER = register(new RuneCategory(Skylla.id("ember"), 0xFF7847, 90));
+    public static final RuneCategory CHRONOS = register(new RuneCategory(Skylla.id("chronos"), 0xC8B8FF, 100));
+    public static final RuneCategory VOID = register(new RuneCategory(Skylla.id("void"), 0x8B6CFF, 110));
+    public static final RuneCategory TIDE = register(new RuneCategory(Skylla.id("tide"), 0x4FD1C5, 120));
 
     private RuneCategories() {
     }

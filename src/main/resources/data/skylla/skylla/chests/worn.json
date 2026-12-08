@@ -26,7 +26,19 @@
     "skylla:tailwind": 3,
     "skylla:opener": 3,
     "skylla:spellblade": 3,
-    "skylla:colossus": 3
+    "skylla:colossus": 3,
+    "skylla:cinderwake": 3,
+    "skylla:wildfire": 3,
+    "skylla:phoenix": 3,
+    "skylla:timewarp": 3,
+    "skylla:rewind": 3,
+    "skylla:tempo": 3,
+    "skylla:singularity": 3,
+    "skylla:nullveil": 3,
+    "skylla:eclipse": 3,
+    "skylla:leviathan": 3,
+    "skylla:undertow": 3,
+    "skylla:springtide": 3
   },
   "cashback_weights": {
     "0": 40,

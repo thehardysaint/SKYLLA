@@ -8,6 +8,7 @@ import com.hardysaint.skylla.network.RuneStatusService;
 import com.hardysaint.skylla.network.SkyllaNetwork;
 import com.hardysaint.skylla.network.packet.S2CSyncProfilePacket;
 import com.hardysaint.skylla.rune.RuneDefinition;
+import com.hardysaint.skylla.rune.RuneLoadout;
 import com.hardysaint.skylla.rune.RuneMetadataService;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import net.minecraft.ChatFormatting;
@@ -111,6 +112,7 @@ public final class ProfileService {
         if (grantOwnership) {
             newlyOwned = profile.unlock(runeId);
             if (newlyOwned) {
+                grantKeystoneResonance(profile, definition);
                 revealNextTier(profile, definition);
                 if (SkyllaConfig.autoActivateOnUnlock() && SkyllaConfig.requireActivation()) {
                     profile.setActive(runeId, true, SkyllaConfig.maxActiveRunes());
@@ -201,6 +203,113 @@ public final class ProfileService {
         RuneRegistry.get(nextId)
                 .filter(RuneMetadataService::isEnabled)
                 .ifPresent(nextDef -> profile.discover(nextDef.id()));
+    }
+
+    /** One-time Resonance rebate when a Mythical V / Relic VI / Transcendent VII rune is newly owned. */
+    public static long grantKeystoneResonance(final PlayerRuneProfile profile, final RuneDefinition def) {
+        if (profile == null || def == null) {
+            return 0L;
+        }
+        long bonus = com.hardysaint.skylla.rune.ascension.AscensionRules.keystoneUnlockBonus(def.level());
+        return bonus > 0L ? profile.addResonance(bonus) : 0L;
+    }
+
+    public static long addResonance(final ServerPlayer player, final long amount) {
+        PlayerRuneProfile profile = get(player).orElse(null);
+        if (profile == null) {
+            return 0L;
+        }
+        long credited = profile.addResonance(amount);
+        if (credited > 0L) {
+            sync(player, profile);
+        }
+        return credited;
+    }
+
+    public static boolean trySpendResonance(final ServerPlayer player, final long amount) {
+        PlayerRuneProfile profile = get(player).orElse(null);
+        if (profile == null || !profile.trySpendResonance(amount)) {
+            return false;
+        }
+        if (amount > 0L) {
+            sync(player, profile);
+        }
+        return true;
+    }
+
+    public static boolean setResonance(final ServerPlayer player, final long balance) {
+        PlayerRuneProfile profile = get(player).orElse(null);
+        if (profile == null || !profile.setResonance(balance)) {
+            return false;
+        }
+        sync(player, profile);
+        return true;
+    }
+
+    /** v0.3.0: snapshots the player's current active runes into preset slot 1..3. */
+    public static boolean saveLoadoutPreset(final ServerPlayer player, final int slot, final String name) {
+        PlayerRuneProfile profile = get(player).orElse(null);
+        if (profile == null || !com.hardysaint.skylla.rune.LoadoutPreset.isValidSlot(slot)) {
+            sendLoadoutFeedback(player, slot, com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.INVALID_SLOT);
+            return false;
+        }
+        if (!SkyllaConfig.requireActivation()) {
+            sendLoadoutFeedback(player, slot,
+                    com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.ACTIVATION_NOT_REQUIRED);
+            return false;
+        }
+        boolean saved = profile.saveLoadoutPreset(slot, name);
+        if (saved) {
+            sync(player, profile);
+            if (player.connection != null) {
+                player.displayClientMessage(Component.translatable("message.skylla.loadout.saved", slot)
+                        .withStyle(ChatFormatting.LIGHT_PURPLE), true);
+            }
+        } else if (profile.activeRunes().isEmpty()) {
+            sendLoadoutFeedback(player, slot, com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.EMPTY_PRESET);
+        }
+        return saved;
+    }
+
+    public static com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus applyLoadoutPreset(
+            final ServerPlayer player, final int slot) {
+        PlayerRuneProfile profile = get(player).orElse(null);
+        if (profile == null || !com.hardysaint.skylla.rune.LoadoutPreset.isValidSlot(slot)) {
+            return com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.INVALID_SLOT;
+        }
+        com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus status = profile.applyLoadoutPreset(
+                slot, SkyllaConfig.requireActivation(), SkyllaConfig.maxActiveRunes(), RuneLoadout::isServerUsable);
+        if (status == com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.APPLIED) {
+            com.hardysaint.skylla.rune.ability.RunePassiveTicker.refreshPlayer(player);
+            RuneStatusService.sync(player);
+            sync(player, profile);
+        }
+        sendLoadoutFeedback(player, slot, status);
+        return status;
+    }
+
+    public static boolean clearLoadoutPreset(final ServerPlayer player, final int slot) {
+        PlayerRuneProfile profile = get(player).orElse(null);
+        if (profile == null || !profile.clearLoadoutPreset(slot)) {
+            return false;
+        }
+        sync(player, profile);
+        if (player.connection != null) {
+            player.displayClientMessage(Component.translatable("message.skylla.loadout.cleared", slot)
+                    .withStyle(ChatFormatting.GRAY), true);
+        }
+        return true;
+    }
+
+    private static void sendLoadoutFeedback(
+            final ServerPlayer player, final int slot,
+            final com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus status) {
+        if (player.connection == null) {
+            return;
+        }
+        ChatFormatting color = status == com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.APPLIED
+                ? ChatFormatting.AQUA : ChatFormatting.RED;
+        player.displayClientMessage(Component.translatable(status.translationKey(), slot).withStyle(color), true);
     }
 
     public static long addCoins(final ServerPlayer player, final long amount, final CoinReason reason) {

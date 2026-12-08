@@ -11,10 +11,14 @@ import com.hardysaint.skylla.client.keybind.SkyllaKeyBindings;
 import com.hardysaint.skylla.config.SkyllaClientConfig;
 import com.hardysaint.skylla.economy.CoinFormat;
 import com.hardysaint.skylla.network.SkyllaNetwork;
+import com.hardysaint.skylla.client.AscensionPreview;
+import com.hardysaint.skylla.network.packet.C2SAscendRunePacket;
+import com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket;
 import com.hardysaint.skylla.network.packet.C2SPurchaseRunePacket;
 import com.hardysaint.skylla.network.packet.C2SSetRuneActivePacket;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneListFilter;
+import com.hardysaint.skylla.rune.LoadoutPreset;
 import com.hardysaint.skylla.rune.RuneLoadout;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.rune.tree.SkillTreeGraph;
@@ -116,6 +120,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
     private Rect shellRect = new Rect(0, 0, 0, 0);
     private Rect contentRect = new Rect(0, 0, 0, 0);
     private Rect coinPillRect = new Rect(0, 0, 0, 0);
+    private Rect resonancePillRect = new Rect(0, 0, 0, 0);
     private Rect activePillRect = new Rect(0, 0, 0, 0);
 
     @Nullable
@@ -127,6 +132,11 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
     @Nullable
     private SettingsPopover settingsPopover;
     private boolean settingsOpen;
+    @Nullable
+    private RuneMenuButton loadoutsButton;
+    @Nullable
+    private LoadoutPresetPopover loadoutPopover;
+    private boolean loadoutsOpen;
     @Nullable
     private Component lastKeybindLabel;
 
@@ -143,6 +153,16 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
     private String cachedBalance = "0";
     private long cachedBalanceValue = Long.MIN_VALUE;
     private String cachedDeltaStr = "";
+
+    private long lastSeenResonance = Long.MIN_VALUE;
+    private long resonanceDelta;
+    private long resonanceDeltaAtMs;
+    private double displayedResonance;
+    private String cachedResBalance = "0";
+    private long cachedResBalanceValue = Long.MIN_VALUE;
+    private String cachedResDeltaStr = "";
+    private long tipResonance = Long.MIN_VALUE;
+    private List<Component> cachedResTip = List.of();
 
     private Component cachedSubtitle = Component.empty();
     private boolean cachedSubtitleEmpty = true;
@@ -299,6 +319,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         previousAccent = activeView.accent();
         viewSwitchSpring.snap(1.0F);
         displayedCoins = profile().runicCoins();
+        displayedResonance = profile().resonance();
         buildShellWidgets(headerH, navH);
         rebuildActiveViewNow(false);
         trackCoinDelta();
@@ -315,6 +336,9 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
                 .tooltip(Component.translatable("gui.skylla.settings.open")));
         shortcutButton = addShellWidget(new RuneMenuButton(right - 54, topY, 16, 16, Component.empty(),
                 RuneTheme.BORDER_LIGHT, this::onClose));
+        loadoutsButton = addShellWidget(new RuneMenuButton(right - 73, topY, 16, 16, Component.literal("▦"),
+                RuneTheme.STATUS_ACTIVE, this::toggleLoadouts)
+                .tooltip(Component.translatable("gui.skylla.loadout.open_tip")));
         lastKeybindLabel = null;
         syncShortcutButton();
 
@@ -343,23 +367,18 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             }
         }
 
+        int pillAnchorX = loadoutsButton.getX();
         if (compactHeader) {
-            // Second header line holds coins & active summary on the left of the top-right icon buttons.
-            coinPillRect = new Rect(shellRect.x() + 6, topY + 1,
-                    Math.max(60, Math.min(130, (settingsButton.getX() - shellRect.x() - 14) / 2)), 15);
-            activePillRect = new Rect(coinPillRect.right() + 4, topY + 1,
-                    Math.max(0, settingsButton.getX() - coinPillRect.right() - 8), 15);
+            // Second header line holds coins, Resonance & active summary left of the top-right icon buttons.
+            int avail = Math.max(0, pillAnchorX - shellRect.x() - 14);
+            layoutPillRow(shellRect.x() + 6, topY + 1, avail, true);
         } else {
-            int pillsW = Math.min(150, settingsButton.getX() - shellRect.x() - 140);
+            int pillsW = Math.min(218, pillAnchorX - shellRect.x() - 128);
             if (pillsW >= 54) {
-                int coinW = Math.max(54, (int) (pillsW * 0.60));
-                coinPillRect = new Rect(settingsButton.getX() - 5 - coinW, topY + 1, coinW, 15);
-                int actW = pillsW - coinW - 4;
-                activePillRect = actW >= 40
-                        ? new Rect(coinPillRect.x() - 4 - actW, topY + 1, actW, 15)
-                        : new Rect(0, 0, 0, 0);
+                layoutPillRow(pillAnchorX - 5 - pillsW, topY + 1, pillsW, false);
             } else {
                 coinPillRect = new Rect(0, 0, 0, 0);
+                resonancePillRect = new Rect(0, 0, 0, 0);
                 activePillRect = new Rect(0, 0, 0, 0);
             }
         }
@@ -376,7 +395,64 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         int popY = Math.min(shellRect.bottom() - popH - 2, topY + 19);
         settingsPopover.layout(new Rect(popX, Math.max(shellRect.y() + 2, popY), popW, popH));
         settingsPopover.setVisible(settingsOpen);
+
+        if (loadoutPopover == null) {
+            loadoutPopover = new LoadoutPresetPopover(this);
+        }
+        loadoutPopover.reattach();
+        int lw = Math.min(252, Math.max(164, shellRect.w() - 10));
+        int lh = Math.min(availPopH, LoadoutPresetPopover.preferredHeight());
+        int lx = Math.max(shellRect.x() + 3,
+                Math.min(shellRect.right() - lw - 3, loadoutsButton.getX() + 16 - lw));
+        int ly = Math.min(shellRect.bottom() - lh - 2, topY + 19);
+        loadoutPopover.layout(new Rect(lx, Math.max(shellRect.y() + 2, ly), lw, lh));
+        loadoutPopover.setVisible(loadoutsOpen);
         updateNavSelection();
+    }
+
+    /**
+     * Pure pill-row partition: coins always first; Resonance joins at >=100px; active joins at >=156px.
+     * Every gap is 3–4px and every rect stays strictly inside [x, x + availW].
+     */
+    private void layoutPillRow(final int x, final int y, final int availW, final boolean compact) {
+        if (availW < 50) {
+            coinPillRect = new Rect(0, 0, 0, 0);
+            resonancePillRect = new Rect(0, 0, 0, 0);
+            activePillRect = new Rect(0, 0, 0, 0);
+            return;
+        }
+        int gap = 3;
+        if (availW >= 156) {
+            int coinW = Math.max(56, (int) (availW * (compact ? 0.38D : 0.42D)));
+            int resW = Math.max(44, (int) (availW * (compact ? 0.28D : 0.27D)));
+            int actW = availW - coinW - resW - gap * 2;
+            if (actW < 42) {
+                actW = 42;
+                coinW = availW - resW - actW - gap * 2;
+            }
+            coinPillRect = new Rect(x, y, coinW, 15);
+            resonancePillRect = new Rect(coinPillRect.right() + gap, y, resW, 15);
+            activePillRect = new Rect(resonancePillRect.right() + gap, y,
+                    Math.max(20, x + availW - (resonancePillRect.right() + gap)), 15);
+        } else if (availW >= 100) {
+            int coinW = Math.max(52, (availW - gap) * 56 / 100);
+            coinPillRect = new Rect(x, y, coinW, 15);
+            resonancePillRect = new Rect(coinPillRect.right() + gap, y,
+                    Math.max(40, x + availW - (coinPillRect.right() + gap)), 15);
+            activePillRect = new Rect(0, 0, 0, 0);
+        } else {
+            coinPillRect = new Rect(x, y, availW, 15);
+            resonancePillRect = new Rect(0, 0, 0, 0);
+            activePillRect = new Rect(0, 0, 0, 0);
+        }
+    }
+
+    private int leftmostPillX() {
+        int left = loadoutsButton != null ? loadoutsButton.getX() : shellRect.right();
+        if (!coinPillRect.isEmpty()) left = Math.min(left, coinPillRect.x());
+        if (!resonancePillRect.isEmpty()) left = Math.min(left, resonancePillRect.x());
+        if (!activePillRect.isEmpty()) left = Math.min(left, activePillRect.x());
+        return left;
     }
 
     private void updateNavSelection() {
@@ -386,6 +462,27 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         if (settingsButton != null) {
             settingsButton.setSelected(settingsOpen);
         }
+        if (loadoutsButton != null) {
+            loadoutsButton.setSelected(loadoutsOpen);
+        }
+    }
+
+    private void setLoadoutsOpen(final boolean open) {
+        loadoutsOpen = open;
+        if (open && settingsOpen) {
+            settingsOpen = false;
+            SkyllaClientConfig.flushPendingSave();
+            if (settingsPopover != null) settingsPopover.setVisible(false);
+        }
+        if (loadoutPopover != null) {
+            loadoutPopover.setVisible(open);
+        }
+        updateNavSelection();
+    }
+
+    private void toggleLoadouts() {
+        setLoadoutsOpen(!loadoutsOpen);
+        playUiClick(loadoutsOpen ? 1.05F : 0.75F);
     }
 
     public void switchView(final View target) {
@@ -477,6 +574,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         }
         uiState.update(profile(), economy());
         trackCoinDelta();
+        trackResonanceDelta();
         activeMenuView().tick();
     }
 
@@ -504,6 +602,31 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             if (diff != 0L) {
                 playUiClick(diff > 0L ? 1.35F : 0.7F);
             }
+        }
+    }
+
+    private void trackResonanceDelta() {
+        long res = profile().resonance();
+        if (lastSeenResonance == Long.MIN_VALUE) {
+            lastSeenResonance = res;
+            return;
+        }
+        if (res != lastSeenResonance) {
+            long diff = res - lastSeenResonance;
+            resonanceDelta = diff;
+            cachedResDeltaStr = CoinFormat.signedDelta(diff);
+            resonanceDeltaAtMs = Util.getMillis();
+            lastSeenResonance = res;
+        }
+    }
+
+    /** Sends an intent-only preset apply (Ctrl+1..3 shortcut or popover). */
+    public void quickApplyPreset(final int slot) {
+        if (loadoutPopover != null && !loadoutsOpen) {
+            setLoadoutsOpen(true);
+        }
+        if (loadoutsOpen && loadoutPopover != null && LoadoutPreset.isValidSlot(slot)) {
+            loadoutPopover.request(slot, C2SLoadoutPresetPacket.Action.APPLY);
         }
     }
 
@@ -539,6 +662,35 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
                 tree.focusTreeNode(def.id());
             }
         }
+    }
+
+    @Override
+    public void inspectorAscend(@Nullable final RuneDefinition def, final boolean storeMode) {
+        if (def == null) {
+            return;
+        }
+        ClientRuneSnapshot profile = profile();
+        ClientEconomySnapshot economy = economy();
+        AscensionPreview.Preview preview = AscensionPreview.of(def, profile, economy);
+        if (preview == null) {
+            return;
+        }
+        Component targetName = Component.translatable(preview.target().translationKey());
+        int col = preview.target().rarity() == com.hardysaint.skylla.rune.RuneRarity.TRANSCENDENT
+                ? RuneTheme.ACCENT_TRANSCENDENT : RuneTheme.ACCENT_RELIC;
+        if (!economy.synced()) {
+            showToast(Component.translatable("gui.skylla.syncing"), RuneTheme.TEXT_MUTED);
+            return;
+        }
+        if (!preview.quote().canAscend()) {
+            showToast(com.hardysaint.skylla.rune.ascension.AscensionService.describe(
+                    preview.target(), preview.quote(), targetName), RuneTheme.WARNING);
+            playUiClick(0.65F);
+            return;
+        }
+        SkyllaNetwork.CHANNEL.sendToServer(new C2SAscendRunePacket(preview.target().id()));
+        showToast(Component.translatable("gui.skylla.ascend.sent", targetName), col);
+        playUiClick(1.4F);
     }
 
     @Override
@@ -637,6 +789,10 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
 
     private void toggleSettings() {
         settingsOpen = !settingsOpen;
+        if (settingsOpen && loadoutsOpen) {
+            loadoutsOpen = false;
+            if (loadoutPopover != null) loadoutPopover.setVisible(false);
+        }
         if (settingsPopover != null) {
             settingsPopover.setVisible(settingsOpen);
         }
@@ -675,17 +831,23 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         }
         uiState.update(profile(), economy());
         trackCoinDelta();
+        trackResonanceDelta();
         boolean reduced = SkyllaClientConfig.reducedMotion();
         double dt = UiClock.dt();
         float t = UiClock.timeSec();
         if (reduced) {
             viewSwitchSpring.snap(1.0F);
             displayedCoins = profile().runicCoins();
+            displayedResonance = profile().resonance();
         } else {
             viewSwitchSpring.step(1.0F, 14.0F, dt);
             displayedCoins = UiAnimMath.damp(displayedCoins, profile().runicCoins(), 12.0F, UiClock.rawDt());
             if (Math.abs(displayedCoins - profile().runicCoins()) < 0.5D) {
                 displayedCoins = profile().runicCoins();
+            }
+            displayedResonance = UiAnimMath.damp(displayedResonance, profile().resonance(), 14.0F, UiClock.rawDt());
+            if (Math.abs(displayedResonance - profile().resonance()) < 0.5D) {
+                displayedResonance = profile().resonance();
             }
         }
 
@@ -715,7 +877,8 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         int effMouseX = mouseX;
         int effMouseY = mouseY;
         boolean coveredBySettings = settingsOpen && settingsPopover != null && settingsPopover.capturesMouse(mouseX, mouseY);
-        if (coveredBySettings) {
+        boolean coveredByLoadouts = loadoutsOpen && loadoutPopover != null && loadoutPopover.capturesMouse(mouseX, mouseY);
+        if (coveredBySettings || coveredByLoadouts) {
             effMouseX = -1;
             effMouseY = -1;
         }
@@ -749,18 +912,21 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         if (settingsOpen && settingsPopover != null) {
             GuiDraw.rect(g, shellRect.x() + 1, shellRect.y() + 22, shellRect.right() - 1, shellRect.bottom() - 1, 0x4405040B);
             settingsPopover.render(g, mouseX, mouseY);
+        } else if (loadoutsOpen && loadoutPopover != null) {
+            GuiDraw.rect(g, shellRect.x() + 1, shellRect.y() + 22, shellRect.right() - 1, shellRect.bottom() - 1, 0x4405040B);
+            loadoutPopover.render(g, mouseX, mouseY);
         }
 
         // Vanilla widgets (search boxes, view buttons, shell nav, popover toggles). Popover toggles need
         // real mouse coordinates for hover feedback even while underlying view hover is suppressed.
-        if (settingsOpen) {
+        if (settingsOpen || loadoutsOpen) {
             super.render(g, mouseX, mouseY, partialTick);
         } else {
             super.render(g, effMouseX, effMouseY, partialTick);
         }
 
         renderToast(g);
-        if (!settingsOpen) {
+        if (!settingsOpen && !loadoutsOpen) {
             activeMenuView().renderForeground(g, mouseX, mouseY, partialTick);
             renderHeaderTooltips(g, mouseX, mouseY);
             for (RuneMenuButton nav : navButtons.values()) {
@@ -768,9 +934,13 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             }
             if (closeButton != null) closeButton.renderTooltipIfHovered(g, font, mouseX, mouseY);
             if (settingsButton != null) settingsButton.renderTooltipIfHovered(g, font, mouseX, mouseY);
+            if (loadoutsButton != null) loadoutsButton.renderTooltipIfHovered(g, font, mouseX, mouseY);
             if (shortcutButton != null) shortcutButton.renderTooltipIfHovered(g, font, mouseX, mouseY);
-        } else if (settingsPopover != null) {
+        } else if (settingsOpen && settingsPopover != null) {
             settingsPopover.renderTooltips(g, mouseX, mouseY);
+        } else if (loadoutPopover != null) {
+            loadoutPopover.renderTooltips(g, mouseX, mouseY);
+            if (loadoutsButton != null) loadoutsButton.renderTooltipIfHovered(g, font, mouseX, mouseY);
         }
     }
 
@@ -821,7 +991,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             g.drawString(font, TITLE_BOLD, x + 16, y + 2, RuneTheme.TEXT_PRIMARY, false);
             int titleEnd = x + 16 + font.width(TITLE_BOLD) + 8;
             Component sub = cachedSubtitle;
-            int maxSub = Math.max(0, (activePillRect.isEmpty() ? settingsButton.getX() : activePillRect.x()) - titleEnd - 8);
+            int maxSub = Math.max(0, leftmostPillX() - titleEnd - 8);
             if (maxSub > 30 && !cachedSubtitleEmpty) {
                 GuiDraw.drawTrimmed(g, font, sub, titleEnd, y + 2, maxSub, RuneTheme.TEXT_MUTED);
             }
@@ -872,6 +1042,48 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             }
         }
 
+        if (!resonancePillRect.isEmpty()) {
+            boolean hovered = resonancePillRect.contains(mouseX, mouseY);
+            GuiDraw.rect(g, resonancePillRect.x(), resonancePillRect.y(),
+                    resonancePillRect.right(), resonancePillRect.bottom(),
+                    hovered ? 0xFF1C2E38 : 0xFF16242E);
+            GuiDraw.outline(g, resonancePillRect.x(), resonancePillRect.y(),
+                    resonancePillRect.w(), resonancePillRect.h(),
+                    hovered ? RuneTheme.RESONANCE_AQUA : 0xFF2F5A6A);
+            // Aqua Resonance crystal pip (diamond).
+            int cx = resonancePillRect.x() + 7;
+            int cy = resonancePillRect.y() + 7;
+            GuiDraw.rect(g, cx - 1, cy - 3, cx + 1, cy + 3, RuneTheme.RESONANCE_AQUA);
+            GuiDraw.rect(g, cx - 2, cy - 1, cx + 2, cy + 1, RuneTheme.ACCENT_TRANSCENDENT);
+            long age = Util.getMillis() - resonanceDeltaAtMs;
+            boolean showDelta = resonanceDelta != 0L && age >= 0L && age <= COIN_DELTA_MS;
+            if (showDelta && !SkyllaClientConfig.reducedMotion()) {
+                float pulse = 1.0F - (float) age / (float) COIN_DELTA_MS;
+                GuiDraw.softGlowAdditive(g, resonancePillRect.centerX(), cy,
+                        resonancePillRect.w() * 1.6F,
+                        RuneTheme.withAlphaF(resonanceDelta > 0L ? RuneTheme.RESONANCE_AQUA : RuneTheme.WARNING,
+                                0.25F * pulse));
+            }
+            long shown = Math.round(displayedResonance);
+            if (cachedResBalanceValue != shown) {
+                cachedResBalanceValue = shown;
+                cachedResBalance = CoinFormat.compact(shown);
+            }
+            int tx = resonancePillRect.x() + 12;
+            int tw = resonancePillRect.w() - 14;
+            if (showDelta && resonancePillRect.w() >= 66) {
+                int dw = Math.min(tw / 2, font.width(cachedResDeltaStr) + 2);
+                float fade = age > COIN_DELTA_MS - 500L ? (COIN_DELTA_MS - age) / 500.0F : 1.0F;
+                GuiDraw.drawTrimmed(g, font, cachedResBalance, tx, cy - 4, tw - dw - 2,
+                        RuneTheme.RESONANCE_AQUA, false);
+                GuiDraw.drawTrimmed(g, font, cachedResDeltaStr, resonancePillRect.right() - 2 - dw, cy - 4,
+                        dw, RuneTheme.withAlphaF(resonanceDelta > 0L ? RuneTheme.STATUS_ACTIVE : RuneTheme.WARNING, fade),
+                        false);
+            } else {
+                GuiDraw.drawTrimmed(g, font, cachedResBalance, tx, cy - 4, tw, RuneTheme.RESONANCE_AQUA, false);
+            }
+        }
+
         if (!activePillRect.isEmpty()) {
             int activeCount = profile.activeRunes().size();
             if (activeCount != cachedActiveCount || compactHeader != cachedActiveCompact) {
@@ -888,9 +1100,14 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
                     activeCount > 0 ? 0xFF335A40 : RuneTheme.BORDER_MID);
             GuiDraw.rect(g, activePillRect.x() + 5, activePillRect.y() + 6, activePillRect.x() + 8, activePillRect.y() + 9,
                     activeCount > 0 ? RuneTheme.STATUS_ACTIVE : RuneTheme.TEXT_LOCKED);
+            boolean chevron = activePillRect.w() >= 56;
             GuiDraw.drawTrimmed(g, font, cachedActiveLabel, activePillRect.x() + 11,
-                    activePillRect.y() + 4, activePillRect.w() - 13,
+                    activePillRect.y() + 4, activePillRect.w() - (chevron ? 23 : 13),
                     activeCount > 0 ? RuneTheme.STATUS_ACTIVE : RuneTheme.TEXT_MUTED, false);
+            if (chevron) {
+                g.drawString(font, "▾", activePillRect.right() - 9, activePillRect.y() + 4,
+                        hovered ? RuneTheme.TEXT_PRIMARY : RuneTheme.TEXT_MUTED, false);
+            }
         }
     }
 
@@ -910,6 +1127,21 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
                                 .withStyle(ChatFormatting.GRAY));
             }
             g.renderComponentTooltip(font, cachedCoinTip, mouseX, mouseY);
+        } else if (resonancePillRect.contains(mouseX, mouseY)) {
+            ClientRuneSnapshot p = profile();
+            if (p.resonance() != tipResonance || p.revision() < 0L && !cachedResTip.isEmpty()) {
+                tipResonance = p.resonance();
+                cachedResTip = List.of(
+                        Component.translatable("gui.skylla.tooltip.resonance", CoinFormat.exact(tipResonance))
+                                .withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD),
+                        Component.translatable("gui.skylla.tooltip.resonance_hint")
+                                .withStyle(ChatFormatting.GRAY),
+                        Component.translatable("gui.skylla.tooltip.resonance_click")
+                                .withStyle(ChatFormatting.DARK_GRAY));
+            }
+            if (!cachedResTip.isEmpty()) {
+                g.renderComponentTooltip(font, cachedResTip, mouseX, mouseY);
+            }
         } else if (activePillRect.contains(mouseX, mouseY)) {
             ClientRuneSnapshot p = profile();
             if (p.revision() != tipActiveRevision || p.activeRunes().size() != tipActiveSize) {
@@ -926,6 +1158,13 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
                 if (p.activeRunes().isEmpty()) {
                     lines.add(Component.translatable("gui.skylla.tooltip.no_active").withStyle(ChatFormatting.DARK_GRAY));
                 }
+                int cap = economy().displayTuning().maxActiveRunes();
+                if (cap >= 0) {
+                    lines.add(Component.translatable("gui.skylla.tooltip.active_cap", tipActiveSize, cap)
+                            .withStyle(ChatFormatting.DARK_AQUA));
+                }
+                lines.add(Component.translatable("gui.skylla.tooltip.active_presets")
+                        .withStyle(ChatFormatting.DARK_GRAY));
                 cachedActiveTip = List.copyOf(lines);
             }
             g.renderComponentTooltip(font, cachedActiveTip, mouseX, mouseY);
@@ -1041,6 +1280,20 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             toggleSettings();
             return true;
         }
+        if (loadoutsOpen) {
+            if (loadoutsButton != null && GuiDraw.inside(mouseX, mouseY, loadoutsButton.getX(),
+                    loadoutsButton.getY(), loadoutsButton.getWidth(), loadoutsButton.getHeight())) {
+                return super.mouseClicked(mouseX, mouseY, button);
+            }
+            if (loadoutPopover != null && loadoutPopover.capturesMouse(mouseX, mouseY)) {
+                if (loadoutPopover.mouseClicked(mouseX, mouseY, button)) {
+                    super.mouseClicked(mouseX, mouseY, button);
+                    return true;
+                }
+            }
+            setLoadoutsOpen(false);
+            return true;
+        }
         // Widgets (search boxes, zoom/Fit buttons, inspector actions, Open/Sell buttons, nav) take priority;
         // only unconsumed clicks fall through to canvas panning/node selection, card grids, or item slots.
         if (super.mouseClicked(mouseX, mouseY, button)) {
@@ -1049,9 +1302,20 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         if (activeMenuView().mouseClicked(mouseX, mouseY, button)) {
             return true;
         }
-        if (activePillRect.contains(mouseX, mouseY) && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+        if (resonancePillRect.contains(mouseX, mouseY) && button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
             focusTreeNode(SkillTreeGraph.NEXUS_ID, true);
             return true;
+        }
+        if (activePillRect.contains(mouseX, mouseY)) {
+            boolean chevronZone = activePillRect.w() >= 56 && mouseX >= activePillRect.right() - 13;
+            if (button == GLFW.GLFW_MOUSE_BUTTON_RIGHT || (button == GLFW.GLFW_MOUSE_BUTTON_LEFT && chevronZone)) {
+                toggleLoadouts();
+                return true;
+            }
+            if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+                focusTreeNode(SkillTreeGraph.NEXUS_ID, true);
+                return true;
+            }
         }
         return false;
     }
@@ -1061,7 +1325,10 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         if (settingsOpen && settingsPopover != null && settingsPopover.mouseReleased(mouseX, mouseY, button)) {
             return true;
         }
-        if (!settingsOpen && activeMenuView().mouseReleased(mouseX, mouseY, button)) {
+        if (loadoutsOpen && loadoutPopover != null && loadoutPopover.mouseReleased(mouseX, mouseY, button)) {
+            return true;
+        }
+        if (!settingsOpen && !loadoutsOpen && activeMenuView().mouseReleased(mouseX, mouseY, button)) {
             return true;
         }
         return super.mouseReleased(mouseX, mouseY, button);
@@ -1072,6 +1339,9 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             final double mouseX, final double mouseY, final int button, final double dragX, final double dragY) {
         if (settingsOpen) {
             return settingsPopover != null && settingsPopover.mouseDragged(mouseX, mouseY, button, dragX, dragY);
+        }
+        if (loadoutsOpen) {
+            return loadoutPopover != null && loadoutPopover.mouseDragged(mouseX, mouseY, button, dragX, dragY);
         }
         if (activeMenuView().mouseDragged(mouseX, mouseY, button, dragX, dragY)) {
             return true;
@@ -1084,6 +1354,9 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         if (settingsOpen) {
             return settingsPopover == null || settingsPopover.mouseScrolled(mouseX, mouseY, delta);
         }
+        if (loadoutsOpen) {
+            return loadoutPopover == null || loadoutPopover.mouseScrolled(mouseX, mouseY, delta);
+        }
         if (activeMenuView().mouseScrolled(mouseX, mouseY, delta)) {
             return true;
         }
@@ -1093,6 +1366,10 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
     @Override
     public boolean keyPressed(final int keyCode, final int scanCode, final int modifiers) {
         if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+            if (loadoutsOpen) {
+                setLoadoutsOpen(false);
+                return true;
+            }
             if (settingsOpen) {
                 toggleSettings();
                 return true;
@@ -1131,6 +1408,17 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         }
 
         if (!isTextInputFocused() && !settingsOpen) {
+            if (keyCode == GLFW.GLFW_KEY_P && !hasControlDown() && !hasAltDown()) {
+                toggleLoadouts();
+                return true;
+            }
+            if (hasControlDown() && keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_3) {
+                quickApplyPreset(keyCode - GLFW.GLFW_KEY_0);
+                return true;
+            }
+            if (loadoutsOpen) {
+                return true;
+            }
             if (keyCode == GLFW.GLFW_KEY_SLASH || (keyCode == GLFW.GLFW_KEY_F && hasControlDown())) {
                 focusSearchShortcut();
                 return true;
@@ -1145,7 +1433,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             }
         }
 
-        if (!settingsOpen && activeMenuView().keyPressed(keyCode, scanCode, modifiers)) {
+        if (!settingsOpen && !loadoutsOpen && activeMenuView().keyPressed(keyCode, scanCode, modifiers)) {
             return true;
         }
         syncShortcutButton();

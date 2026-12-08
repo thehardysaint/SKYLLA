@@ -43,13 +43,16 @@ import java.util.function.Function;
  */
 public final class SkillTreeGraph {
     public static final ResourceLocation NEXUS_ID = Skylla.id("tree/nexus");
-    public static final int MAX_COORD = 3600;
-    public static final double MAX_WORLD_RADIUS = 3800.0D;
-    public static final double HUB_RADIUS = 250.0D;
-    public static final double FIRST_RUNE_RADIUS = 380.0D;
-    public static final double RUNE_RADIUS_STEP = 240.0D;
-    public static final double FAMILY_ANGLE_SPREAD = 0.22D;
-    public static final double NODE_GAP = 36.0D;
+    /** v0.3.0 giant constellation: ~5.4k world-unit span with ascended outer firmament shells. */
+    public static final int MAX_COORD = 6400;
+    public static final double MAX_WORLD_RADIUS = 6600.0D;
+    public static final int NEXUS_RADIUS = 34;
+    public static final int CATEGORY_RADIUS = 24;
+    public static final double HUB_RADIUS = 360.0D;
+    public static final double FIRST_RUNE_RADIUS = 580.0D;
+    public static final double RUNE_RADIUS_STEP = 245.0D;
+    public static final double FAMILY_ANGLE_SPREAD = 0.19D;
+    public static final double NODE_GAP = 40.0D;
     public static final int NEXUS_COLOR = 0xA97BFF;
     public static final int MAX_PARENTS = 8;
 
@@ -198,21 +201,29 @@ public final class SkillTreeGraph {
         activeCategories.addAll(missingCats);
 
         Map<ResourceLocation, MutablePos> pos = new LinkedHashMap<>();
-        MutablePos nexus = new MutablePos(NEXUS_ID, SkillTreeNode.Kind.NEXUS, 0.0D, 0.0D, 26, NEXUS_COLOR, 0.0D);
+        MutablePos nexus = new MutablePos(
+                NEXUS_ID, SkillTreeNode.Kind.NEXUS, 0.0D, 0.0D, NEXUS_RADIUS, NEXUS_COLOR, 0.0D);
         pos.put(NEXUS_ID, nexus);
 
+        int maxLineageLevel = 5;
+        for (RuneDefinition def : sortedRunes) {
+            maxLineageLevel = Math.max(maxLineageLevel, def.level());
+        }
+
         int catCount = activeCategories.size();
+        double sectorWidth = catCount > 1 ? OrganicTreeLayout.TAU / catCount : OrganicTreeLayout.TAU;
         Map<ResourceLocation, ResourceLocation> hubByCategory = new LinkedHashMap<>();
         Map<ResourceLocation, Double> angleByCategory = new LinkedHashMap<>();
         for (int i = 0; i < catCount; i++) {
             RuneCategory cat = activeCategories.get(i);
-            double angle = categoryAngle(i, catCount);
+            double angle = OrganicTreeLayout.categoryAngle(i, catCount);
             ResourceLocation hubId = hubId(cat.id());
             hubByCategory.put(cat.id(), hubId);
             angleByCategory.put(cat.id(), angle);
             double hx = Math.cos(angle) * HUB_RADIUS;
             double hy = Math.sin(angle) * HUB_RADIUS;
-            pos.put(hubId, new MutablePos(hubId, SkillTreeNode.Kind.CATEGORY, hx, hy, 20, cat.accentColor(), 0.35D));
+            pos.put(hubId, new MutablePos(
+                    hubId, SkillTreeNode.Kind.CATEGORY, hx, hy, CATEGORY_RADIUS, cat.accentColor(), 0.30D));
         }
 
         Map<ResourceLocation, List<RuneDefinition>> byCategory = new LinkedHashMap<>();
@@ -239,12 +250,14 @@ public final class SkillTreeGraph {
                     .thenComparing(ResourceLocation::toString));
 
             int f = familyIds.size();
-            double spread = f <= 1 ? 0.0D
-                    : f == 2 ? 0.32D
-                    : Math.min(0.62D, FAMILY_ANGLE_SPREAD * (f - 1));
+            double finalSector = catCount > 1 ? OrganicTreeLayout.TAU / catCount : Math.min(1.6D, OrganicTreeLayout.TAU / Math.max(1, f));
             for (int fi = 0; fi < f; fi++) {
                 ResourceLocation familyId = familyIds.get(fi);
-                double familyAngle = f <= 1 ? baseAngle : baseAngle - spread * 0.5D + spread * fi / (f - 1);
+                String fKey = familyId.toString();
+                double yaw = OrganicTreeLayout.signedNoise(fKey, 11L);
+                double familyAngle = OrganicTreeLayout.familyAngle(baseAngle, fi, f, finalSector, yaw);
+                double radialJitter = OrganicTreeLayout.signedNoise(fKey, 23L);
+                double vinePhase = OrganicTreeLayout.phaseFor(fKey, 37L);
                 List<RuneDefinition> lineage = new ArrayList<>(byFamily.get(familyId));
                 lineage.sort(Comparator
                         .comparingInt((RuneDefinition d) -> d.level() > 0 ? d.level() : d.rarity().sortOrder() + 1)
@@ -253,24 +266,19 @@ public final class SkillTreeGraph {
 
                 for (int idx = 0; idx < lineage.size(); idx++) {
                     RuneDefinition def = lineage.get(idx);
-                    double radius = FIRST_RUNE_RADIUS + idx * RUNE_RADIUS_STEP;
-                    // Gentle alternating tangential sway gives an organic star-chart cadence while
-                    // preserving generous separation between levels and adjacent families.
-                    double sway = idx % 2 == 0 ? -12.0D : 12.0D;
-                    double rx = Math.cos(familyAngle) * radius - Math.sin(familyAngle) * sway;
-                    double ry = Math.sin(familyAngle) * radius + Math.cos(familyAngle) * sway;
+                    double radius = OrganicTreeLayout.tierRadius(
+                            idx, FIRST_RUNE_RADIUS, RUNE_RADIUS_STEP, radialJitter);
+                    double sway = OrganicTreeLayout.vineSway(
+                            idx, vinePhase, OrganicTreeLayout.signedNoise(def.id().toString(), 53L));
+                    double growthAngle = familyAngle + OrganicTreeLayout.boughCurl(idx, fi, f);
+                    double rx = Math.cos(growthAngle) * radius - Math.sin(growthAngle) * sway;
+                    double ry = Math.sin(growthAngle) * radius + Math.cos(growthAngle) * sway;
                     TreeOverride ov = safeOverride(overrides, def.id());
                     if (ov.hasPosition()) {
                         rx = clampCoord(ov.x());
                         ry = clampCoord(ov.y());
                     }
-                    int nodeRadius = switch (Math.max(1, Math.min(5, def.level()))) {
-                        case 1 -> 17;
-                        case 2 -> 18;
-                        case 3 -> 20;
-                        case 4 -> 22;
-                        default -> 25;
-                    };
+                    int nodeRadius = OrganicTreeLayout.nodeRadiusForLevel(def.level(), maxLineageLevel);
                     defsById.put(def.id(), def);
                     pos.put(def.id(), new MutablePos(
                             def.id(), SkillTreeNode.Kind.RUNE, rx, ry,
@@ -297,7 +305,8 @@ public final class SkillTreeGraph {
             resolved.put(p.id, new SkillTreeNode(
                     p.id, p.kind, p.x, p.y, p.radius, p.color,
                     def != null ? def.id() : null, catId,
-                    def != null && def.rarity().sortOrder() >= RuneRarity.LEGENDARY.sortOrder()));
+                    def != null && (def.rarity().isKeystone()
+                            || def.rarity().sortOrder() >= RuneRarity.LEGENDARY.sortOrder())));
         }
 
         // Assemble prerequisite candidates in deterministic order.
@@ -383,24 +392,30 @@ public final class SkillTreeGraph {
             }
         }
 
-        // Outer ascension ring: when Mythical V keystones exist, weave all 24 of them by polar angle
-        // into one grand perimeter constellation; otherwise fall back to category branch tips.
-        List<ResourceLocation> mythicalRing = runeOnlyIdsByPolarAngle(resolved, defsById);
+        // Cosmetic constellation webs (never added to `dag`, so prerequisite ancestry stays a pure chain):
+        //   1) Mythical V inner crown links all Mythical keystones clockwise around the Nexus.
+        //   2) Relic VI boughs within each category weave into a small triad convergence.
+        //   3) Transcendent VII firmament links all Transcendent keystones around the outer perimeter.
+        List<ResourceLocation> mythicalRing = runeIdsByPolarAngle(resolved, defsById, RuneRarity.MYTHICAL);
         List<ResourceLocation> ringNodes = mythicalRing.size() >= 3 ? mythicalRing : categoryTips;
-        if (ringNodes.size() >= 2) {
-            int ringEdges = ringNodes.size() == 2 ? 1 : ringNodes.size();
-            for (int i = 0; i < ringEdges; i++) {
-                ResourceLocation aId = ringNodes.get(i);
-                ResourceLocation bId = ringNodes.get((i + 1) % ringNodes.size());
-                String keyAB = aId + "->" + bId;
-                String keyBA = bId + "->" + aId;
-                boolean freshAB = seenEdgeKeys.add(keyAB);
-                boolean freshBA = seenEdgeKeys.add(keyBA);
-                if (!aId.equals(bId) && freshAB && freshBA) {
-                    edgeList.add(SkillTreeEdge.between(resolved.get(aId), resolved.get(bId), SkillTreeEdge.Style.ASCENSION));
-                }
+        addRingEdges(resolved, ringNodes, SkillTreeEdge.Style.ASCENSION, seenEdgeKeys, edgeList);
+
+        Map<ResourceLocation, List<ResourceLocation>> relicByCategory = new LinkedHashMap<>();
+        for (RuneDefinition def : defsById.values()) {
+            if (def.rarity() == RuneRarity.RELIC && resolved.containsKey(def.id())) {
+                relicByCategory.computeIfAbsent(def.category().id(), k -> new ArrayList<>()).add(def.id());
             }
         }
+        for (List<ResourceLocation> triad : relicByCategory.values()) {
+            triad.sort(Comparator.comparingDouble((ResourceLocation id) -> {
+                SkillTreeNode n = resolved.get(id);
+                return Math.atan2(n.y(), n.x());
+            }).thenComparing(ResourceLocation::toString));
+            addRingEdges(resolved, triad, SkillTreeEdge.Style.CONVERGENCE, seenEdgeKeys, edgeList);
+        }
+        List<ResourceLocation> transcendentRing = runeIdsByPolarAngle(resolved, defsById, RuneRarity.TRANSCENDENT);
+        addRingEdges(resolved, transcendentRing, SkillTreeEdge.Style.CONVERGENCE, seenEdgeKeys, edgeList);
+
         edgeList.sort(Comparator
                 .comparingInt((SkillTreeEdge e) -> e.style().ordinal())
                 .thenComparing(e -> e.fromId().toString())
@@ -413,10 +428,10 @@ public final class SkillTreeGraph {
             }
             SkillTreeNode child = resolved.get(edge.toId());
             int color = child != null ? child.accentColor() : NEXUS_COLOR;
-            knots.add(new StarKnot(edge.pointX(0.36D), edge.pointY(0.36D), color,
-                    edge.style() == SkillTreeEdge.Style.ASCENSION));
-            knots.add(new StarKnot(edge.pointX(0.70D), edge.pointY(0.70D), color,
-                    edge.style() == SkillTreeEdge.Style.ASCENSION));
+            boolean web = edge.style() == SkillTreeEdge.Style.ASCENSION
+                    || edge.style() == SkillTreeEdge.Style.CONVERGENCE;
+            knots.add(new StarKnot(edge.pointX(0.36D), edge.pointY(0.36D), color, web));
+            knots.add(new StarKnot(edge.pointX(0.70D), edge.pointY(0.70D), color, web));
         }
 
         // Draw/hit order: trunk hubs first, nexus, then rune nodes on top (runes sorted by ID).
@@ -448,13 +463,39 @@ public final class SkillTreeGraph {
                 : null;
     }
 
-    /** All Mythical V rune IDs ordered clockwise by polar angle around the Nexus. */
-    private static List<ResourceLocation> runeOnlyIdsByPolarAngle(
+    /** Adds undirected ring edges (deduped both ways) without touching prerequisite ancestry. */
+    private static void addRingEdges(
             final Map<ResourceLocation, SkillTreeNode> resolved,
-            final Map<ResourceLocation, RuneDefinition> defsById) {
+            final List<ResourceLocation> ringNodes,
+            final SkillTreeEdge.Style style,
+            final Set<String> seenEdgeKeys,
+            final List<SkillTreeEdge> edgeList) {
+        if (ringNodes.size() < 2) {
+            return;
+        }
+        int ringEdges = ringNodes.size() == 2 ? 1 : ringNodes.size();
+        for (int i = 0; i < ringEdges; i++) {
+            ResourceLocation aId = ringNodes.get(i);
+            ResourceLocation bId = ringNodes.get((i + 1) % ringNodes.size());
+            if (aId.equals(bId)) {
+                continue;
+            }
+            boolean freshAB = seenEdgeKeys.add(aId + "->" + bId);
+            boolean freshBA = seenEdgeKeys.add(bId + "->" + aId);
+            if (freshAB && freshBA) {
+                edgeList.add(SkillTreeEdge.between(resolved.get(aId), resolved.get(bId), style));
+            }
+        }
+    }
+
+    /** All rune IDs of {@code rarity} ordered clockwise by polar angle around the Nexus. */
+    private static List<ResourceLocation> runeIdsByPolarAngle(
+            final Map<ResourceLocation, SkillTreeNode> resolved,
+            final Map<ResourceLocation, RuneDefinition> defsById,
+            final RuneRarity rarity) {
         List<ResourceLocation> out = new ArrayList<>();
         for (RuneDefinition def : defsById.values()) {
-            if (def.rarity() == RuneRarity.MYTHICAL && resolved.containsKey(def.id())) {
+            if (def.rarity() == rarity && resolved.containsKey(def.id())) {
                 out.add(def.id());
             }
         }
@@ -466,15 +507,6 @@ public final class SkillTreeGraph {
                 })
                 .thenComparing(ResourceLocation::toString));
         return out;
-    }
-
-    private static double categoryAngle(final int index, final int count) {
-        if (count <= 1) {
-            return -Math.PI / 2.0D;
-        }
-        // Four categories sit in diagonal quadrants; eight categories form a compass rose (N, NE, E, ...).
-        double start = count == 4 ? -3.0D * Math.PI / 4.0D : -Math.PI / 2.0D;
-        return start + index * (2.0D * Math.PI / count);
     }
 
     private static int clampCoord(final int value) {
@@ -492,7 +524,7 @@ public final class SkillTreeGraph {
     }
 
     private static void relax(final List<MutablePos> nodes) {
-        for (int iter = 0; iter < 72; iter++) {
+        for (int iter = 0; iter < 120; iter++) {
             double maxOverlap = 0.0D;
             for (int i = 0; i < nodes.size(); i++) {
                 MutablePos a = nodes.get(i);
@@ -535,7 +567,7 @@ public final class SkillTreeGraph {
                     continue;
                 }
                 double r = Math.hypot(p.x, p.y);
-                double minR = 26.0D + p.radius + 18.0D;
+                double minR = NEXUS_RADIUS + p.radius + 22.0D;
                 if (r < minR) {
                     double ang = r < 1.0E-6D
                             ? ((p.id.toString().hashCode() & 0xFFFF) / 65536.0D) * 2.0D * Math.PI

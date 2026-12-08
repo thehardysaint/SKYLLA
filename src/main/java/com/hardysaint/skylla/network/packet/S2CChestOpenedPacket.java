@@ -22,16 +22,33 @@ public record S2CChestOpenedPacket(
         @Nullable ResourceLocation runeId,
         long cashbackCoins,
         int cashbackPercent,
-        boolean duplicateRefund
+        boolean duplicateRefund,
+        long resonanceGranted
 ) {
+    public S2CChestOpenedPacket(
+            final ResourceLocation tierId,
+            final boolean runeUnlocked,
+            @Nullable final ResourceLocation runeId,
+            final long cashbackCoins,
+            final int cashbackPercent,
+            final boolean duplicateRefund) {
+        this(tierId, runeUnlocked, runeId, cashbackCoins, cashbackPercent, duplicateRefund, 0L);
+    }
+
     public static S2CChestOpenedPacket fromOutcome(final ResourceLocation tierId, final ChestOutcome outcome) {
+        return fromOutcome(tierId, outcome, 0L);
+    }
+
+    public static S2CChestOpenedPacket fromOutcome(
+            final ResourceLocation tierId, final ChestOutcome outcome, final long resonanceGranted) {
         return new S2CChestOpenedPacket(
                 tierId,
                 outcome.runeUnlocked(),
                 outcome.runeId(),
                 outcome.cashbackCoins(),
                 outcome.cashbackPercent(),
-                outcome.duplicateRefund());
+                outcome.duplicateRefund(),
+                Math.max(0L, resonanceGranted));
     }
 
     public S2CChestOpenedPacket {
@@ -43,6 +60,7 @@ public record S2CChestOpenedPacket(
             cashbackCoins = 0L;
         }
         cashbackPercent = Math.max(-1, Math.min(100, cashbackPercent));
+        resonanceGranted = Math.max(0L, resonanceGranted);
     }
 
     public void encode(final FriendlyByteBuf buf) {
@@ -55,6 +73,7 @@ public record S2CChestOpenedPacket(
         buf.writeLong(cashbackCoins);
         buf.writeVarInt(cashbackPercent);
         buf.writeBoolean(duplicateRefund);
+        buf.writeVarLong(resonanceGranted);
     }
 
     public static S2CChestOpenedPacket decode(final FriendlyByteBuf buf) {
@@ -64,11 +83,13 @@ public record S2CChestOpenedPacket(
         long cashbackCoins = Math.max(0L, buf.readLong());
         int cashbackPercent = buf.readVarInt();
         boolean duplicateRefund = buf.readBoolean();
+        long resonanceGranted = Math.max(0L, buf.readVarLong());
         if (runeUnlocked && runeId == null) {
             // Malformed packet guard: degrade to a harmless 0% reveal rather than throwing in compact ctor.
-            return new S2CChestOpenedPacket(tierId, false, null, 0L, 0, false);
+            return new S2CChestOpenedPacket(tierId, false, null, 0L, 0, false, 0L);
         }
-        return new S2CChestOpenedPacket(tierId, runeUnlocked, runeId, cashbackCoins, cashbackPercent, duplicateRefund);
+        return new S2CChestOpenedPacket(tierId, runeUnlocked, runeId, cashbackCoins, cashbackPercent,
+                duplicateRefund, resonanceGranted);
     }
 
     public void handle(final Supplier<NetworkEvent.Context> contextSupplier) {

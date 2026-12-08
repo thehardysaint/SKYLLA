@@ -10,10 +10,10 @@ package com.hardysaint.skylla.rune.tree;
  * <p>No {@code net.minecraft.client.*} dependencies; fully testable on a dedicated server.</p>
  */
 public final class TreeCamera {
-    public static final double MIN_ZOOM = 0.12D;
+    public static final double MIN_ZOOM = 0.06D;
     public static final double MAX_ZOOM = 2.40D;
-    public static final double SOFT_RADIUS = 2600.0D;
-    public static final double HARD_RADIUS = 4200.0D;
+    public static final double SOFT_RADIUS = 3600.0D;
+    public static final double HARD_RADIUS = 6000.0D;
     public static final double WHEEL_ZOOM_FACTOR = 1.12D;
     public static final double BUTTON_ZOOM_FACTOR = 1.25D;
 
@@ -246,6 +246,21 @@ public final class TreeCamera {
         if (!dragging) {
             x += velocityX * dt;
             y += velocityY * dt;
+            // Project onto the rim and cancel outward radial velocity at the exact sub-step crossing:
+            // with a wide soft band, applySpring + smoothing below can otherwise pull x back inside
+            // HARD_RADIUS before clampToHardBounds() runs, leaving outward fling velocity alive.
+            double inertiaR = Math.hypot(x, y);
+            if (inertiaR > HARD_RADIUS) {
+                double nx = x / inertiaR;
+                double ny = y / inertiaR;
+                double outward = velocityX * nx + velocityY * ny;
+                if (outward > 0.0D) {
+                    velocityX -= outward * nx;
+                    velocityY -= outward * ny;
+                }
+                x = nx * HARD_RADIUS;
+                y = ny * HARD_RADIUS;
+            }
             double decay = Math.exp(-INERTIA_DECAY * dt);
             velocityX *= decay;
             velocityY *= decay;

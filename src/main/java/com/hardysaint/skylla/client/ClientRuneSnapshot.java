@@ -16,10 +16,35 @@ public record ClientRuneSnapshot(
         Set<ResourceLocation> discoveredRunes,
         Set<ResourceLocation> ownedRunes,
         Set<ResourceLocation> activeRunes,
-        Map<ResourceLocation, Long> discoveryProgress
+        Map<ResourceLocation, Long> discoveryProgress,
+        long resonance,
+        Map<Integer, com.hardysaint.skylla.rune.LoadoutPreset> loadoutPresets
 ) {
+    public ClientRuneSnapshot {
+        resonance = Math.max(0L, resonance);
+        loadoutPresets = loadoutPresets == null ? Map.of() : Map.copyOf(loadoutPresets);
+    }
+
+    /** v7-compatible convenience constructor (zero Resonance, no presets). */
+    public ClientRuneSnapshot(
+            final long revision,
+            final long runicCoins,
+            final long totalCoinsEarned,
+            final long totalCoinsSpent,
+            final Set<ResourceLocation> discoveredRunes,
+            final Set<ResourceLocation> ownedRunes,
+            final Set<ResourceLocation> activeRunes,
+            final Map<ResourceLocation, Long> discoveryProgress) {
+        this(revision, runicCoins, totalCoinsEarned, totalCoinsSpent, discoveredRunes, ownedRunes,
+                activeRunes, discoveryProgress, 0L, Map.of());
+    }
+
     public static ClientRuneSnapshot empty() {
-        return new ClientRuneSnapshot(-1L, 0L, 0L, 0L, Set.of(), Set.of(), Set.of(), Map.of());
+        return new ClientRuneSnapshot(-1L, 0L, 0L, 0L, Set.of(), Set.of(), Set.of(), Map.of(), 0L, Map.of());
+    }
+
+    public java.util.Optional<com.hardysaint.skylla.rune.LoadoutPreset> loadoutPreset(final int slot) {
+        return java.util.Optional.ofNullable(loadoutPresets.get(slot));
     }
 
     public boolean isDiscovered(final ResourceLocation id) {

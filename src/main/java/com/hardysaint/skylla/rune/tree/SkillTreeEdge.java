@@ -23,8 +23,10 @@ public record SkillTreeEdge(
         TRUNK,
         /** Prerequisite chain within/between runes and hubs. */
         BRANCH,
-        /** Outer constellation ring linking category keystones. */
-        ASCENSION
+        /** Mythical V inner constellation crown linking keystone nodes. */
+        ASCENSION,
+        /** v0.3.0 Relic VI category triads & Transcendent VII outer firmament web (cosmetic, non-DAG). */
+        CONVERGENCE
     }
 
     public double pointX(final double t) {
@@ -84,8 +86,13 @@ public record SkillTreeEdge(
         if (Math.abs(outwardDot) <= 1.0E-6D && ((from.id().hashCode() ^ to.id().hashCode()) & 1) != 0) {
             sign = -1.0D;
         }
-        double bendRatio = style == Style.ASCENSION ? 0.22D : style == Style.TRUNK ? 0.10D : 0.14D;
-        double bend = Math.min(72.0D, dist * bendRatio) * sign;
+        double bendRatio = switch (style) {
+            case CONVERGENCE -> 0.26D;
+            case ASCENSION -> 0.22D;
+            case TRUNK -> 0.08D;
+            case BRANCH -> 0.13D;
+        };
+        double bend = Math.min(110.0D, dist * bendRatio) * sign;
         double cx = midX + perpX * bend;
         double cy = midY + perpY * bend;
 

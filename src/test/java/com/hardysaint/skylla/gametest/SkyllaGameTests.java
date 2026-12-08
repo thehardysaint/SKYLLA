@@ -157,9 +157,9 @@ public final class SkyllaGameTests {
 
     @GameTest(template = TEMPLATE)
     public static void mythical_rarity_and_rune_registry(final GameTestHelper helper) {
-        helper.assertTrue(RuneRegistry.size() == 120, "v0.2.1 must ship 120 runes (24 families x 5 levels)");
-        helper.assertTrue(RuneCatalog.familyCount() == 24, "Expected 24 rune families");
-        helper.assertTrue(RuneCategories.all().size() == 8, "Expected 8 rune categories");
+        helper.assertTrue(RuneRegistry.size() == 252, "v0.3.0 must ship 252 runes (36 families x 7 levels)");
+        helper.assertTrue(RuneCatalog.familyCount() == 36, "Expected 36 rune families");
+        helper.assertTrue(RuneCategories.all().size() == 12, "Expected 12 rune categories");
         RuneDefinition lifesteal = RuneRegistry.get(SkyllaRunes.LIFESTEAL_ID).orElseThrow();
         RuneDefinition shura = RuneRegistry.get(SkyllaRunes.SHURA_ID).orElseThrow();
         RuneDefinition execution = RuneRegistry.get(SkyllaRunes.EXECUTION_ID).orElseThrow();
@@ -168,22 +168,23 @@ public final class SkyllaGameTests {
         RuneDefinition stoneguard = RuneRegistry.get(SkyllaRunes.STONEGUARD_ID).orElseThrow();
 
         RuneRarity[] tierRarities = {
-                RuneRarity.UNCOMMON, RuneRarity.RARE, RuneRarity.EPIC, RuneRarity.LEGENDARY, RuneRarity.MYTHICAL};
+                RuneRarity.UNCOMMON, RuneRarity.RARE, RuneRarity.EPIC, RuneRarity.LEGENDARY,
+                RuneRarity.MYTHICAL, RuneRarity.RELIC, RuneRarity.TRANSCENDENT};
         for (RuneCategory cat : RuneCategories.all()) {
-            helper.assertTrue(RuneRegistry.byCategory(cat.id()).size() == 15,
-                    cat.id() + " must hold 3 families x 5 levels = 15 runes");
+            helper.assertTrue(RuneRegistry.byCategory(cat.id()).size() == 21,
+                    cat.id() + " must hold 3 families x 7 levels = 21 runes");
         }
         for (RuneFamily fam : RuneCatalog.families()) {
             var lineage = RuneRegistry.byFamily(fam.id());
-            helper.assertTrue(lineage.size() == 5, fam.id() + " must have 5 registered levels");
+            helper.assertTrue(lineage.size() == 7, fam.id() + " must have 7 registered levels");
             long prevPrice = -1L;
-            for (int lvl = 1; lvl <= 5; lvl++) {
+            for (int lvl = 1; lvl <= 7; lvl++) {
                 RuneDefinition d = RuneRegistry.get(RuneCatalog.runeId(fam.id(), lvl)).orElseThrow();
                 helper.assertTrue(d.rarity() == tierRarities[lvl - 1], d.id() + " rarity mismatch");
                 helper.assertTrue(d.level() == lvl && d.familyId().equals(fam.id()), d.id() + " lineage mismatch");
                 helper.assertTrue(d.romanLevel().equals(RuneCatalog.roman(lvl)), d.id() + " roman level mismatch");
                 helper.assertTrue(RuneMetadataService.isStorePurchasable(d) == (lvl < 5),
-                        d.id() + " store purchasability mismatch (I-IV purchasable, V discovery-only)");
+                        d.id() + " store purchasability mismatch (I-IV purchasable, V-VII discovery/ascension-only)");
                 long price = RuneMetadataService.storePrice(d);
                 helper.assertTrue(price > prevPrice, d.id() + " price must strictly increase across levels");
                 prevPrice = price;
@@ -694,9 +695,9 @@ public final class SkyllaGameTests {
             helper.assertTrue(decoded.itemValues().getOrDefault(
                     ResourceLocation.fromNamespaceAndPath("minecraft", "diamond"), 0L) == 25L,
                     "Diamond value lost on wire");
-            helper.assertTrue(decoded.storeListings().size() == 120, "Expected all 120 rune listings on wire");
-            helper.assertTrue(decoded.storeListings().stream().filter(S2CSyncEconomyPacket.StoreListing::purchasable).count() == 96L,
-                    "Expected 96 store-purchasable listings (24 families x I-IV)");
+            helper.assertTrue(decoded.storeListings().size() == 252, "Expected all 252 rune listings on wire");
+            helper.assertTrue(decoded.storeListings().stream().filter(S2CSyncEconomyPacket.StoreListing::purchasable).count() == 144L,
+                    "Expected 144 store-purchasable listings (36 families x I-IV)");
 
             C2SPurchaseRunePacket buy = new C2SPurchaseRunePacket(SkyllaRunes.LIFESTEAL_ID);
             buy.encode(buf);
@@ -723,10 +724,10 @@ public final class SkyllaGameTests {
     public static void rune_chest_datapack_tiers_and_math(final GameTestHelper helper) {
         helper.assertTrue(SkyllaConfig.chestsEnabled(), "Rune Chests must be enabled by default");
         var tiers = ChestService.allTiers();
-        helper.assertTrue(tiers.size() == 5, "Expected 5 built-in datapack chest tiers, got " + tiers.size());
+        helper.assertTrue(tiers.size() == 7, "Expected 7 built-in datapack chest tiers, got " + tiers.size());
 
-        long[] expectedPrices = {100L, 250L, 550L, 1000L, 1800L};
-        String[] expectedNames = {"worn", "runic", "arcane", "exalted", "mythical"};
+        long[] expectedPrices = {100L, 250L, 550L, 1000L, 1800L, 3200L, 7500L};
+        String[] expectedNames = {"worn", "runic", "arcane", "exalted", "mythical", "relic", "transcendent"};
         for (int i = 0; i < expectedPrices.length; i++) {
             ChestTier tier = tiers.get(i);
             helper.assertTrue(tier.id().equals(Skylla.id(expectedNames[i])),
@@ -743,6 +744,24 @@ public final class SkyllaGameTests {
                         && mythical.cashback50Weight() == 0,
                 "Mythical chest must guarantee a rune (or duplicate refund)");
         helper.assertTrue(mythical.duplicateCashbackPercent() == 50, "Duplicate refund must default to 50%");
+        ChestTier relic = ChestService.getTier(Skylla.id("relic")).orElseThrow();
+        ChestTier transcendent = ChestService.getTier(Skylla.id("transcendent")).orElseThrow();
+        helper.assertTrue(relic.cashback0Weight() == 6 && relic.cashback20Weight() == 8 && relic.cashback50Weight() == 10
+                        && relic.duplicateCashbackPercent() == 60
+                        && relic.totalRuneWeight() == 260L && relic.totalWeight() == 284L
+                        && ChestService.effectiveTotalWeight(relic) == 284L,
+                "Relic Cache must roll 260/284 (~91.55%) runes, 6/8/10 cashback bands & 60% duplicate refund");
+        long vaultRuneWeight = transcendent.runeWeights().values().stream().mapToLong(Integer::longValue).sum();
+        long vaultSevenWeight = transcendent.runeWeights().entrySet().stream()
+                .filter(e -> RuneCatalog.levelOf(e.getKey()) == 7).mapToLong(java.util.Map.Entry::getValue).sum();
+        helper.assertTrue(transcendent.cashback0Weight() == 10 && transcendent.cashback20Weight() == 10
+                        && transcendent.cashback50Weight() == 10 && transcendent.duplicateCashbackPercent() == 65
+                        && vaultRuneWeight == 256L && vaultSevenWeight == 4L
+                        && transcendent.totalRuneWeight() == 256L && transcendent.totalWeight() == 286L
+                        && ChestService.effectiveTotalWeight(transcendent) == 286L,
+                "Transcendent Vault must roll 256/286 (~89.51%) runes incl. 4/286 (~1.40%) VII & 65% duplicate refund");
+        helper.assertTrue(transcendent.runeWeights().keySet().stream().allMatch(id -> RuneCatalog.levelOf(id) >= 5),
+                "Transcendent Vault must only roll Mythical V+ runes");
 
         // Overflow-safe percentage math, including near-Long.MAX_VALUE prices.
         helper.assertTrue(ChestService.percentOf(100L, 0) == 0L, "0% of 100 = 0");
@@ -913,7 +932,8 @@ public final class SkyllaGameTests {
             runePkt.encode(buf);
             S2CChestOpenedPacket runeDecoded = S2CChestOpenedPacket.decode(buf);
             helper.assertTrue(runeDecoded.runeUnlocked() && SkyllaRunes.SHURA_ID.equals(runeDecoded.runeId())
-                    && runeDecoded.cashbackPercent() == -1, "Rune reveal packet round-trip failed");
+                    && runeDecoded.cashbackPercent() == -1 && runeDecoded.resonanceGranted() == 0L,
+                    "Rune reveal packet round-trip failed");
 
             S2CChestOpenedPacket dupPkt = S2CChestOpenedPacket.fromOutcome(
                     arcaneId, ChestOutcome.cashback(275L, 50, true));
@@ -930,15 +950,17 @@ public final class SkyllaGameTests {
             buf.writeLong(0L);
             buf.writeVarInt(-1);
             buf.writeBoolean(false);
+            buf.writeVarLong(0L);
             S2CChestOpenedPacket guarded = S2CChestOpenedPacket.decode(buf);
-            helper.assertTrue(!guarded.runeUnlocked() && guarded.runeId() == null,
-                    "Malformed reveal packet must degrade safely");
+            helper.assertTrue(!guarded.runeUnlocked() && guarded.runeId() == null
+                            && guarded.resonanceGranted() == 0L && buf.readableBytes() == 0,
+                    "Malformed v8 reveal packet must degrade safely");
 
             S2CSyncEconomyPacket sync = EconomyService.createEconomySyncPacket();
             sync.encode(buf);
             S2CSyncEconomyPacket syncDecoded = S2CSyncEconomyPacket.decode(buf);
             helper.assertTrue(syncDecoded.chestsEnabled(), "chestsEnabled flag lost on wire");
-            helper.assertTrue(syncDecoded.chestTiers().size() == 5, "Expected 5 synced chest tiers");
+            helper.assertTrue(syncDecoded.chestTiers().size() == 7, "Expected 7 synced chest tiers");
             S2CSyncEconomyPacket.ChestTierInfo syncedArcane = syncDecoded.chestTiers().stream()
                     .filter(t -> t.id().equals(arcaneId)).findFirst().orElseThrow();
             ChestTier serverArcane = ChestService.getTier(arcaneId).orElseThrow();
@@ -1017,8 +1039,8 @@ public final class SkyllaGameTests {
         zombie.discard();
 
         // Raider tag datapack discovery rule loaded and tracks pillager kills.
-        helper.assertTrue(DiscoveryService.rules().size() == 52,
-                "Expected 52 datapack discovery rules, got " + DiscoveryService.rules().size());
+        helper.assertTrue(DiscoveryService.rules().size() == 86,
+                "Expected 86 datapack discovery rules, got " + DiscoveryService.rules().size());
         ServerPlayer raiderHunter = mockPlayerAt(helper);
         PlayerRuneProfile hunterProfile = profileOf(helper, raiderHunter);
         var pillager = helper.spawn(EntityType.PILLAGER, 1, 1, 2);
@@ -1394,8 +1416,8 @@ public final class SkyllaGameTests {
     @GameTest(template = TEMPLATE)
     public static void rune_world_loot_rules_tables_and_seeded_rolls(final GameTestHelper helper) {
         var loadedRules = RuneLootService.rules();
-        helper.assertTrue(loadedRules.size() == 5,
-                "Expected 5 built-in world-loot rules, got " + loadedRules.size());
+        helper.assertTrue(loadedRules.size() == 7,
+                "Expected 7 built-in world-loot rules, got " + loadedRules.size());
 
         // Every built-in loot table ID must exist in the live 1.20.1 server LootDataManager.
         var lootData = helper.getLevel().getServer().getLootData();
@@ -1411,7 +1433,7 @@ public final class SkyllaGameTests {
                 helper.assertTrue(RuneRegistry.contains(runeId), "Loot rule references unknown rune " + runeId);
             }
         }
-        helper.assertTrue(tableCount == 20, "Expected 20 vanilla chest tables covered, got " + tableCount);
+        helper.assertTrue(tableCount == 28, "Expected 28 vanilla chest tables covered, got " + tableCount);
 
         // Multiplier clamping & NaN safety.
         RuneLootRule sample = loadedRules.get(0);
@@ -2033,8 +2055,8 @@ public final class SkyllaGameTests {
 
     @GameTest(template = TEMPLATE)
     public static void v2_economy_v7_tree_override_wire_roundtrip(final GameTestHelper helper) {
-        helper.assertTrue(com.hardysaint.skylla.network.SkyllaNetwork.PROTOCOL_VERSION.equals("7"),
-                "v0.2.1 must use network protocol 7");
+        helper.assertTrue(com.hardysaint.skylla.network.SkyllaNetwork.PROTOCOL_VERSION.equals("8"),
+                "v0.3.0 must use network protocol 8");
         S2CSyncEconomyPacket.StoreListing listing = new S2CSyncEconomyPacket.StoreListing(
                 SkyllaRunes.AEGIS_ID, 2200L, true, true, "rune.skylla.aegis.hint",
                 true, 9999, -9999,
@@ -2124,7 +2146,9 @@ public final class SkyllaGameTests {
                 "Migrated activations must track upgraded IDs");
 
         CompoundTag savedV2 = migrated.saveNBT();
-        helper.assertTrue(savedV2.getInt("SchemaVersion") == 2, "saveNBT must stamp schema 2");
+        helper.assertTrue(savedV2.getInt("SchemaVersion") == 3, "saveNBT must stamp schema 3");
+        helper.assertTrue(migrated.resonance() == 0L && migrated.loadoutPresets().isEmpty(),
+                "Pre-v0.3.0 saves migrate with zero Resonance and no presets");
         PlayerRuneProfile reloaded = new PlayerRuneProfile();
         reloaded.loadNBT(savedV2);
         helper.assertTrue(reloaded.revision() == 8L && reloaded.ownedRunes().equals(migrated.ownedRunes()),
@@ -2195,11 +2219,19 @@ public final class SkyllaGameTests {
         helper.assertTrue(!chestRoll.runeUnlocked() && chestRoll.duplicateRefund() && chestRoll.cashbackCoins() == 160L,
                 "Lower-tier chest roll must refund 40% duplicate cashback, got " + chestRoll);
 
-        // Reveal caps at V: unlocking V must not throw or discover anything extra.
-        int discoveredBefore = profile.discoveredRunes().size();
+        // Reveal extends across V->VI->VII and caps at VII.
         ProfileService.unlockRune(player, SkyllaRunes.id("shura", 5), DiscoverySource.COMMAND);
-        helper.assertTrue(profile.discoveredRunes().size() == discoveredBefore + 1,
-                "Unlocking Shura V discovers V itself and nothing beyond");
+        helper.assertTrue(profile.isDiscovered(SkyllaRunes.id("shura", 5))
+                        && profile.isDiscovered(SkyllaRunes.id("shura", 6))
+                        && !profile.isDiscovered(SkyllaRunes.id("shura", 7)),
+                "Unlocking Shura V must reveal VI only");
+        ProfileService.unlockRune(player, SkyllaRunes.id("shura", 6), DiscoverySource.COMMAND);
+        helper.assertTrue(profile.isDiscovered(SkyllaRunes.id("shura", 7)),
+                "Unlocking Shura VI must reveal VII");
+        int discoveredAtApex = profile.discoveredRunes().size();
+        ProfileService.unlockRune(player, SkyllaRunes.id("shura", 7), DiscoverySource.COMMAND);
+        helper.assertTrue(profile.discoveredRunes().size() == discoveredAtApex,
+                "Unlocking Shura VII (already revealed by VI) must discover nothing beyond VII");
         helper.succeed();
     }
 
@@ -2648,8 +2680,8 @@ public final class SkyllaGameTests {
     public static void v21_skill_tree_129_nodes_and_loadout_phase_order(final GameTestHelper helper) {
         SkillTreeGraph graph = SkillTreeGraph.build(
                 RuneCategories.all(), RuneRegistry.all(), id -> SkillTreeGraph.TreeOverride.NONE);
-        helper.assertTrue(graph.nodes().size() == 129, "Tree must have 120 runes + 8 sigils + nexus = 129 nodes");
-        helper.assertTrue(graph.runeNodes().size() == 120, "Tree must expose 120 rune nodes");
+        helper.assertTrue(graph.nodes().size() == 265, "Tree must have 252 runes + 12 sigils + nexus = 265 nodes");
+        helper.assertTrue(graph.runeNodes().size() == 252, "Tree must expose 252 rune nodes");
         helper.assertTrue(graph.repairedEdges() == 0, "Built-in constellation must have no repaired/cyclic edges");
         for (SkillTreeNode node : graph.runeNodes()) {
             helper.assertTrue(graph.ancestorsOf(node.id()).contains(SkillTreeGraph.NEXUS_ID),
@@ -2876,11 +2908,11 @@ public final class SkyllaGameTests {
             parsed = RuneAtlasMath.parse(new java.io.BufferedReader(
                     new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8)));
         }
-        helper.assertTrue(parsed.width() == 576 && parsed.height() == 324 && parsed.cell() == 36
+        helper.assertTrue(parsed.width() == 576 && parsed.height() == 612 && parsed.cell() == 36
                         && parsed.pad() == 2 && parsed.iconSize() == 32 && parsed.cols() == 16,
                 "Atlas header geometry mismatch: " + parsed);
-        helper.assertTrue(parsed.slots().size() == 134,
-                "Atlas must hold 120 runes + unknown + 8 categories + 5 chests = 134 slots, got " + parsed.slots().size());
+        helper.assertTrue(parsed.slots().size() == 272,
+                "Atlas must hold 252 runes + unknown + 12 categories + 7 chests = 272 slots, got " + parsed.slots().size());
         for (RuneDefinition def : RuneRegistry.all()) {
             RuneAtlasMath.Slot slot = parsed.slots().get(def.icon());
             helper.assertTrue(slot != null && slot.wellFormed(), "Missing/invalid atlas slot for " + def.icon());
@@ -2958,8 +2990,8 @@ public final class SkyllaGameTests {
             S2CSyncEconomyPacket again = EconomyService.createEconomySyncPacket();
             helper.assertTrue(first == again,
                     "50 simultaneous logins must reuse one sync packet when config/datapacks are unchanged");
-            helper.assertTrue(first.storeListings().size() == RuneRegistry.size() && first.chestTiers().size() == 5,
-                    "Sync packet must carry all 120 rune listings and 5 chest tiers");
+            helper.assertTrue(first.storeListings().size() == RuneRegistry.size() && first.chestTiers().size() == 7,
+                    "Sync packet must carry all 252 rune listings and 7 chest tiers");
             long verBefore = SkyllaConfig.configVersion();
             helper.assertTrue(SkyllaConfig.configVersion() == verBefore,
                     "Reading configVersion on a stable loaded config must not churn version counters");
@@ -3000,8 +3032,8 @@ public final class SkyllaGameTests {
                     "Per-Item blacklist memo must agree with first evaluation");
 
             SkillTreeGraph graph = SkillTreeGraph.build(RuneCategories.all(), RuneRegistry.all(), snap::treeOverride);
-            helper.assertTrue(graph.nodes().size() == 129 && graph.repairedEdges() == 0,
-                    "Synced constellation graph must stay 129 nodes with 0 repaired edges");
+            helper.assertTrue(graph.nodes().size() == 265 && graph.repairedEdges() == 0,
+                    "Synced constellation graph must stay 265 nodes with 0 repaired edges");
             for (SkillTreeEdge edge : graph.edges()) {
                 helper.assertTrue(Math.abs(edge.pointX(0.0D) - edge.x0()) < EPS
                                 && Math.abs(edge.pointY(0.0D) - edge.y0()) < EPS
@@ -3033,8 +3065,9 @@ public final class SkyllaGameTests {
                 "1-chip cap with overflow must collapse entirely into a single '+5' chip");
         helper.assertTrue(HudLayoutMath.visibleStatusSlots(10, 8) == 7 && HudLayoutMath.hiddenStatusCount(10, 8) == 3,
                 "8-chip cap must reserve 1 slot for '+3'");
-        helper.assertTrue(HudLayoutMath.clampMaxChips(-3) == 1 && HudLayoutMath.clampMaxChips(99) == 8,
-                "Max chips must clamp to [1, 8]");
+        helper.assertTrue(HudLayoutMath.clampMaxChips(-3) == 1 && HudLayoutMath.clampMaxChips(99) == HudLayoutMath.MAX_MAX_CHIPS
+                        && HudLayoutMath.MAX_MAX_CHIPS == 16,
+                "Max chips must clamp to [1, 16]");
         helper.assertTrue(HudLayoutMath.clampHudOpacityPercent(-10) == 0 && HudLayoutMath.clampHudOpacityPercent(140) == 100,
                 "HUD opacity percent must clamp to [0, 100]");
         helper.assertTrue(HudLayoutMath.clampMenuOpacityPercent(0) == 35 && HudLayoutMath.clampMenuOpacityPercent(150) == 100,
@@ -3219,16 +3252,24 @@ public final class SkyllaGameTests {
         fling.beginDrag();
         fling.dragBy(-400.0D, 0.0D, 0.016D);
         fling.endDrag(true);
-        // Frame 1 after release crosses HARD_RADIUS: position clamps to the wall and outward velocity is cancelled.
+        // Frame 1 after release crosses HARD_RADIUS: sub-step wall projection cancels outward radial velocity
+        // so soft spring + smoothing relax inward immediately (never exceeding HARD_RADIUS, never pinned).
         fling.step(0.016D, false);
         double wallR = Math.hypot(fling.x(), fling.y());
-        helper.assertTrue(Math.abs(wallR - TreeCamera.HARD_RADIUS) < 1.0E-6D,
-                "Strong outward fling must clamp exactly at HARD_RADIUS on the first step, got r=" + wallR);
-        // Cancelled outward velocity lets frame 2 spring inward immediately (without cancellation, vx*dt kept it pinned).
+        helper.assertTrue(wallR <= TreeCamera.HARD_RADIUS + 1.0E-6D && wallR < TreeCamera.HARD_RADIUS,
+                "Strong outward fling must stay inside HARD_RADIUS and relax inward on frame 1, got r=" + wallR);
         fling.step(0.016D, false);
         double afterWallR = Math.hypot(fling.x(), fling.y());
         helper.assertTrue(afterWallR < wallR - 1.0D,
                 "Outward velocity must be cancelled at the wall so soft spring pulls inward on frame 2 (r=" + afterWallR + ")");
+        double relaxR = afterWallR;
+        for (int i = 0; i < 4; i++) {
+            fling.step(0.016D, false);
+            double nextR = Math.hypot(fling.x(), fling.y());
+            helper.assertTrue(nextR < relaxR && nextR <= TreeCamera.HARD_RADIUS + 1.0E-6D,
+                    "Post-wall fling must keep relaxing inward without pinning (prev=" + relaxR + ", next=" + nextR + ")");
+            relaxR = nextR;
+        }
 
         // Separate camera pinned at the wall: reverse keyboard pan must respond on frame 1.
         TreeCamera pinned = new TreeCamera();
@@ -3267,7 +3308,7 @@ public final class SkyllaGameTests {
         SkillTreeGraphCache.clear();
         try {
             int runeCount = RuneRegistry.size();
-            helper.assertTrue(runeCount == 120, "Built-in catalog must be bootstrapped before graph cache test");
+            helper.assertTrue(runeCount == 252, "Built-in catalog must be bootstrapped before graph cache test");
             long before = SkillTreeGraphCache.buildCount();
             int[] supplierCalls = {0, 0};
             java.util.function.Supplier<java.util.List<RuneCategory>> cats = () -> {
@@ -3288,7 +3329,7 @@ public final class SkyllaGameTests {
             SkillTreeNode nexus = g1.node(SkillTreeGraph.NEXUS_ID).orElse(null);
             helper.assertTrue(nexus != null && nexus.x() == 0.0D && nexus.y() == 0.0D
                             && g1.runeNodes().size() == runeCount && g1.edges().size() >= runeCount,
-                    "Cached graph must contain the pinned Nexus, all 120 runes, and prerequisite edges");
+                    "Cached graph must contain the pinned Nexus, all 252 runes, and prerequisite edges");
             helper.assertTrue(g1.signature().equals(SkillTreeGraph.buildDefault().signature()),
                     "Unsynced cached layout must be identical to a direct deterministic buildDefault()");
 
@@ -3559,6 +3600,1288 @@ public final class SkyllaGameTests {
         helper.assertTrue(leaked != null && java.util.Arrays.equals(leaked, new int[]{720, 370, 834, 458}),
                 "Regression model must reproduce old leaked-minimap-scissor failure when parent is re-pushed");
         vanillaStack.clear();
+        helper.succeed();
+    }
+
+    // ============================================================ v0.3.0: Constellation Ascension
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_rarities_categories_and_ascended_lineage_specs(final GameTestHelper helper) {
+        RuneRarity[] ordered = RuneRarity.values();
+        helper.assertTrue(ordered.length == 8, "v0.3.0 must define 8 rarities");
+        for (int i = 0; i < ordered.length; i++) {
+            helper.assertTrue(ordered[i].sortOrder() == i, ordered[i] + " sortOrder must equal ordinal");
+            helper.assertTrue(RuneRarity.fromSortOrder(i) == ordered[i], "fromSortOrder roundtrip failed at " + i);
+            helper.assertTrue(ordered[i].isKeystone() == (i >= RuneRarity.MYTHICAL.sortOrder())
+                            && ordered[i].isAscended() == (i >= RuneRarity.RELIC.sortOrder()),
+                    ordered[i] + " keystone/ascended flags mismatch");
+        }
+        helper.assertTrue(RuneRarity.fromSortOrder(-99) == RuneRarity.COMMON
+                        && RuneRarity.fromSortOrder(99) == RuneRarity.TRANSCENDENT,
+                "fromSortOrder must clamp out-of-range orders");
+        helper.assertTrue(RuneLevelSpec.MAX_LEVEL == 7 && RuneLevelSpec.runeRarityForLevel(6) == RuneRarity.RELIC
+                        && RuneLevelSpec.runeRarityForLevel(7) == RuneRarity.TRANSCENDENT
+                        && RuneLevelSpec.runeRarityForLevel(99) == RuneRarity.TRANSCENDENT,
+                "Level->rarity mapping must cover VI Relic & VII Transcendent");
+        helper.assertTrue(RuneCatalog.roman(6).equals("VI") && RuneCatalog.roman(7).equals("VII"),
+                "Roman numerals VI & VII required");
+
+        String[][] newBranches = {
+                {"ember", "cinderwake", "wildfire", "phoenix"},
+                {"chronos", "timewarp", "rewind", "tempo"},
+                {"void", "singularity", "nullveil", "eclipse"},
+                {"tide", "leviathan", "undertow", "springtide"}};
+        for (String[] branch : newBranches) {
+            ResourceLocation catId = Skylla.id(branch[0]);
+            helper.assertTrue(RuneCategories.get(catId).isPresent(), "Missing new category " + catId);
+            for (int f = 1; f <= 3; f++) {
+                RuneFamily fam = RuneCatalog.family(Skylla.id(branch[f])).orElseThrow();
+                helper.assertTrue(fam.category().id().equals(catId), fam.id() + " must sit in " + catId);
+                long base = fam.baseStorePrice();
+                helper.assertTrue(fam.defaultStorePrice(6) > fam.defaultStorePrice(5)
+                                && fam.defaultStorePrice(7) > fam.defaultStorePrice(6)
+                                && fam.defaultStorePrice(7) >= base,
+                        fam.id() + " VI/VII reference prices must rise strictly above V and base");
+            }
+        }
+        AbilityTuning tuning = AbilityTuning.fromServerConfig();
+        for (RuneDefinition def : RuneRegistry.all()) {
+            var lines = def.ability().statLines(tuning);
+            helper.assertTrue(!lines.isEmpty(), def.id() + " must expose at least one stat line");
+            for (var line : lines) {
+                String text = line.getString();
+                helper.assertTrue(!text.isBlank() && !text.contains("{0") && !text.contains("%s"),
+                        def.id() + " stat line has unresolved placeholders: " + text);
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_schema3_resonance_counters_and_nbt_migration(final GameTestHelper helper) {
+        helper.assertTrue(PlayerRuneProfile.SCHEMA_VERSION == 3, "Profile schema must be 3");
+        CompoundTag v2 = new CompoundTag();
+        v2.putInt("SchemaVersion", 2);
+        v2.putLong("RunicCoins", 777L);
+        net.minecraft.nbt.ListTag ids = new net.minecraft.nbt.ListTag();
+        ids.add(net.minecraft.nbt.StringTag.valueOf("skylla:aegis_4"));
+        v2.put("DiscoveredRunes", ids.copy());
+        v2.put("OwnedRunes", ids.copy());
+        PlayerRuneProfile p = new PlayerRuneProfile();
+        p.loadNBT(v2);
+        helper.assertTrue(p.runicCoins() == 777L && p.isOwned(SkyllaRunes.id("aegis", 4))
+                        && p.resonance() == 0L && p.totalResonanceEarned() == 0L && p.loadoutPresets().isEmpty(),
+                "Schema-2 NBT must migrate cleanly into schema 3 defaults");
+
+        helper.assertTrue(p.addResonance(-50L) == 0L && p.addResonance(0L) == 0L && p.resonance() == 0L,
+                "Non-positive Resonance grants must be no-ops");
+        helper.assertTrue(p.addResonance(80L) == 80L && p.addResonance(40L) == 40L
+                        && p.resonance() == 120L && p.totalResonanceEarned() == 120L,
+                "Resonance credit & lifetime earned counter mismatch");
+        helper.assertTrue(!p.trySpendResonance(-1L) && !p.trySpendResonance(121L) && p.trySpendResonance(0L),
+                "Overdraft/negative Resonance spend must fail; zero spend is a safe no-op");
+        helper.assertTrue(p.trySpendResonance(45L) && p.resonance() == 75L
+                        && p.totalResonanceSpent() == 45L && p.totalResonanceEarned() == 120L,
+                "Resonance spend counters mismatch");
+
+        p.setResonance(Long.MAX_VALUE - 10L);
+        helper.assertTrue(p.addResonance(100L) == 10L && p.resonance() == Long.MAX_VALUE
+                        && p.addResonance(100L) == 0L && p.totalResonanceEarned() == 130L,
+                "Resonance balance must saturate without overflow (admin set leaves lifetime earned intact)");
+        helper.assertTrue(p.setResonance(-900L) && p.resonance() == 0L && !p.setResonance(-1L),
+                "setResonance must clamp negatives to zero and report no-op when unchanged");
+
+        p.setResonance(60L);
+        p.unlock(SkyllaRunes.LIFESTEAL_ID);
+        p.setActive(SkyllaRunes.LIFESTEAL_ID, true, -1);
+        helper.assertTrue(p.saveLoadoutPreset(2, "Raid Tank") && p.loadoutPresets().containsKey(2),
+                "Saving a non-empty active set into slot 2 must succeed");
+        CompoundTag saved = p.saveNBT();
+        helper.assertTrue(saved.getInt("SchemaVersion") == 3, "Saved NBT must stamp schema 3");
+        PlayerRuneProfile reloaded = new PlayerRuneProfile();
+        reloaded.loadNBT(saved);
+        helper.assertTrue(reloaded.resonance() == 60L
+                        && reloaded.totalResonanceEarned() == p.totalResonanceEarned()
+                        && reloaded.totalResonanceSpent() == p.totalResonanceSpent()
+                        && reloaded.loadoutPreset(2).orElseThrow().name().equals("Raid Tank"),
+                "Schema-3 NBT roundtrip lost Resonance counters or presets");
+        PlayerRuneProfile clone = new PlayerRuneProfile();
+        clone.copyFrom(reloaded);
+        helper.assertTrue(clone.resonance() == 60L && clone.loadoutPresets().equals(reloaded.loadoutPresets())
+                        && clone.revision() >= reloaded.revision(),
+                "Death clone copyFrom must preserve Resonance & loadout presets");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_ascension_quote_math_and_all_status_branches(final GameTestHelper helper) {
+        var rules = com.hardysaint.skylla.rune.ascension.AscensionRules.DEFAULT;
+        helper.assertTrue(rules.resonanceCost(6, 1500L) == 55L && rules.resonanceCost(7, 1500L) == 135L,
+                "Default Resonance costs for base=1500 must be 55 (VI) / 135 (VII)");
+        helper.assertTrue(rules.coinCost(100L) == 1500L, "Coin floor 1500 must apply to cheap prerequisites");
+        helper.assertTrue(rules.coinCost(10_000L) == 3500L, "35% of 10000 = 3500");
+        helper.assertTrue(rules.coinCost(4_300L) == 1525L, "35% of 4300 = 1505 -> rounded up to 1525");
+        helper.assertTrue(rules.coinCost(Long.MAX_VALUE) >= 1500L && rules.coinCost(-50L) == 1500L,
+                "Coin cost must be overflow-safe and clamp negative prices");
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionMath.roundTo25(0L) == 0L
+                        && com.hardysaint.skylla.rune.ascension.AscensionMath.roundTo25(25L) == 25L
+                        && com.hardysaint.skylla.rune.ascension.AscensionMath.roundTo25(26L) == 50L
+                        && com.hardysaint.skylla.rune.ascension.AscensionMath.roundTo25(Long.MAX_VALUE) == Long.MAX_VALUE,
+                "roundTo25 must round up without overflowing Long.MAX_VALUE");
+        helper.assertTrue(rules.chestResonance(3200L) == 96L && rules.chestResonance(7500L) == 225L
+                        && rules.chestResonance(10L) == 1L && rules.chestResonance(0L) == 0L,
+                "Chest Resonance 3% (min 1 on positive price) mismatch");
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionRules.keystoneUnlockBonus(4) == 0L
+                        && com.hardysaint.skylla.rune.ascension.AscensionRules.keystoneUnlockBonus(5) == 10L
+                        && com.hardysaint.skylla.rune.ascension.AscensionRules.keystoneUnlockBonus(6) == 25L
+                        && com.hardysaint.skylla.rune.ascension.AscensionRules.keystoneUnlockBonus(7) == 60L,
+                "Keystone Resonance rebates must be V=10, VI=25, VII=60");
+        long[] expectedSalvage = {0L, 4L, 6L, 10L, 16L, 30L, 50L, 90L};
+        for (int lvl = 1; lvl <= 7; lvl++) {
+            helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionRules.tomeSalvageResonance(lvl, 35)
+                            == expectedSalvage[lvl], "Tome salvage Resonance mismatch at level " + lvl);
+        }
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionRules.tomeSalvageResonance(5, 0) == 0L
+                        && com.hardysaint.skylla.rune.ascension.AscensionRules.tomeSalvageResonance(1, 1) == 1L,
+                "Zero salvage% yields 0 Resonance; tiny positive salvage% floors to 1");
+
+        var clamped = com.hardysaint.skylla.rune.ascension.AscensionRules.clamped(
+                true, -5, 9_999_999, 0, 999, -10L, 400);
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            clamped.encode(buf);
+            var wire = com.hardysaint.skylla.rune.ascension.AscensionRules.decode(buf);
+            helper.assertTrue(wire.equals(clamped) && wire.relicResonanceBase() == 0
+                            && wire.transcendentResonanceBase() == 1_000_000 && wire.familyPriceDivisor() == 1
+                            && wire.coinPercentOfPrereq() == 500 && wire.minCoins() == 0L
+                            && wire.chestResonancePercent() == 100,
+                    "AscensionRules clamping / wire roundtrip mismatch: " + wire);
+        } finally {
+            buf.release();
+        }
+
+        var M = com.hardysaint.skylla.rune.ascension.AscensionMath.class;
+        var S = com.hardysaint.skylla.rune.ascension.AscensionMath.Status.class;
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionMath.evaluate(
+                false, true, true, 6, false, false, true, 10_000L, 500L, 1500L, 55L).status()
+                == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.UNKNOWN_RUNE, "UNKNOWN_RUNE branch");
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionMath.evaluate(
+                true, false, true, 6, false, false, true, 10_000L, 500L, 1500L, 55L).status()
+                == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.DISABLED, "DISABLED branch");
+        for (int bad : new int[]{1, 4, 5, 8}) {
+            helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionMath.evaluate(
+                    true, true, true, bad, false, false, true, 10_000L, 500L, 1500L, 55L).status()
+                    == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.INVALID_TIER,
+                    "INVALID_TIER branch for target level " + bad);
+        }
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionMath.evaluate(
+                true, true, false, 6, false, false, true, 10_000L, 500L, 1500L, 55L).status()
+                == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.RUNE_DISABLED, "RUNE_DISABLED branch");
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionMath.evaluate(
+                true, true, true, 6, true, true, true, 10_000L, 500L, 1500L, 55L).status()
+                == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.ALREADY_OWNED, "ALREADY_OWNED branch");
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionMath.evaluate(
+                true, true, true, 6, false, true, true, 10_000L, 500L, 1500L, 55L).status()
+                == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.HIGHER_TIER_OWNED, "HIGHER_TIER_OWNED branch");
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionMath.evaluate(
+                true, true, true, 6, false, false, false, 10_000L, 500L, 1500L, 55L).status()
+                == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.MISSING_PREREQUISITE, "MISSING_PREREQ branch");
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionMath.evaluate(
+                true, true, true, 6, false, false, true, 1000L, 10L, 1500L, 55L).status()
+                == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.INSUFFICIENT_BOTH, "INSUFFICIENT_BOTH branch");
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionMath.evaluate(
+                true, true, true, 6, false, false, true, 1000L, 55L, 1500L, 55L).status()
+                == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.INSUFFICIENT_COINS, "INSUFFICIENT_COINS branch");
+        var shortRes = com.hardysaint.skylla.rune.ascension.AscensionMath.evaluate(
+                true, true, true, 7, false, false, true, 2000L, 100L, 1500L, 135L);
+        helper.assertTrue(shortRes.status() == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.INSUFFICIENT_RESONANCE
+                        && shortRes.missingResonance() == 35L && shortRes.missingCoins() == 0L && !shortRes.canAscend(),
+                "INSUFFICIENT_RESONANCE missing amount mismatch");
+        var ready = com.hardysaint.skylla.rune.ascension.AscensionMath.evaluate(
+                true, true, true, 6, false, false, true, -5L, -9L, -100L, -50L);
+        helper.assertTrue(ready.canAscend() && ready.coinCost() == 0L && ready.resonanceCost() == 0L,
+                "Negative balances/costs clamp to zero safely");
+        helper.assertTrue(M != null && S != null, "Ascension math types loaded");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_ascension_service_atomic_commit_and_keystone_rebate(final GameTestHelper helper) {
+        ServerPlayer player = mockPlayerAt(helper);
+        PlayerRuneProfile profile = profileOf(helper, player);
+        ResourceLocation v5 = SkyllaRunes.id("shura", 5);
+        ResourceLocation v6 = SkyllaRunes.id("shura", 6);
+        ResourceLocation v7 = SkyllaRunes.id("shura", 7);
+        RuneDefinition def6 = RuneRegistry.get(v6).orElseThrow();
+        RuneDefinition def7 = RuneRegistry.get(v7).orElseThrow();
+
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionService.ascend(player, Skylla.id("missing"))
+                == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.UNKNOWN_RUNE, "Unknown target");
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionService.ascend(player, v6)
+                == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.MISSING_PREREQUISITE,
+                "Cannot ascend VI without owning V");
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionService.ascend(player, SkyllaRunes.id("shura", 4))
+                == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.INVALID_TIER, "IV is not ascendable");
+
+        ProfileService.unlockRune(player, v5, DiscoverySource.COMMAND);
+        helper.assertTrue(profile.resonance() == 10L && profile.isDiscovered(v6),
+                "First-own Shura V must grant +10 Resonance and reveal VI");
+        var blocked = com.hardysaint.skylla.rune.ascension.AscensionService.quoteForServer(profile, def6);
+        helper.assertTrue(blocked.status() == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.INSUFFICIENT_BOTH,
+                "Unfunded ascension must report INSUFFICIENT_BOTH");
+        long coinsBefore = profile.runicCoins();
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionService.ascend(player, v6)
+                        == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.INSUFFICIENT_BOTH
+                        && profile.runicCoins() == coinsBefore && profile.resonance() == 10L && !profile.isOwned(v6),
+                "Failed ascension must never debit either currency");
+
+        var q6 = com.hardysaint.skylla.rune.ascension.AscensionService.quoteForServer(profile, def6);
+        profile.setCoins(q6.coinCost());
+        profile.setResonance(q6.resonanceCost());
+        long spentResBefore = profile.totalResonanceSpent();
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionService.quoteForServer(profile, def6).canAscend(),
+                "Exact funding must make V->VI quote READY");
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionService.ascend(player, v6)
+                == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.ASCENDED, "V->VI ascension must commit");
+        helper.assertTrue(profile.runicCoins() == 0L && profile.totalResonanceSpent() == spentResBefore + q6.resonanceCost()
+                        && profile.resonance() == 25L,
+                "V->VI must spend exact Resonance then credit +25 Relic rebate, got " + profile.resonance());
+        helper.assertTrue(profile.isOwned(v5) && profile.isOwned(v6) && profile.isDiscovered(v7),
+                "Ascension must keep V, grant VI, and reveal VII");
+        long coinsAfter6 = profile.runicCoins();
+        long resAfter6 = profile.resonance();
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionService.ascend(player, v6)
+                        == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.ALREADY_OWNED
+                        && profile.runicCoins() == coinsAfter6 && profile.resonance() == resAfter6,
+                "Re-ascending owned VI must be rejected without side effects");
+
+        var q7 = com.hardysaint.skylla.rune.ascension.AscensionService.quoteForServer(profile, def7);
+        profile.setCoins(q7.coinCost());
+        profile.setResonance(q7.resonanceCost());
+        helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionService.ascend(player, v7)
+                == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.ASCENDED, "VI->VII ascension must commit");
+        helper.assertTrue(profile.isOwned(v6) && profile.isOwned(v7) && profile.runicCoins() == 0L
+                        && profile.resonance() == 60L,
+                "VI->VII must keep VI, spend exact cost, and credit +60 Transcendent rebate");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_keystone_rebates_chest_resonance_and_tome_salvage(final GameTestHelper helper) {
+        ServerPlayer tomePlayer = mockPlayerAt(helper);
+        PlayerRuneProfile tp = profileOf(helper, tomePlayer);
+        ResourceLocation aegis5 = SkyllaRunes.id("aegis", 5);
+        helper.assertTrue(TomeService.decipher(tomePlayer, SealedRuneItem.forRune(aegis5, 1)) == DecipherResult.UNLOCKED
+                        && tp.resonance() == 10L,
+                "First-own Mythical V tome must grant exactly +10 keystone Resonance");
+        long coinsBeforeDup = tp.runicCoins();
+        long salvageCoins = SkyllaConfig.tomeSalvageCoins(RuneMetadataService.storePrice(
+                RuneRegistry.get(aegis5).orElseThrow()));
+        long salvageRes = SkyllaConfig.tomeSalvageResonance(5);
+        helper.assertTrue(TomeService.decipher(tomePlayer, SealedRuneItem.forRune(aegis5, 1)) == DecipherResult.SALVAGED
+                        && tp.runicCoins() == coinsBeforeDup + salvageCoins
+                        && tp.resonance() == 10L + salvageRes,
+                "Duplicate V tome must pay coins + salvage Resonance (30) without repeating keystone rebate");
+        long resBeforeLower = tp.resonance();
+        helper.assertTrue(TomeService.decipher(tomePlayer, SealedRuneItem.forRune(SkyllaRunes.AEGIS_ID, 1))
+                        == DecipherResult.SALVAGED
+                        && tp.resonance() == resBeforeLower + SkyllaConfig.tomeSalvageResonance(1)
+                        && !tp.isOwned(SkyllaRunes.AEGIS_ID),
+                "Lower-tier tome below owned V salvages without downgrading or adding keystone rebate");
+
+        // Transcendent Vault rolls V..VII runes (256/286) against 10/10/10 cashback bands: retry funded fresh
+        // opens until a rune unlocks, verifying every non-unlock cashback band pays 0 Resonance along the way.
+        ServerPlayer chestPlayer = mockPlayerAt(helper);
+        PlayerRuneProfile cp = profileOf(helper, chestPlayer);
+        ResourceLocation vaultId = Skylla.id("transcendent");
+        ChestOpenResult opened = null;
+        for (int attempt = 0; attempt < 64; attempt++) {
+            ChestService.clearPlayer(chestPlayer.getUUID());
+            cp.setCoins(20_000L);
+            long resBeforeRoll = cp.resonance();
+            opened = ChestService.openChest(chestPlayer, vaultId);
+            helper.assertTrue(opened.status() == ChestOpenResult.Status.OPENED && opened.outcome() != null,
+                    "Funded Transcendent Vault open must resolve: " + opened);
+            if (opened.outcome().runeUnlocked()) {
+                break;
+            }
+            helper.assertTrue(!opened.outcome().duplicateRefund()
+                            && cp.resonance() == resBeforeRoll
+                            && cp.runicCoins() == 12_500L + opened.outcome().cashbackCoins(),
+                    "Empty Transcendent Vault cashback must refund its band and grant 0 Resonance: " + opened);
+            opened = null;
+        }
+        helper.assertTrue(opened != null && opened.outcome().runeUnlocked() && opened.outcome().runeId() != null,
+                "Transcendent Vault must unlock a rune within 64 funded rolls");
+        int lvl = RuneCatalog.levelOf(opened.outcome().runeId());
+        long expectedRes = com.hardysaint.skylla.rune.ascension.AscensionRules.keystoneUnlockBonus(lvl)
+                + SkyllaConfig.chestResonance(7500L);
+        helper.assertTrue(lvl >= 5 && cp.resonance() == expectedRes && cp.runicCoins() == 12_500L,
+                "Transcendent Vault rune unlock must charge 7500 and grant keystone(" + lvl + ") + 225 Res = "
+                        + expectedRes + ", got " + cp.resonance());
+
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            var pkt = com.hardysaint.skylla.network.packet.S2CChestOpenedPacket.fromOutcome(
+                    Skylla.id("transcendent"), opened.outcome(), expectedRes);
+            pkt.encode(buf);
+            var dec = com.hardysaint.skylla.network.packet.S2CChestOpenedPacket.decode(buf);
+            helper.assertTrue(buf.readableBytes() == 0 && dec.resonanceGranted() == expectedRes
+                            && dec.runeId().equals(opened.outcome().runeId()) && dec.runeUnlocked(),
+                    "S2CChestOpenedPacket v8 roundtrip lost resonanceGranted");
+            buf.clear();
+            var compat = new com.hardysaint.skylla.network.packet.S2CChestOpenedPacket(
+                    Skylla.id("worn"), false, null, 50L, 50, false);
+            compat.encode(buf);
+            helper.assertTrue(com.hardysaint.skylla.network.packet.S2CChestOpenedPacket.decode(buf).resonanceGranted() == 0L,
+                    "6-arg chest packet compat constructor must default resonanceGranted to 0");
+        } finally {
+            buf.release();
+        }
+        ChestService.clearPlayer(chestPlayer.getUUID());
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_loadout_preset_math_slots_and_zero_cap(final GameTestHelper helper) {
+        helper.assertTrue(com.hardysaint.skylla.rune.LoadoutPreset.isValidSlot(1)
+                        && com.hardysaint.skylla.rune.LoadoutPreset.isValidSlot(3)
+                        && !com.hardysaint.skylla.rune.LoadoutPreset.isValidSlot(0)
+                        && !com.hardysaint.skylla.rune.LoadoutPreset.isValidSlot(4),
+                "Valid preset slots are 1..3");
+        helper.assertTrue(com.hardysaint.skylla.rune.LoadoutPreset.sanitizeName("A".repeat(40)).length() == 24
+                        && com.hardysaint.skylla.rune.LoadoutPreset.sanitizeName("  Bossing Set  ").equals("Bossing Set")
+                        && com.hardysaint.skylla.rune.LoadoutPreset.sanitizeName("   ").isEmpty()
+                        && com.hardysaint.skylla.rune.LoadoutPreset.sanitizeName(null).isEmpty(),
+                "Preset name sanitization must trim, cap at 24 chars, keep case, and allow blank");
+
+        ResourceLocation life2 = SkyllaRunes.id("lifesteal", 2);
+        ResourceLocation life4 = SkyllaRunes.id("lifesteal", 4);
+        ResourceLocation aegis3 = SkyllaRunes.id("aegis", 3);
+        ResourceLocation shura5 = SkyllaRunes.id("shura", 5);
+        ResourceLocation unowned = SkyllaRunes.id("tempest", 3);
+        java.util.Set<ResourceLocation> owned = java.util.Set.of(life2, life4, aegis3, shura5);
+        var sanitized = com.hardysaint.skylla.rune.LoadoutPreset.sanitizeRunes(
+                java.util.List.of(life2, life2, aegis3, life4));
+        helper.assertTrue(sanitized.size() == 3 && sanitized.contains(life2) && sanitized.contains(life4),
+                "Preset rune sanitize must deduplicate while keeping distinct tiers for conflict resolution");
+        var resolved = com.hardysaint.skylla.rune.LoadoutMath.resolvePreset(
+                java.util.List.of(life2, life4, aegis3, shura5, unowned), owned, id -> true, -1);
+        helper.assertTrue(resolved.size() == 3 && resolved.contains(life4) && !resolved.contains(life2)
+                        && !resolved.contains(unowned),
+                "Preset resolution must drop unowned runes and keep highest owned tier per family");
+        var capped = com.hardysaint.skylla.rune.LoadoutMath.resolvePreset(
+                java.util.List.of(life4, aegis3, shura5), owned, id -> true, 2);
+        helper.assertTrue(capped.size() == 2 && capped.contains(shura5) && capped.contains(life4),
+                "Cap=2 must retain the two highest-level runes (V & IV)");
+        helper.assertTrue(com.hardysaint.skylla.rune.LoadoutMath.resolvePreset(
+                java.util.List.of(life4), owned, id -> false, -1).isEmpty(), "Disabled runes are unusable");
+
+        var preset = new com.hardysaint.skylla.rune.LoadoutPreset(1, "Bossing Set",
+                java.util.List.of(life4, aegis3));
+        helper.assertTrue(com.hardysaint.skylla.rune.LoadoutMath.evaluateApply(
+                true, 1, preset, owned, id -> true) == com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.APPLIED,
+                "APPLIED branch");
+        helper.assertTrue(com.hardysaint.skylla.rune.LoadoutMath.evaluateApply(
+                true, 2, preset, owned, id -> true) == com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.INVALID_SLOT,
+                "Mismatched slot is INVALID_SLOT");
+        helper.assertTrue(com.hardysaint.skylla.rune.LoadoutMath.evaluateApply(
+                false, 1, preset, owned, id -> true) == com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.ACTIVATION_NOT_REQUIRED,
+                "ACTIVATION_NOT_REQUIRED branch");
+        helper.assertTrue(com.hardysaint.skylla.rune.LoadoutMath.evaluateApply(
+                true, 1, new com.hardysaint.skylla.rune.LoadoutPreset(1, "", java.util.List.of()), owned, id -> true)
+                == com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.EMPTY_PRESET, "EMPTY_PRESET branch");
+        helper.assertTrue(com.hardysaint.skylla.rune.LoadoutMath.evaluateApply(
+                true, 1, preset, java.util.Set.of(), id -> true)
+                == com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.NO_USABLE_RUNES, "NO_USABLE_RUNES branch");
+
+        ServerPlayer player = mockPlayerAt(helper);
+        PlayerRuneProfile p = profileOf(helper, player);
+        for (ResourceLocation id : owned) {
+            p.unlock(id);
+        }
+        p.setActive(life4, true, -1);
+        p.setActive(aegis3, true, -1);
+        helper.assertTrue(ProfileService.saveLoadoutPreset(player, 1, "Bossing Set")
+                        && p.loadoutPreset(1).orElseThrow().name().equals("Bossing Set"),
+                "Server preset save must keep mixed-case name");
+        p.setActive(aegis3, false, -1);
+        p.setActive(shura5, true, -1);
+        helper.assertTrue(ProfileService.applyLoadoutPreset(player, 1)
+                        == com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.APPLIED
+                        && p.activeRunes().equals(java.util.Set.of(life4, aegis3)),
+                "Applying Set 1 must restore exact attunement");
+        java.util.Set<ResourceLocation> beforeZeroCap = p.activeRunes();
+        helper.assertTrue(p.applyLoadoutPreset(1, true, 0, id -> true)
+                        == com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.NO_USABLE_RUNES
+                        && p.activeRunes().equals(beforeZeroCap),
+                "Zero active-rune cap must return NO_USABLE_RUNES without wiping current attunement");
+        helper.assertTrue(ProfileService.applyLoadoutPreset(player, 3)
+                        == com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.INVALID_SLOT
+                        && ProfileService.applyLoadoutPreset(player, 2)
+                        == com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.INVALID_SLOT
+                        && ProfileService.clearLoadoutPreset(player, 1) && p.loadoutPreset(1).isEmpty()
+                        && !ProfileService.clearLoadoutPreset(player, 1),
+                "Slot validation & idempotent clear mismatch");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_protocol8_profile_and_c2s_packets_roundtrip(final GameTestHelper helper) {
+        var good = new com.hardysaint.skylla.rune.LoadoutPreset(
+                2, "PvP", java.util.List.of(SkyllaRunes.AEGIS_ID, SkyllaRunes.LIFESTEAL_ID));
+        var emptySlot1 = new com.hardysaint.skylla.rune.LoadoutPreset(1, "", java.util.List.of());
+        var pkt = new com.hardysaint.skylla.network.packet.S2CSyncProfilePacket(
+                9L, 500L, 900L, 400L,
+                java.util.Set.of(SkyllaRunes.AEGIS_ID), java.util.Set.of(SkyllaRunes.AEGIS_ID),
+                java.util.Set.of(SkyllaRunes.AEGIS_ID), java.util.Map.of(), 75L,
+                java.util.List.of(emptySlot1, good));
+        helper.assertTrue(pkt.loadoutPresets().size() == 1 && pkt.loadoutPresets().get(0).slot() == 2,
+                "Canonical profile packet must drop empty presets before counting");
+
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            pkt.encode(buf);
+            var decoded = com.hardysaint.skylla.network.packet.S2CSyncProfilePacket.decode(buf);
+            helper.assertTrue(buf.readableBytes() == 0 && decoded.resonance() == 75L
+                            && decoded.loadoutPresets().equals(java.util.List.of(good)),
+                    "Profile sync v8 wire roundtrip mismatch");
+            buf.clear();
+            // Raw LoadoutPreset.decode must preserve an invalid slot so canonical packet sanitization filters it.
+            var badSlot = new com.hardysaint.skylla.rune.LoadoutPreset(0, "Bad", java.util.List.of(SkyllaRunes.AEGIS_ID));
+            badSlot.encode(buf);
+            var rawBad = com.hardysaint.skylla.rune.LoadoutPreset.decode(buf);
+            helper.assertTrue(rawBad.slot() == 0 && !com.hardysaint.skylla.rune.LoadoutPreset.isValidSlot(rawBad.slot()),
+                    "LoadoutPreset.decode must not silently coerce slot 0 into slot 1");
+            var filtered = new com.hardysaint.skylla.network.packet.S2CSyncProfilePacket(
+                    1L, 0L, 0L, 0L, java.util.Set.of(), java.util.Set.of(), java.util.Set.of(),
+                    java.util.Map.of(), 0L, java.util.List.of(rawBad));
+            helper.assertTrue(filtered.loadoutPresets().isEmpty(), "Invalid raw slot must be filtered by canonical ctor");
+
+            buf.clear();
+            var ascend = new com.hardysaint.skylla.network.packet.C2SAscendRunePacket(SkyllaRunes.id("shura", 6));
+            ascend.encode(buf);
+            helper.assertTrue(com.hardysaint.skylla.network.packet.C2SAscendRunePacket.decode(buf).equals(ascend),
+                    "C2SAscendRunePacket roundtrip failed");
+            helper.assertTrue(com.hardysaint.skylla.network.packet.C2SAscendRunePacket.passRateLimit(null, 100)
+                            && !com.hardysaint.skylla.network.packet.C2SAscendRunePacket.passRateLimit(100, 103)
+                            && com.hardysaint.skylla.network.packet.C2SAscendRunePacket.passRateLimit(100, 99)
+                            && com.hardysaint.skylla.network.packet.C2SAscendRunePacket.passRateLimit(100, 104),
+                    "Ascend 4-tick rate limit must reject spam and allow clock regressions / elapsed interval");
+
+            buf.clear();
+            var save = new com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket(
+                    3, com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket.Action.SAVE, "Bossing Set");
+            save.encode(buf);
+            var saveDec = com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket.decode(buf);
+            helper.assertTrue(saveDec.equals(save) && saveDec.name().equals("Bossing Set"),
+                    "C2SLoadoutPresetPacket must preserve custom name case");
+            helper.assertTrue(new com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket(
+                    1, null, "x").action() == com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket.Action.APPLY
+                            && com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket.Action.byOrdinal(-1)
+                            == com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket.Action.APPLY
+                            && com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket.Action.byOrdinal(99)
+                            == com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket.Action.APPLY,
+                    "Invalid/null preset actions must fall back to APPLY safely");
+            helper.assertTrue(com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket.passRateLimit(null, 50)
+                            && !com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket.passRateLimit(50, 52)
+                            && com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket.passRateLimit(50, 53)
+                            && com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket.passRateLimit(50, 10),
+                    "Preset packet 3-tick rate limit mismatch");
+        } finally {
+            com.hardysaint.skylla.network.packet.C2SAscendRunePacket.clearAll();
+            com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket.clearAll();
+            buf.release();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_gauge_codec_status_packet_and_proc_pulse_wire(final GameTestHelper helper) {
+        long packed = com.hardysaint.skylla.rune.ability.RuneGaugeMath.pack(3, 5, 80L);
+        helper.assertTrue(com.hardysaint.skylla.rune.ability.RuneGaugeMath.value(packed) == 3
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.maxValue(packed) == 5
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.windowTicks(packed) == 80,
+                "3x21-bit gauge pack/unpack mismatch");
+        helper.assertTrue(com.hardysaint.skylla.rune.ability.RuneGaugeMath.pack(0, 5, 80L) == 0L
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.pack(-2, 5, 80L) == 0L,
+                "Non-positive gauge value must pack to 0");
+        long maxed = com.hardysaint.skylla.rune.ability.RuneGaugeMath.pack(
+                Integer.MAX_VALUE, Integer.MAX_VALUE, Long.MAX_VALUE);
+        helper.assertTrue(com.hardysaint.skylla.rune.ability.RuneGaugeMath.value(maxed)
+                        == com.hardysaint.skylla.rune.ability.RuneGaugeMath.MAX_FIELD
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.maxValue(maxed)
+                        == com.hardysaint.skylla.rune.ability.RuneGaugeMath.MAX_FIELD
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.windowTicks(maxed)
+                        == com.hardysaint.skylla.rune.ability.RuneGaugeMath.MAX_FIELD
+                        && maxed > 0L,
+                "21-bit fields must clamp and never set the sign bit");
+        long tempo = com.hardysaint.skylla.rune.ability.RuneGaugeMath.tempo(7, 5, 65L);
+        helper.assertTrue(com.hardysaint.skylla.rune.ability.RuneGaugeMath.maxValue(tempo) == 7
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.remainingWindow(tempo, 20L) == 45
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.remainingWindow(tempo, -5L) == 65
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.remainingWindow(tempo, 65L) == 0,
+                "Tempo gauge must keep max >= stacks and count down window safely");
+        long bank = com.hardysaint.skylla.rune.ability.RuneGaugeMath.rewind(9.0F, 30L);
+        helper.assertTrue(com.hardysaint.skylla.rune.ability.RuneGaugeMath.value(bank) == 45
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.maxValue(bank)
+                        == com.hardysaint.skylla.rune.ability.RuneGaugeMath.HEARTS_X10_TAG
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.formatHearts(45).equals("4.5\u2665")
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.formatHearts(60).equals("6\u2665")
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.formatHearts(-3).equals("0\u2665")
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.heartsToTenths(Float.NaN) == 0
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.rewind(0.0F, 30L) == 0L,
+                "Rewind hearts x10 encoding / formatting mismatch");
+        helper.assertTrue(com.hardysaint.skylla.rune.ability.RuneGaugeMath.formatStacks(3, 5, false).equals("\u00d73/5")
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.formatStacks(9, 5, true).equals("5/5")
+                        && com.hardysaint.skylla.rune.ability.RuneGaugeMath.formatStacks(2, 0, false).equals("\u00d72"),
+                "Tempo stack label formatting mismatch");
+
+        ResourceLocation tempoFam = Skylla.id("tempo");
+        ResourceLocation rewindFam = Skylla.id("rewind");
+        ResourceLocation aegisFam = Skylla.id("aegis");
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        try {
+            var status = new com.hardysaint.skylla.network.packet.S2CSyncRuneStatusPacket(
+                    1_000L,
+                    java.util.Map.of(aegisFam, 200L),
+                    java.util.Map.of(aegisFam, 240L),
+                    java.util.Map.of(tempoFam, packed, rewindFam, bank));
+            status.encode(buf);
+            var wire = com.hardysaint.skylla.network.packet.S2CSyncRuneStatusPacket.decode(buf);
+            helper.assertTrue(buf.readableBytes() == 0 && wire.gauges().get(tempoFam) == packed
+                            && wire.gauges().get(rewindFam) == bank
+                            && wire.cooldowns().get(aegisFam) == 200L && wire.totalCooldowns().get(aegisFam) == 240L,
+                    "Status v8 packet must preserve >MAX_TICKS packed gauges & cooldown totals");
+            var sanitized = new com.hardysaint.skylla.network.packet.S2CSyncRuneStatusPacket(
+                    1_000L, java.util.Map.of(aegisFam, 9_999_999L, tempoFam, 0L),
+                    java.util.Map.of(aegisFam, 240L),
+                    java.util.Map.of(tempoFam, -packed, rewindFam, 0L));
+            helper.assertTrue(sanitized.cooldowns().get(aegisFam) == 1_440_000L && !sanitized.cooldowns().containsKey(tempoFam)
+                            && sanitized.gauges().isEmpty(),
+                    "Tick maps clamp to MAX_TICKS & drop zero; zero-value gauges must be dropped");
+            helper.assertTrue(new com.hardysaint.skylla.network.packet.S2CSyncRuneStatusPacket(
+                    10L, java.util.Map.of(), java.util.Map.of()).gauges().isEmpty(), "3-arg status compat has no gauges");
+
+            buf.clear();
+            var procPkt = new com.hardysaint.skylla.network.packet.S2CRuneProcPacket(tempoFam, 99, 1_050L);
+            helper.assertTrue(procPkt.raritySortOrder() == 7, "Proc packet clamps rarity order to 7");
+            procPkt.encode(buf);
+            var procDec = com.hardysaint.skylla.network.packet.S2CRuneProcPacket.decode(buf);
+            helper.assertTrue(procDec.equals(procPkt) && procDec.serverGameTime() == 1_050L, "Proc packet roundtrip failed");
+        } finally {
+            buf.release();
+        }
+        helper.assertTrue(com.hardysaint.skylla.network.RuneProcService.shouldEmit(Long.MIN_VALUE, 10L, 10L)
+                        && !com.hardysaint.skylla.network.RuneProcService.shouldEmit(100L, 109L, 10L)
+                        && com.hardysaint.skylla.network.RuneProcService.shouldEmit(100L, 110L, 10L)
+                        && com.hardysaint.skylla.network.RuneProcService.shouldEmit(100L, 5L, 10L),
+                "RuneProcService.shouldEmit window / rollback rules mismatch");
+        com.hardysaint.skylla.network.RuneProcService.clearAll();
+
+        try {
+            ClientRuneStatusCache.clear();
+            ClientRuneStatusCache.accept(1_000L, java.util.Map.of(aegisFam, 200L), java.util.Map.of(aegisFam, 240L),
+                    java.util.Map.of(tempoFam, packed, rewindFam, bank));
+            helper.assertTrue(ClientRuneStatusCache.gaugeValue(tempoFam, 1_020L) == 3
+                            && ClientRuneStatusCache.gaugeWindowRemaining(tempoFam, 1_020L) == 60L
+                            && Math.abs(ClientRuneStatusCache.gaugeWindowPartial(tempoFam, 1_020.5D) - 59.5D) < 1.0E-6D
+                            && ClientRuneStatusCache.gaugePacked(tempoFam, 1_080L) == 0L
+                            && ClientRuneStatusCache.gaugeWindowRemaining(tempoFam, 900L) == 80L,
+                    "Client gauge cache countdown / expiry / rollback mismatch");
+            ClientRuneStatusCache.acceptProc(tempoFam, 7, 1_050L);
+            ClientRuneStatusCache.acceptProc(tempoFam, 3, 1_040L);
+            helper.assertTrue(ClientRuneStatusCache.recentProcTick(tempoFam) == 1_050L
+                            && ClientRuneStatusCache.recentProcRarityOrder(tempoFam) == 7
+                            && ClientRuneStatusCache.recentProcTick(rewindFam) == -1L
+                            && ClientRuneStatusCache.recentProcRarityOrder(null) == -1,
+                    "Client proc pulse cache must keep newest/highest pulse and report -1 when absent");
+        } finally {
+            ClientRuneStatusCache.clear();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_tempo_tracker_and_rewind_bank_math(final GameTestHelper helper) {
+        var s1 = com.hardysaint.skylla.rune.ability.RuneTempoTracker.step(null, 4, 60L, 1_000L);
+        helper.assertTrue(s1.activeStacksBefore() == 0 && s1.stacksAfter() == 1 && s1.next().maxStacks() == 4
+                        && s1.next().expiresAtTick() == 1_060L,
+                "First Tempo hit must gain 0 bonus stacks and build to 1/4");
+        var s2 = com.hardysaint.skylla.rune.ability.RuneTempoTracker.step(s1.next(), 4, 60L, 1_010L);
+        var s3 = com.hardysaint.skylla.rune.ability.RuneTempoTracker.step(s2.next(), 4, 60L, 1_020L);
+        var s4 = com.hardysaint.skylla.rune.ability.RuneTempoTracker.step(s3.next(), 4, 60L, 1_030L);
+        var s5 = com.hardysaint.skylla.rune.ability.RuneTempoTracker.step(s4.next(), 4, 60L, 1_040L);
+        helper.assertTrue(s2.activeStacksBefore() == 1 && s4.stacksAfter() == 4
+                        && s5.activeStacksBefore() == 4 && s5.stacksAfter() == 4 && s5.next().expiresAtTick() == 1_100L,
+                "Tempo must cap at maxStacks and refresh its window on each hit");
+        var expired = com.hardysaint.skylla.rune.ability.RuneTempoTracker.step(s4.next(), 4, 60L, 1_090L);
+        helper.assertTrue(expired.activeStacksBefore() == 0 && expired.stacksAfter() == 1,
+                "Tempo stacks reset after the rhythm window expires");
+        var overflow = com.hardysaint.skylla.rune.ability.RuneTempoTracker.step(null, 3, 100L, Long.MAX_VALUE - 10L);
+        helper.assertTrue(overflow.next().expiresAtTick() == Long.MAX_VALUE
+                        && com.hardysaint.skylla.rune.ability.RuneTempoTracker.step(null, 0, 60L, 10L).stacksAfter() == 0
+                        && com.hardysaint.skylla.rune.ability.RuneTempoTracker.step(null, 3, 0L, 10L).stacksAfter() == 0,
+                "Tempo step must be overflow-safe and reject non-positive caps/windows");
+        helper.assertTrue(Math.abs(RuneMath.tempoBonusPercent(3, 4, 1.0D) - 3.0D) < 1.0E-9D
+                        && Math.abs(RuneMath.tempoBonusPercent(9, 4, 2.5D) - 10.0D) < 1.0E-9D
+                        && RuneMath.tempoBonusPercent(0, 4, 2.5D) == 0.0D
+                        && RuneMath.tempoBonusPercent(2, 4, Double.NaN) == 0.0D,
+                "RuneMath.tempoBonusPercent bounds mismatch");
+
+        ResourceLocation rewindFam = Skylla.id("rewind");
+        var b1 = new com.hardysaint.skylla.rune.ability.RuneRewindTracker.PendingRefund(rewindFam, 4.0F, 500L);
+        helper.assertTrue(Math.abs(com.hardysaint.skylla.rune.ability.RuneRewindTracker.mergeBank(
+                b1, 3.0F, 20.0F, 0.5D, 100L) - 7.0F) < EPS, "Bank merge accumulates");
+        helper.assertTrue(Math.abs(com.hardysaint.skylla.rune.ability.RuneRewindTracker.mergeBank(
+                b1, 99.0F, 20.0F, 0.5D, 100L) - 10.0F) < EPS, "Bank merge caps at 50% max HP");
+        helper.assertTrue(Math.abs(com.hardysaint.skylla.rune.ability.RuneRewindTracker.mergeBank(
+                b1, 3.0F, 20.0F, 0.5D, 500L) - 3.0F) < EPS, "Matured bank does not carry over");
+        helper.assertTrue(com.hardysaint.skylla.rune.ability.RuneRewindTracker.mergeBank(
+                b1, Float.NaN, 20.0F, 0.5D, 100L) == 0.0F, "NaN bank amount rejected");
+        helper.assertTrue(Math.abs(RuneMath.rewindRefund(8.0F, 20.0F, 45.0D, 0.5D) - 3.6F) < EPS
+                        && Math.abs(RuneMath.rewindRefund(50.0F, 20.0F, 65.0D, 0.5D) - 10.0F) < EPS
+                        && RuneMath.rewindRefund(-4.0F, 20.0F, 45.0D, 0.5D) == 0.0F,
+                "RuneMath.rewindRefund percentage & cap mismatch");
+
+        ServerPlayer player = mockPlayerAt(helper);
+        profileOf(helper, player);
+        RuneFamily fam = RuneCatalog.family(rewindFam).orElseThrow();
+        try {
+            player.setHealth(10.0F);
+            helper.assertTrue(com.hardysaint.skylla.rune.ability.RuneRewindTracker.schedule(player, fam, 4.0F, 10L),
+                    "Rewind schedule must accept positive refund on living player");
+            var step = com.hardysaint.skylla.rune.ability.RuneTempoTracker.onMeleeHit(
+                    player, Skylla.id("tempo"), 3, 40L);
+            helper.assertTrue(step.stacksAfter() == 1
+                            && com.hardysaint.skylla.rune.ability.RuneTempoTracker.activeState(player).stacks() == 1,
+                    "Server Tempo tracker must expose active state for gauge sync");
+            RunePassiveTicker.refreshPlayer(player);
+            helper.assertTrue(com.hardysaint.skylla.rune.ability.RuneRewindTracker.pollDue(player) == 0.0F
+                            && Math.abs(player.getHealth() - 10.0F) < EPS
+                            && com.hardysaint.skylla.rune.ability.RuneRewindTracker.pending(player) != null
+                            && com.hardysaint.skylla.rune.ability.RuneRewindTracker.pending(player).amount() > 0.0F,
+                    "Rewind must retain bank without healing before maturation tick");
+        } finally {
+            com.hardysaint.skylla.rune.ability.RuneRewindTracker.clearPlayer(player.getUUID());
+            com.hardysaint.skylla.rune.ability.RuneTempoTracker.clearPlayer(player.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_new_offensive_math_and_ember_tide_combat(final GameTestHelper helper) {
+        helper.assertTrue(Math.abs(RuneMath.leviathanDamage(20.0F, 1.5D, 4.0D) - 0.3F) < EPS
+                        && Math.abs(RuneMath.leviathanDamage(500.0F, 1.5D, 4.0D) - 4.0F) < EPS
+                        && RuneMath.leviathanDamage(Float.NaN, 1.5D, 4.0D) == 0.0F
+                        && RuneMath.leviathanDamage(100.0F, -2.0D, 4.0D) == 0.0F,
+                "Leviathan %max-HP damage must scale on titans and respect flat HP cap");
+        helper.assertTrue(Math.abs(RuneMath.cinderwakeBonus(false, 3.0D, 2.0D) - 3.0F) < EPS
+                        && Math.abs(RuneMath.cinderwakeBonus(true, 3.0D, 2.0D) - 5.0F) < EPS
+                        && RuneMath.cinderwakeBonus(true, Double.NaN, 2.0D) == 2.0F,
+                "Cinderwake kindled bonus math mismatch");
+        helper.assertTrue(RuneMath.wouldBeAtOrBelowHealthPercent(18.0F, 4.0F, 20.0F, 16.0F, 35.0D)
+                        && !RuneMath.wouldBeAtOrBelowHealthPercent(20.0F, 4.0F, 20.0F, 10.0F, 35.0D)
+                        && RuneMath.wouldBeAtOrBelowHealthPercent(10.0F, 0.0F, 20.0F, 12.0F, 35.0D)
+                        && !RuneMath.wouldBeAtOrBelowHealthPercent(0.0F, 10.0F, 20.0F, 1.0F, 35.0D),
+                "Phoenix health+absorption threshold math mismatch");
+
+        ServerPlayer player = mockPlayerAt(helper);
+        profileOf(helper, player);
+        DamageSource melee = player.damageSources().playerAttack(player);
+        Cow cow = helper.spawn(EntityType.COW, 1, 1, 2);
+        Cow bystander = null;
+        cow.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200.0D);
+        cow.setHealth(200.0F);
+        try {
+            ResourceLocation cinder1 = SkyllaRunes.id("cinderwake", 1);
+            ProfileService.unlockRune(player, cinder1, DiscoverySource.COMMAND);
+            ProfileService.setRuneActive(player, cinder1, true);
+            cow.invulnerableTime = 0;
+            CombatEventHandler.onLivingDamage(new LivingDamageEvent(cow, melee, 4.0F));
+            helper.assertTrue(cow.getRemainingFireTicks() >= 60 && Math.abs(cow.getHealth() - 198.5F) < EPS,
+                    "Cinderwake I must ignite (>=60t) and deal 1.5 bonus magic, hp=" + cow.getHealth());
+            cow.invulnerableTime = 0;
+            CombatEventHandler.onLivingDamage(new LivingDamageEvent(cow, melee, 4.0F));
+            helper.assertTrue(Math.abs(cow.getHealth() - 196.0F) < EPS,
+                    "Cinderwake I vs burning target must add +1.0 kindled bonus (2.5 total), hp=" + cow.getHealth());
+            helper.assertTrue(ProfileService.setRuneActive(player, cinder1, false)
+                    == com.hardysaint.skylla.data.ActivationResult.DEACTIVATED, "Cinderwake I must deactivate");
+            cow.clearFire();
+            helper.assertTrue(cow.getRemainingFireTicks() == 0, "clearFire must leave primary cow non-burning");
+            RuneCooldowns.clearPlayer(player.getUUID());
+
+            ResourceLocation wild1 = SkyllaRunes.id("wildfire", 1);
+            ProfileService.unlockRune(player, wild1, DiscoverySource.COMMAND);
+            helper.assertTrue(ProfileService.setRuneActive(player, wild1, true)
+                    == com.hardysaint.skylla.data.ActivationResult.ACTIVATED, "Wildfire I must activate");
+            var wildLoadout = com.hardysaint.skylla.rune.RuneLoadout.forProfile(
+                    profileOf(helper, player), true).forPhase(
+                    com.hardysaint.skylla.rune.RuneLoadout.Phase.OFFENSIVE_HIT);
+            helper.assertTrue(wildLoadout.equals(java.util.List.of(wild1)),
+                    "Offensive loadout before Wildfire test must be [wildfire] only, got " + wildLoadout);
+            bystander = helper.spawn(EntityType.COW, 2, 1, 2);
+            bystander.setHealth(10.0F);
+            cow.setHealth(200.0F);
+            cow.invulnerableTime = 0;
+            CombatEventHandler.onLivingDamage(new LivingDamageEvent(cow, melee, 4.0F));
+            // Freshly spawned, never-ticked entities start remainingFireTicks at -1 in 1.20.1 (not burning = <= 0).
+            helper.assertTrue(bystander.getRemainingFireTicks() <= 0 && Math.abs(bystander.getHealth() - 10.0F) < EPS,
+                    "Non-burning primary must not splash bystander (bystanderFire=" + bystander.getRemainingFireTicks()
+                            + ", bystanderHp=" + bystander.getHealth() + ", cowFire=" + cow.getRemainingFireTicks() + ")");
+            helper.assertTrue(RuneCooldowns.isReady(player, Skylla.id("wildfire")),
+                    "Wildfire must not start cooldown against a non-burning primary target (cowFire="
+                            + cow.getRemainingFireTicks() + ", cd=" + RuneCooldowns.remaining(player, Skylla.id("wildfire"))
+                            + ", active=" + wildLoadout + ")");
+            cow.setSecondsOnFire(5);
+            cow.invulnerableTime = 0;
+            bystander.invulnerableTime = 0;
+            CombatEventHandler.onLivingDamage(new LivingDamageEvent(cow, melee, 4.0F));
+            helper.assertTrue(bystander.getRemainingFireTicks() >= 60 && Math.abs(bystander.getHealth() - 8.0F) < EPS
+                            && Math.abs(cow.getHealth() - 199.0F) < EPS
+                            && RuneCooldowns.remaining(player, Skylla.id("wildfire")) == 120L,
+                    "Wildfire I must ignite bystander (2.0 magic), scorch primary (+1.0), and start 120t CD");
+            bystander.discard();
+            bystander = null;
+            cow.clearFire();
+            ProfileService.setRuneActive(player, wild1, false);
+            RuneCooldowns.clearPlayer(player.getUUID());
+
+            ResourceLocation lev1 = SkyllaRunes.id("leviathan", 1);
+            ProfileService.unlockRune(player, lev1, DiscoverySource.COMMAND);
+            ProfileService.setRuneActive(player, lev1, true);
+            cow.setHealth(200.0F);
+            cow.invulnerableTime = 0;
+            LivingDamageEvent levHit = new LivingDamageEvent(cow, melee, 5.0F);
+            CombatEventHandler.onLivingDamage(levHit);
+            helper.assertTrue(Math.abs(levHit.getAmount() - 5.0F) < EPS && Math.abs(cow.getHealth() - 197.0F) < EPS
+                            && RuneCooldowns.remaining(player, Skylla.id("leviathan")) == 100L,
+                    "Leviathan I must deal 3.0 capped magic without changing base hit");
+            cow.invulnerableTime = 0;
+            CombatEventHandler.onLivingDamage(new LivingDamageEvent(cow, melee, 5.0F));
+            helper.assertTrue(Math.abs(cow.getHealth() - 197.0F) < EPS, "Leviathan must respect its cooldown");
+            ProfileService.setRuneActive(player, lev1, false);
+            RuneCooldowns.clearPlayer(player.getUUID());
+
+            ResourceLocation tempo3 = SkyllaRunes.id("tempo", 3);
+            ProfileService.unlockRune(player, tempo3, DiscoverySource.COMMAND);
+            ProfileService.setRuneActive(player, tempo3, true);
+            float[] expectedMult = {10.0F, 10.1F, 10.2F, 10.3F, 10.4F, 10.4F};
+            for (int i = 0; i < expectedMult.length; i++) {
+                LivingDamageEvent hit = new LivingDamageEvent(cow, melee, 10.0F);
+                CombatEventHandler.onLivingDamage(hit);
+                helper.assertTrue(Math.abs(hit.getAmount() - expectedMult[i]) < EPS,
+                        "Tempo III hit " + i + " expected " + expectedMult[i] + ", got " + hit.getAmount());
+            }
+            helper.assertTrue(com.hardysaint.skylla.rune.ability.RuneTempoTracker.activeStacks(player) == 4,
+                    "Tempo III must cap at 4 active stacks");
+            ProfileService.setRuneActive(player, tempo3, false);
+        } finally {
+            cow.discard();
+            if (bystander != null) {
+                bystander.discard();
+            }
+            RuneCooldowns.clearPlayer(player.getUUID());
+            com.hardysaint.skylla.rune.ability.RuneTempoTracker.clearPlayer(player.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_void_and_chronos_defensive_combat(final GameTestHelper helper) {
+        ServerPlayer player = mockPlayerAt(helper);
+        profileOf(helper, player);
+        // Use a real non-player LivingEntity as attacker: unconnected headless ServerPlayers ignore addEffect.
+        Cow mob = helper.spawn(EntityType.COW, 2, 1, 2);
+        mob.getAttribute(Attributes.MAX_HEALTH).setBaseValue(20.0D);
+        mob.setHealth(20.0F);
+        DamageSource mobMelee = mob.damageSources().mobAttack(mob);
+        Arrow arrow = new Arrow(EntityType.ARROW, helper.getLevel());
+        DamageSource mobArrow = player.damageSources().arrow(arrow, mob);
+        Cow primary = null;
+        Cow near = null;
+        try {
+            ResourceLocation null1 = SkyllaRunes.id("nullveil", 1);
+            ProfileService.unlockRune(player, null1, DiscoverySource.COMMAND);
+            ProfileService.setRuneActive(player, null1, true);
+            LivingDamageEvent direct = new LivingDamageEvent(player, mobMelee, 10.0F);
+            CombatEventHandler.onLivingDamage(direct);
+            helper.assertTrue(Math.abs(direct.getAmount() - 10.0F) < EPS
+                            && RuneCooldowns.isReady(player, Skylla.id("nullveil")),
+                    "Nullveil must ignore direct melee");
+            LivingDamageEvent shot = new LivingDamageEvent(player, mobArrow, 10.0F);
+            CombatEventHandler.onLivingDamage(shot);
+            helper.assertTrue(Math.abs(shot.getAmount() - 8.0F) < EPS
+                            && RuneCooldowns.remaining(player, Skylla.id("nullveil")) == 200L,
+                    "Nullveil I must reduce arrow damage to 8.0 and start 200t CD");
+            LivingDamageEvent shotDuringCd = new LivingDamageEvent(player, mobArrow, 10.0F);
+            CombatEventHandler.onLivingDamage(shotDuringCd);
+            helper.assertTrue(Math.abs(shotDuringCd.getAmount() - 10.0F) < EPS, "Nullveil must respect cooldown");
+            ProfileService.setRuneActive(player, null1, false);
+            RuneCooldowns.clearPlayer(player.getUUID());
+
+            ResourceLocation time3 = SkyllaRunes.id("timewarp", 3);
+            ProfileService.unlockRune(player, time3, DiscoverySource.COMMAND);
+            ProfileService.setRuneActive(player, time3, true);
+            CombatEventHandler.onLivingDamage(new LivingDamageEvent(player, mobMelee, 3.0F));
+            MobEffectInstance slow = mob.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            MobEffectInstance weak = mob.getEffect(MobEffects.WEAKNESS);
+            helper.assertTrue(slow != null && slow.getAmplifier() == 2 && slow.getDuration() == 80
+                            && weak != null && weak.getAmplifier() == 0 && weak.getDuration() == 80
+                            && RuneCooldowns.remaining(player, Skylla.id("timewarp")) == 160L,
+                    "Timewarp III must apply Slowness III + Weakness I (80t) and start 160t CD");
+            mob.removeAllEffects();
+            ProfileService.setRuneActive(player, time3, false);
+            RuneCooldowns.clearPlayer(player.getUUID());
+
+            ResourceLocation under3 = SkyllaRunes.id("undertow", 3);
+            ProfileService.unlockRune(player, under3, DiscoverySource.COMMAND);
+            ProfileService.setRuneActive(player, under3, true);
+            mob.setHealth(20.0F);
+            mob.invulnerableTime = 0;
+            CombatEventHandler.onLivingDamage(new LivingDamageEvent(player, mobArrow, 3.0F));
+            helper.assertTrue(Math.abs(mob.getHealth() - 20.0F) < EPS
+                            && RuneCooldowns.isReady(player, Skylla.id("undertow")),
+                    "Undertow must ignore projectiles");
+            mob.invulnerableTime = 0;
+            CombatEventHandler.onLivingDamage(new LivingDamageEvent(player, mobMelee, 3.0F));
+            helper.assertTrue(Math.abs(mob.getHealth() - 19.0F) < EPS
+                            && RuneCooldowns.remaining(player, Skylla.id("undertow")) == 160L,
+                    "Undertow III must deal 1.0 thorns to direct melee attacker and start 160t CD, hp=" + mob.getHealth());
+            mob.removeAllEffects();
+            ProfileService.setRuneActive(player, under3, false);
+            RuneCooldowns.clearPlayer(player.getUUID());
+
+            mob.addEffect(new MobEffectInstance(MobEffects.POISON, 120, 0));
+            mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 2));
+            mob.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 200, 1));
+            var picked = com.hardysaint.skylla.rune.ability.RuneEffects.selectHarmfulEffects(mob, 1);
+            helper.assertTrue(com.hardysaint.skylla.rune.ability.RuneEffects.hasHarmfulEffect(mob)
+                            && picked.equals(java.util.List.of(MobEffects.MOVEMENT_SLOWDOWN)),
+                    "Springtide selection must pick strongest harmful effect first (Slowness III)");
+            helper.assertTrue(com.hardysaint.skylla.rune.ability.RuneEffects.purgeHarmfulEffects(mob, 1) == 1
+                            && !mob.hasEffect(MobEffects.MOVEMENT_SLOWDOWN) && mob.hasEffect(MobEffects.POISON)
+                            && mob.hasEffect(MobEffects.DAMAGE_BOOST),
+                    "Purging 1 harmful effect must keep Poison & beneficial Strength");
+            helper.assertTrue(com.hardysaint.skylla.rune.ability.RuneEffects.purgeHarmfulEffects(mob, 5) == 1
+                            && !com.hardysaint.skylla.rune.ability.RuneEffects.hasHarmfulEffect(mob)
+                            && mob.hasEffect(MobEffects.DAMAGE_BOOST),
+                    "Second purge clears remaining Poison only");
+            mob.removeAllEffects();
+            helper.assertTrue(com.hardysaint.skylla.rune.ability.RuneEffects.romanEffectLevel(0).equals("I")
+                            && com.hardysaint.skylla.rune.ability.RuneEffects.romanEffectLevel(2).equals("III"),
+                    "Effect amplifier->roman conversion mismatch");
+            MobEffectInstance infinite = new MobEffectInstance(MobEffects.POISON, -1, 0);
+            helper.assertTrue(!com.hardysaint.skylla.rune.ability.RuneEffects.shouldApplyOrRefresh(infinite, 0, 500)
+                            && com.hardysaint.skylla.rune.ability.RuneEffects.shouldApplyOrRefresh(infinite, 1, 10)
+                            && !com.hardysaint.skylla.rune.ability.RuneEffects.shouldApplyOrRefresh(
+                                    new MobEffectInstance(MobEffects.POISON, 200, 1), 0, 500)
+                            && com.hardysaint.skylla.rune.ability.RuneEffects.shouldApplyOrRefresh(
+                                    new MobEffectInstance(MobEffects.POISON, 50, 0), 0, 100)
+                            && !com.hardysaint.skylla.rune.ability.RuneEffects.shouldApplyOrRefresh(null, -1, 100),
+                    "shouldApplyOrRefresh must never shorten/refresh infinite or downgrade stronger effects");
+
+            primary = helper.spawn(EntityType.COW, 1, 1, 2);
+            near = helper.spawn(EntityType.COW, 2, 1, 3);
+            primary.setHealth(10.0F);
+            near.setHealth(10.0F);
+            DamageSource selfMelee = player.damageSources().playerAttack(player);
+            ResourceLocation sing1 = SkyllaRunes.id("singularity", 1);
+            ProfileService.unlockRune(player, sing1, DiscoverySource.COMMAND);
+            ProfileService.setRuneActive(player, sing1, true);
+            primary.invulnerableTime = 0;
+            near.invulnerableTime = 0;
+            CombatEventHandler.onLivingDamage(new LivingDamageEvent(primary, selfMelee, 2.0F));
+            helper.assertTrue(Math.abs(near.getHealth() - 8.0F) < EPS && near.hasEffect(MobEffects.MOVEMENT_SLOWDOWN)
+                            && RuneCooldowns.remaining(player, Skylla.id("singularity")) == 140L,
+                    "Singularity I must deal 2.0 magic + slow to nearby foe and start 140t CD, nearHp=" + near.getHealth());
+            ProfileService.setRuneActive(player, sing1, false);
+            RuneCooldowns.clearPlayer(player.getUUID());
+
+            ResourceLocation ecl1 = SkyllaRunes.id("eclipse", 1);
+            ProfileService.unlockRune(player, ecl1, DiscoverySource.COMMAND);
+            ProfileService.setRuneActive(player, ecl1, true);
+            near.setHealth(10.0F);
+            near.invulnerableTime = 0;
+            primary.setHealth(0.5F);
+            primary.invulnerableTime = 0;
+            primary.hurt(selfMelee, 5.0F);
+            helper.assertTrue(!primary.isAlive() && Math.abs(near.getHealth() - 7.5F) < EPS
+                            && near.hasEffect(MobEffects.DARKNESS)
+                            && RuneCooldowns.remaining(player, Skylla.id("eclipse")) == 80L,
+                    "Eclipse I kill detonation must deal 2.5 magic + Darkness and start 80t CD, nearHp=" + near.getHealth());
+            ProfileService.setRuneActive(player, ecl1, false);
+        } finally {
+            mob.discard();
+            arrow.discard();
+            if (primary != null) {
+                primary.discard();
+            }
+            if (near != null) {
+                near.discard();
+            }
+            RuneCooldowns.clearPlayer(player.getUUID());
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_live_status_stacks_bank_and_proc_flash_math(final GameTestHelper helper) {
+        ResourceLocation tempo3 = SkyllaRunes.id("tempo", 3);
+        ResourceLocation rewind3 = SkyllaRunes.id("rewind", 3);
+        ResourceLocation tempoFam = Skylla.id("tempo");
+        ResourceLocation rewindFam = Skylla.id("rewind");
+        ResourceLocation aegisFam = Skylla.id("aegis");
+        long now = 5_000L;
+        long tempoPack = com.hardysaint.skylla.rune.ability.RuneGaugeMath.tempo(3, 4, 60L);
+        long bankPack = com.hardysaint.skylla.rune.ability.RuneGaugeMath.rewind(4.4F, 30L);
+        AbilityTuning tuning = AbilityTuning.fromServerConfig();
+        try {
+            ClientRuneStatusCache.clear();
+            ClientRuneStatusCache.accept(now, java.util.Map.of(rewindFam, 200L), java.util.Map.of(rewindFam, 200L),
+                    java.util.Map.of(tempoFam, tempoPack, rewindFam, bankPack));
+            var entries = RuneLiveStatus.collect(
+                    java.util.List.of(tempo3, rewind3), tuning, true, now + 10L,
+                    eff -> null, 20.0F, 20.0F, false, 0b111);
+            helper.assertTrue(entries.size() == 2, "Tempo & Rewind must each yield one live chip, got " + entries);
+            var st = entries.stream().filter(e -> e.kind() == RuneLiveStatus.Kind.STACKS).findFirst().orElseThrow();
+            var bk = entries.stream().filter(e -> e.kind() == RuneLiveStatus.Kind.BANK).findFirst().orElseThrow();
+            helper.assertTrue(st.runeId().equals(tempo3) && st.value() == 3 && st.maxValue() == 4
+                            && st.remainingTicks() == 50L && st.priorityGroup() == 0,
+                    "Tempo STACKS chip must show 3/4 stacks & 50t window");
+            helper.assertTrue(bk.runeId().equals(rewind3) && bk.value() == 22 && bk.remainingTicks() == 20L,
+                    "Maturing Rewind BANK chip (2.2 hearts, 20t) must take precedence over its cooldown chip");
+            helper.assertTrue(RuneLiveStatus.collect(java.util.List.of(tempo3), tuning,
+                    true, now + 10L, eff -> null, 20.0F, 20.0F, false, 0b110).isEmpty(),
+                    "Tempo III (SURGE kind) must obey the SURGE visibility bit");
+            helper.assertTrue(RuneLiveStatus.collect(java.util.List.of(rewind3), tuning,
+                    true, now + 10L, eff -> null, 20.0F, 20.0F, false, 0b101).isEmpty(),
+                    "With COOLDOWN bit off, both BANK & COOLDOWN chips are suppressed");
+            var cdOnly = RuneLiveStatus.collect(java.util.List.of(rewind3), tuning,
+                    true, now + 10L, eff -> null, 20.0F, 20.0F, false, 0b010);
+            helper.assertTrue(cdOnly.size() == 1 && cdOnly.get(0).kind() == RuneLiveStatus.Kind.BANK,
+                    "COOLDOWN bit alone shows the maturing BANK chip");
+
+            // Once the bank expires, Rewind falls back to its ticking cooldown chip.
+            ClientRuneStatusCache.accept(now, java.util.Map.of(rewindFam, 200L, aegisFam, 240L),
+                    java.util.Map.of(rewindFam, 200L, aegisFam, 240L), java.util.Map.of(tempoFam, tempoPack));
+            var afterBank = RuneLiveStatus.collect(java.util.List.of(rewind3), tuning,
+                    true, now + 10L, eff -> null, 20.0F, 20.0F, false, 0b111);
+            helper.assertTrue(afterBank.size() == 1 && afterBank.get(0).kind() == RuneLiveStatus.Kind.COOLDOWN
+                            && afterBank.get(0).remainingTicks() == 190L,
+                    "Expired bank must fall back to Rewind cooldown chip");
+            ClientRuneStatusCache.clear();
+            var idleInspect = RuneLiveStatus.inspect(tempo3, tuning, true, now, eff -> null, 20.0F, 20.0F);
+            helper.assertTrue(idleInspect != null && idleInspect.kind() == RuneLiveStatus.Kind.STACKS
+                            && idleInspect.value() == 0 && idleInspect.maxValue() == 4,
+                    "Idle synced Inspector shows Tempo max stack capacity (0/4)");
+            ClientRuneStatusCache.accept(now, java.util.Map.of(), java.util.Map.of(),
+                    java.util.Map.of(tempoFam, tempoPack));
+            var liveInspect = RuneLiveStatus.inspect(tempo3, tuning, true, now + 10L, eff -> null, 20.0F, 20.0F);
+            helper.assertTrue(liveInspect != null && liveInspect.kind() == RuneLiveStatus.Kind.STACKS
+                            && liveInspect.value() == 3 && liveInspect.maxValue() == 4,
+                    "Live Inspector must surface 3/4 Tempo stacks");
+        } finally {
+            ClientRuneStatusCache.clear();
+        }
+
+        long win = com.hardysaint.skylla.network.packet.S2CRuneProcPacket.PULSE_WINDOW_TICKS;
+        helper.assertTrue(HudStatusMath.procFlashStrength(-1L, 100.0D, win) == 0.0D
+                        && HudStatusMath.procFlashStrength(100L, Double.NaN, win) == 0.0D
+                        && HudStatusMath.procFlashStrength(100L, 100.0D + win, win) == 0.0D
+                        && HudStatusMath.procFlashStrength(100L, 50.0D, win) == 0.0D
+                        && Math.abs(HudStatusMath.procFlashStrength(100L, 99.0D, win) - 1.0D) < 1.0E-9D
+                        && Math.abs(HudStatusMath.procFlashStrength(100L, 108.0D, win) - 1.0D) < 1.0E-9D,
+                "Proc flash must hold 1.0 through the first quarter window and reject stale/future/NaN ages");
+        double mid = HudStatusMath.procFlashStrength(100L, 100.0D + win * 0.625D, win);
+        helper.assertTrue(Math.abs(mid - 0.25D) < 1.0E-9D, "Mid-fade quadratic strength should be 0.25, got " + mid);
+        helper.assertTrue(Math.abs(HudLayoutMath.procScaleBump(1.0D, false) - 1.08F) < 1.0E-6F
+                        && Math.abs(HudLayoutMath.procScaleBump(9.0D, false) - 1.08F) < 1.0E-6F
+                        && HudLayoutMath.procScaleBump(1.0D, true) == 1.0F
+                        && HudLayoutMath.procScaleBump(Double.NaN, false) == 1.0F
+                        && HudLayoutMath.procScaleBump(-1.0D, false) == 1.0F,
+                "procScaleBump must clamp to [1.0, 1.08] and disable under reduced motion");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_hud_16_chip_cap_summary_and_wallet_layout(final GameTestHelper helper) {
+        helper.assertTrue(HudLayoutMath.MAX_MAX_CHIPS == 16, "v0.3.0 HUD chip cap must extend to 16");
+        helper.assertTrue(HudLayoutMath.visibleStatusSlots(20, 1) == 0 && HudLayoutMath.hiddenStatusCount(20, 1) == 20,
+                "maxChips=1 with multiple statuses collapses into a single summary chip");
+        helper.assertTrue(HudLayoutMath.visibleStatusSlots(20, 6) == 5 && HudLayoutMath.hiddenStatusCount(20, 6) == 15,
+                "maxChips=6 shows 5 chips + (+15) overflow");
+        helper.assertTrue(HudLayoutMath.visibleStatusSlots(20, 99) == 15 && HudLayoutMath.hiddenStatusCount(20, 99) == 5,
+                "maxChips above 16 clamps to 16 (15 chips + +5)");
+        helper.assertTrue(HudLayoutMath.visibleStatusSlots(12, 16) == 12 && HudLayoutMath.hiddenStatusCount(12, 16) == 0,
+                "Up to 16 statuses render without an overflow chip");
+
+        helper.assertTrue(!HudLayoutMath.walletVisible(HudLayoutMath.WalletMode.OFF, true, true, 1000L, 1000L, 6000L),
+                "Wallet OFF stays hidden even when details are held");
+        helper.assertTrue(!HudLayoutMath.walletVisible(HudLayoutMath.WalletMode.ALWAYS, false, false, 1000L, Long.MIN_VALUE, 6000L),
+                "Wallet never renders before any balance is known");
+        helper.assertTrue(HudLayoutMath.walletVisible(HudLayoutMath.WalletMode.ALWAYS, false, true, 1000L, Long.MIN_VALUE, 6000L)
+                        && HudLayoutMath.walletVisible(HudLayoutMath.WalletMode.ON_CHANGE, true, true, 90_000L, Long.MIN_VALUE, 6000L)
+                        && HudLayoutMath.walletVisible(HudLayoutMath.WalletMode.ON_CHANGE, false, true, 7000L, 1000L, 6000L)
+                        && !HudLayoutMath.walletVisible(HudLayoutMath.WalletMode.ON_CHANGE, false, true, 7001L, 1000L, 6000L)
+                        && HudLayoutMath.walletVisible(HudLayoutMath.WalletMode.ON_CHANGE, false, true, 500L, 1000L, 6000L)
+                        && !HudLayoutMath.walletVisible(HudLayoutMath.WalletMode.ON_CHANGE, false, true, 500L, Long.MIN_VALUE, 6000L),
+                "Wallet ON_CHANGE / ALWAYS / hold-details / rollback policy mismatch");
+
+        int[][] screens = {{854, 480}, {427, 240}, {320, 240}, {120, 90}, {80, 60}};
+        double[] scales = {0.75D, 1.0D, 1.5D};
+        for (int[] sc : screens) {
+            for (HudLayoutMath.Anchor anchor : HudLayoutMath.Anchor.values()) {
+                for (HudLayoutMath.Orientation or : HudLayoutMath.Orientation.values()) {
+                    for (boolean compact : new boolean[]{false, true}) {
+                        if (compact && or == HudLayoutMath.Orientation.HORIZONTAL) {
+                            continue;
+                        }
+                        for (double scale : scales) {
+                            var pl = HudLayoutMath.compute(sc[0], sc[1], anchor, 0, 0, scale, 6, compact, false, or);
+                            int[] wr = HudLayoutMath.walletRect(pl, 6, anchor, sc[0], sc[1], 96);
+                            helper.assertTrue(wr != null && wr.length == 4 && wr[2] > 0 && wr[3] > 0
+                                            && wr[0] >= 0 && wr[1] >= 0
+                                            && wr[0] + wr[2] <= sc[0] && wr[1] + wr[3] <= sc[1],
+                                    "Wallet pill escaped " + sc[0] + "x" + sc[1] + " at " + anchor + "/" + or
+                                            + " compact=" + compact + " scale=" + scale + ": " + java.util.Arrays.toString(wr));
+                        }
+                    }
+                }
+            }
+        }
+        helper.assertTrue(HudLayoutMath.walletRect(null, 1, HudLayoutMath.Anchor.BOTTOM_RIGHT, 200, 100, 80) == null
+                        && HudLayoutMath.walletRect(
+                                HudLayoutMath.compute(30, 20, HudLayoutMath.Anchor.BOTTOM_RIGHT, 0, 0, 1.0D, 1, true),
+                                1, HudLayoutMath.Anchor.BOTTOM_RIGHT, 30, 20, 80) == null,
+                "Wallet layout rejects null placement & sub-minimum screens");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_organic_constellation_web_and_tier_lens(final GameTestHelper helper) {
+        SkillTreeGraph g = SkillTreeGraph.buildDefault();
+        helper.assertTrue(g.nodes().size() == 265 && g.runeNodes().size() == 252 && g.repairedEdges() == 0,
+                "Organic constellation must hold 252 runes + 12 sigils + Nexus with no cycle repairs");
+        long ascEdges = g.edges().stream().filter(e -> e.style() == SkillTreeEdge.Style.ASCENSION).count();
+        long convEdges = g.edges().stream().filter(e -> e.style() == SkillTreeEdge.Style.CONVERGENCE).count();
+        helper.assertTrue(ascEdges >= 36L && convEdges >= 12L,
+                "Expected >=36 ascension web edges & >=12 convergence webs, got " + ascEdges + "/" + convEdges);
+        double maxR = 0.0D;
+        int midRadius = com.hardysaint.skylla.rune.tree.OrganicTreeLayout.nodeRadiusForLevel(4, 7);
+        for (SkillTreeNode n : g.runeNodes()) {
+            maxR = Math.max(maxR, Math.hypot(n.x(), n.y()));
+            helper.assertTrue(Double.isFinite(n.x()) && Double.isFinite(n.y())
+                            && Math.abs(n.x()) <= SkillTreeGraph.MAX_COORD && Math.abs(n.y()) <= SkillTreeGraph.MAX_COORD
+                            && g.ancestorsOf(n.id()).contains(SkillTreeGraph.NEXUS_ID),
+                    n.id() + " must stay in-bounds with finite coordinates & trace to Nexus");
+            if (RuneCatalog.levelOf(n.runeId()) >= 6) {
+                helper.assertTrue(n.radius() > midRadius, "Ascended VI/VII nodes must exceed mid-lineage radius");
+            }
+        }
+        helper.assertTrue(maxR > 1_500.0D && maxR <= SkillTreeGraph.MAX_WORLD_RADIUS,
+                "Giant organic canopy radius must exceed 1500 within MAX_WORLD_RADIUS, got " + maxR);
+        for (SkillTreeEdge e : g.edges()) {
+            if (e.style() == SkillTreeEdge.Style.ASCENSION || e.style() == SkillTreeEdge.Style.CONVERGENCE) {
+                helper.assertTrue(Math.hypot(e.x1() - e.x0(), e.y1() - e.y0()) > 0.5D,
+                        "Web edge " + e.fromId() + " -> " + e.toId() + " collapsed to zero length");
+            }
+        }
+
+        var f = com.hardysaint.skylla.rune.tree.TreeViewFilter.ALL;
+        java.util.Set<com.hardysaint.skylla.rune.tree.TreeViewFilter> seen = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < 4; i++) {
+            seen.add(f);
+            for (int lvl = 1; lvl <= 7; lvl++) {
+                helper.assertTrue(f.matchesLevel(lvl) == (lvl >= f.minLevel()),
+                        f + " matchesLevel(" + lvl + ") mismatch");
+            }
+            f = f.next();
+        }
+        helper.assertTrue(seen.size() == 4 && f == com.hardysaint.skylla.rune.tree.TreeViewFilter.ALL
+                        && com.hardysaint.skylla.rune.tree.TreeViewFilter.byOrdinal(-1)
+                        == com.hardysaint.skylla.rune.tree.TreeViewFilter.ALL
+                        && com.hardysaint.skylla.rune.tree.TreeViewFilter.byOrdinal(99)
+                        == com.hardysaint.skylla.rune.tree.TreeViewFilter.ALL,
+                "Tier lens must cycle ALL->V+->VI+->VII->ALL with safe byOrdinal fallback");
+
+        for (int k = 0; k < 6; k++) {
+            for (double j1 : new double[]{-1.0D, 0.0D, 1.0D}) {
+                double r0 = com.hardysaint.skylla.rune.tree.OrganicTreeLayout.tierRadius(k, 180.0D, 260.0D, j1);
+                for (double j2 : new double[]{-1.0D, 0.0D, 1.0D}) {
+                    double r1 = com.hardysaint.skylla.rune.tree.OrganicTreeLayout.tierRadius(k + 1, 180.0D, 260.0D, j2);
+                    helper.assertTrue(Double.isFinite(r1) && r1 > r0,
+                            "tierRadius must strictly increase for any jitter: " + r0 + " -> " + r1);
+                }
+            }
+        }
+        for (int i = 0; i < 64; i++) {
+            double n = com.hardysaint.skylla.rune.tree.OrganicTreeLayout.signedNoise("fam_" + (i % 9), i);
+            helper.assertTrue(n >= -1.0D && n <= 1.0D && Double.isFinite(n), "signedNoise out of [-1, 1]: " + n);
+            helper.assertTrue(com.hardysaint.skylla.rune.tree.OrganicTreeLayout.nodeRadiusForLevel(i + 1, 7) > 0,
+                    "Node radius must stay positive");
+        }
+        double c0 = com.hardysaint.skylla.rune.tree.OrganicTreeLayout.categoryAngle(0, 12);
+        double c11 = com.hardysaint.skylla.rune.tree.OrganicTreeLayout.categoryAngle(11, 12);
+        helper.assertTrue(Double.isFinite(c0) && Double.isFinite(c11)
+                        && Math.abs(c11 - c0) < com.hardysaint.skylla.rune.tree.OrganicTreeLayout.TAU,
+                "12 category angles must span less than one full turn between first & last");
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_datapack_discovery_advancements_and_entities_resolve(final GameTestHelper helper) {
+        var rules = DiscoveryService.rules();
+        helper.assertTrue(rules.size() == 86, "Expected 86 discovery rules, got " + rules.size());
+        var server = helper.getLevel().getServer();
+        java.util.Set<ResourceLocation> killLevelOne = new java.util.HashSet<>();
+        java.util.Set<ResourceLocation> advLevelOne = new java.util.HashSet<>();
+        int vanillaAdvChecked = 0;
+        int bossKeystones = 0;
+        for (DiscoveryRule r : rules) {
+            RuneDefinition def = RuneRegistry.get(r.runeId()).orElse(null);
+            helper.assertTrue(def != null && r.chanceFraction() > 0.0D, "Invalid discovery rule target " + r);
+            for (ResourceLocation ent : r.entityIds()) {
+                helper.assertTrue(net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.containsKey(ent),
+                        r.id() + " references unknown entity type " + ent);
+            }
+            if (r.entityTag() != null) {
+                var tagKey = net.minecraft.tags.TagKey.create(
+                        net.minecraft.core.registries.Registries.ENTITY_TYPE, r.entityTag());
+                var tag = net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getTag(tagKey);
+                helper.assertTrue(tag.isPresent() && tag.get().size() > 0,
+                        r.id() + " references missing/empty entity tag " + r.entityTag());
+            }
+            if (r.source() == DiscoverySource.ADVANCEMENT) {
+                helper.assertTrue(r.advancementId() != null, r.id() + " missing advancementId");
+                if ("minecraft".equals(r.advancementId().getNamespace())) {
+                    vanillaAdvChecked++;
+                    helper.assertTrue(server.getAdvancements().getAdvancement(r.advancementId()) != null,
+                            r.id() + " references nonexistent 1.20.1 advancement " + r.advancementId());
+                }
+                if (def.level() == 1) {
+                    advLevelOne.add(def.familyId());
+                }
+            } else if (r.source() == DiscoverySource.ENTITY_KILL) {
+                if (def.level() == 1) {
+                    killLevelOne.add(def.familyId());
+                }
+                if (def.level() >= 5) {
+                    bossKeystones++;
+                }
+            }
+        }
+        helper.assertTrue(vanillaAdvChecked == 36,
+                "All 36 built-in family advancements must resolve on 1.20.1 server, got " + vanillaAdvChecked);
+        java.util.Set<ResourceLocation> fallbackOnly = java.util.Set.of(Skylla.id("lifesteal"), Skylla.id("shura"));
+        for (RuneFamily fam : RuneCatalog.families()) {
+            helper.assertTrue(advLevelOne.contains(fam.id()), fam.id() + " must have a level-I advancement rule");
+            helper.assertTrue(fallbackOnly.contains(fam.id()) || killLevelOne.contains(fam.id()),
+                    fam.id() + " must have a level-I kill rule (or undead/boss fallback for " + fallbackOnly + ")");
+        }
+        helper.assertTrue(killLevelOne.size() == 34 && !killLevelOne.contains(Skylla.id("lifesteal"))
+                        && !killLevelOne.contains(Skylla.id("shura")),
+                "Expected 34 explicit level-I family kill hunts + 2 fallback families, got " + killLevelOne.size());
+        helper.assertTrue(bossKeystones == 16, "Expected 12 Mythical V + 4 Relic VI boss rules, got " + bossKeystones);
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v30_client_previews_match_synced_rules(final GameTestHelper helper) {
+        ClientEconomySnapshot econ = ClientEconomySnapshot.fromPacket(EconomyService.createEconomySyncPacket());
+        ResourceLocation v5 = SkyllaRunes.id("shura", 5);
+        ResourceLocation v6 = SkyllaRunes.id("shura", 6);
+        ResourceLocation v7 = SkyllaRunes.id("shura", 7);
+        RuneDefinition d4 = RuneRegistry.get(SkyllaRunes.id("shura", 4)).orElseThrow();
+        RuneDefinition d5 = RuneRegistry.get(v5).orElseThrow();
+        RuneDefinition d6 = RuneRegistry.get(v6).orElseThrow();
+        RuneDefinition d7 = RuneRegistry.get(v7).orElseThrow();
+
+        ClientRuneSnapshot owns5 = new ClientRuneSnapshot(
+                1L, 100_000L, 100_000L, 0L,
+                java.util.Set.of(v5, v6), java.util.Set.of(v5), java.util.Set.of(v5),
+                java.util.Map.of(), 500L, java.util.Map.of());
+        var prev6 = com.hardysaint.skylla.client.AscensionPreview.of(d5, owns5, econ);
+        helper.assertTrue(prev6 != null && prev6.target().id().equals(v6) && prev6.prerequisite().id().equals(v5)
+                        && prev6.quote().canAscend(),
+                "Client AscensionPreview V->VI must be READY against synced economy & tuning");
+        helper.assertTrue(com.hardysaint.skylla.client.AscensionPreview.of(d4, owns5, econ) == null
+                        && com.hardysaint.skylla.client.AscensionPreview.of(d7, owns5, econ) == null
+                        && com.hardysaint.skylla.client.AscensionPreview.of(null, owns5, econ) == null,
+                "AscensionPreview only applies to V & VI selections");
+        ClientRuneSnapshot broke = new ClientRuneSnapshot(
+                1L, 0L, 0L, 0L, java.util.Set.of(v5, v6), java.util.Set.of(v5), java.util.Set.of(),
+                java.util.Map.of(), 0L, java.util.Map.of());
+        var prevBlocked = com.hardysaint.skylla.client.AscensionPreview.of(d5, broke, econ);
+        helper.assertTrue(prevBlocked != null && !prevBlocked.quote().canAscend()
+                        && prevBlocked.quote().status()
+                        == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.INSUFFICIENT_BOTH,
+                "Broke client preview must show INSUFFICIENT_BOTH");
+        ClientRuneSnapshot owns6 = new ClientRuneSnapshot(
+                2L, 100_000L, 100_000L, 0L,
+                java.util.Set.of(v5, v6, v7), java.util.Set.of(v5, v6), java.util.Set.of(v6),
+                java.util.Map.of(), 500L, java.util.Map.of());
+        var prev7 = com.hardysaint.skylla.client.AscensionPreview.of(d6, owns6, econ);
+        helper.assertTrue(prev7 != null && prev7.target().id().equals(v7) && prev7.quote().canAscend(),
+                "Client AscensionPreview VI->VII must target Transcendent VII");
+
+        AbilityTuning baseTuning = AbilityTuning.fromServerConfig();
+        AbilityTuning capTwo = new AbilityTuning(
+                true, baseTuning.specs(), java.util.Set.of(), 80.0D, true, 35, 25L,
+                com.hardysaint.skylla.rune.ascension.AscensionRules.DEFAULT, 2);
+        FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
+        S2CSyncEconomyPacket capPacket;
+        try {
+            capTwo.encode(buf);
+            AbilityTuning capDecoded = AbilityTuning.decode(buf);
+            helper.assertTrue(buf.readableBytes() == 0 && capDecoded.equals(capTwo) && capDecoded.maxActiveRunes() == 2,
+                    "9-component AbilityTuning wire roundtrip lost maxActiveRunes=2");
+            buf.clear();
+            AbilityTuning capZero = new AbilityTuning(
+                    true, java.util.Map.of(), java.util.Set.of(), 80.0D, true, 35, 25L,
+                    com.hardysaint.skylla.rune.ascension.AscensionRules.DEFAULT, 0);
+            capZero.encode(buf);
+            helper.assertTrue(AbilityTuning.decode(buf).maxActiveRunes() == 0, "maxActiveRunes=0 must survive wire");
+            buf.clear();
+            AbilityTuning legacy7 = new AbilityTuning(
+                    true, java.util.Map.of(), java.util.Set.of(), 80.0D, true, 35, 25L);
+            legacy7.encode(buf);
+            helper.assertTrue(AbilityTuning.decode(buf).maxActiveRunes() == -1, "7-arg tuning compat defaults cap to -1");
+
+            S2CSyncEconomyPacket base = EconomyService.createEconomySyncPacket();
+            capPacket = new S2CSyncEconomyPacket(
+                    base.storeEnabled(), base.sellingEnabled(), base.chestsEnabled(), base.allowEnchanted(),
+                    base.allowDamaged(), base.scaleByDurability(), base.allowCreative(), base.payoutMultiplier(),
+                    base.storeListings(), base.chestTiers(), base.itemValues(), base.blacklistedItems(),
+                    base.blacklistedTags(), capTwo);
+            buf.clear();
+            capPacket.encode(buf);
+            capPacket = S2CSyncEconomyPacket.decode(buf);
+        } finally {
+            buf.release();
+        }
+        ClientEconomySnapshot cappedEcon = ClientEconomySnapshot.fromPacket(capPacket);
+        ResourceLocation life4 = SkyllaRunes.id("lifesteal", 4);
+        ResourceLocation aegis3 = SkyllaRunes.id("aegis", 3);
+        ResourceLocation unowned = SkyllaRunes.id("tempest", 1);
+        var preset = new com.hardysaint.skylla.rune.LoadoutPreset(
+                1, "Raid", java.util.List.of(v5, life4, aegis3, unowned));
+        ClientRuneSnapshot withPreset = new ClientRuneSnapshot(
+                3L, 0L, 0L, 0L,
+                java.util.Set.of(v5, life4, aegis3), java.util.Set.of(v5, life4, aegis3),
+                java.util.Set.of(aegis3), java.util.Map.of(), 0L, java.util.Map.of(1, preset));
+        var diff = com.hardysaint.skylla.client.LoadoutPreview.inspect(1, withPreset, cappedEcon);
+        helper.assertTrue(diff.saved() && diff.maxActiveRunes() == 2 && diff.storedCount() == 4 && diff.capped()
+                        && diff.resolved().equals(java.util.List.of(life4, v5))
+                        && diff.added().equals(java.util.List.of(life4, v5))
+                        && diff.removed().equals(java.util.List.of(aegis3))
+                        && diff.unavailable().equals(java.util.List.of(unowned)),
+                "LoadoutPreview diff must use synced cap=2 & classify added/removed/unavailable: " + diff);
+        ClientRuneSnapshot already = new ClientRuneSnapshot(
+                4L, 0L, 0L, 0L, withPreset.discoveredRunes(), withPreset.ownedRunes(),
+                java.util.Set.of(v5, life4), java.util.Map.of(), 0L, java.util.Map.of(1, preset));
+        helper.assertTrue(com.hardysaint.skylla.client.LoadoutPreview.inspect(1, already, cappedEcon).alreadyActive(),
+                "LoadoutPreview must detect an already-matching attunement");
         helper.succeed();
     }
 }

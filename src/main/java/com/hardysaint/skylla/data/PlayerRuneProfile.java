@@ -6,13 +6,16 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Per-player SKYLLA progression state.
@@ -32,8 +35,11 @@ import java.util.Set;
  * unit test and serialize.</p>
  */
 public final class PlayerRuneProfile {
-    /** v2: leveled runes (I–V); v1 saves migrate legacy IDs to matching-power tiers on load. */
-    public static final int SCHEMA_VERSION = 2;
+    /**
+     * v3: adds Resonance ledger + 3 loadout presets alongside v2 leveled runes (now I–VII).
+     * v1 saves migrate legacy IDs to matching-power tiers; v2 saves load losslessly with zeroed Resonance.
+     */
+    public static final int SCHEMA_VERSION = 3;
 
     private static final String KEY_SCHEMA_VERSION = "SchemaVersion";
     private static final String KEY_COINS = "RunicCoins";
@@ -44,6 +50,10 @@ public final class PlayerRuneProfile {
     private static final String KEY_OWNED = "OwnedRunes";
     private static final String KEY_ACTIVE = "ActiveRunes";
     private static final String KEY_PROGRESS = "DiscoveryProgress";
+    private static final String KEY_RESONANCE = "Resonance";
+    private static final String KEY_RESONANCE_EARNED = "TotalResonanceEarned";
+    private static final String KEY_RESONANCE_SPENT = "TotalResonanceSpent";
+    private static final String KEY_PRESETS = "LoadoutPresets";
     private static final String KEY_REVISION = "Revision";
 
     private long runicCoins;
@@ -54,6 +64,10 @@ public final class PlayerRuneProfile {
     private final Set<ResourceLocation> ownedRunes = new LinkedHashSet<>();
     private final Set<ResourceLocation> activeRunes = new LinkedHashSet<>();
     private final Map<ResourceLocation, Long> discoveryProgress = new LinkedHashMap<>();
+    private long resonance;
+    private long totalResonanceEarned;
+    private long totalResonanceSpent;
+    private final Map<Integer, com.hardysaint.skylla.rune.LoadoutPreset> loadoutPresets = new TreeMap<>();
 
     /** Bumped whenever any persisted field changes; used to avoid redundant client syncs. */
     private long revision;
@@ -316,6 +330,140 @@ public final class PlayerRuneProfile {
         return true;
     }
 
+    // ------------------------------------------------------------------ v0.3.0 · Resonance & presets
+
+    public long resonance() {
+        return resonance;
+    }
+
+    public long totalResonanceEarned() {
+        return totalResonanceEarned;
+    }
+
+    public long totalResonanceSpent() {
+        return totalResonanceSpent;
+    }
+
+    /** Adds non-negative Resonance with saturation at {@link Long#MAX_VALUE}; returns amount credited. */
+    public long addResonance(final long amount) {
+        if (amount <= 0L) {
+            return 0L;
+        }
+        long next = saturatingAdd(resonance, amount);
+        long credited = next - resonance;
+        if (credited <= 0L) {
+            return 0L;
+        }
+        resonance = next;
+        totalResonanceEarned = saturatingAdd(totalResonanceEarned, credited);
+        touch();
+        return credited;
+    }
+
+    /** Spends non-negative Resonance if affordable; zero-cost spends succeed without mutating state. */
+    public boolean trySpendResonance(final long amount) {
+        if (amount < 0L || resonance < amount) {
+            return false;
+        }
+        if (amount == 0L) {
+            return true;
+        }
+        resonance -= amount;
+        totalResonanceSpent = saturatingAdd(totalResonanceSpent, amount);
+        touch();
+        return true;
+    }
+
+    /** Admin-only direct Resonance set, clamped to [0, Long.MAX_VALUE]. */
+    public boolean setResonance(final long balance) {
+        long clamped = Math.max(0L, balance);
+        if (resonance == clamped) {
+            return false;
+        }
+        resonance = clamped;
+        touch();
+        return true;
+    }
+
+    public Map<Integer, com.hardysaint.skylla.rune.LoadoutPreset> loadoutPresets() {
+        return Collections.unmodifiableMap(loadoutPresets);
+    }
+
+    public Optional<com.hardysaint.skylla.rune.LoadoutPreset> loadoutPreset(final int slot) {
+        return Optional.ofNullable(loadoutPresets.get(slot));
+    }
+
+    /** Snapshots the current active runes into slot 1..3; refuses empty sets so presets never wipe loadouts. */
+    public boolean saveLoadoutPreset(final int slot, final String rawName) {
+        if (!com.hardysaint.skylla.rune.LoadoutPreset.isValidSlot(slot)) {
+            return false;
+        }
+        java.util.List<ResourceLocation> ids = com.hardysaint.skylla.rune.LoadoutMath.snapshotActive(activeRunes);
+        if (ids.isEmpty()) {
+            return false;
+        }
+        com.hardysaint.skylla.rune.LoadoutPreset preset =
+                new com.hardysaint.skylla.rune.LoadoutPreset(slot, rawName, ids);
+        if (preset.equals(loadoutPresets.get(slot))) {
+            return false;
+        }
+        loadoutPresets.put(slot, preset);
+        touch();
+        return true;
+    }
+
+    /** Test/admin hook for storing an explicit preset; IDs are sanitized & capped. */
+    public boolean putLoadoutPreset(final com.hardysaint.skylla.rune.LoadoutPreset preset) {
+        if (preset == null || !com.hardysaint.skylla.rune.LoadoutPreset.isValidSlot(preset.slot())
+                || preset.runeIds().isEmpty()) {
+            return false;
+        }
+        if (preset.equals(loadoutPresets.get(preset.slot()))) {
+            return false;
+        }
+        loadoutPresets.put(preset.slot(), preset);
+        touch();
+        return true;
+    }
+
+    public boolean clearLoadoutPreset(final int slot) {
+        if (!com.hardysaint.skylla.rune.LoadoutPreset.isValidSlot(slot)
+                || loadoutPresets.remove(slot) == null) {
+            return false;
+        }
+        touch();
+        return true;
+    }
+
+    /**
+     * Applies a stored preset against current ownership &amp; enabled rules. Empty presets never clear
+     * active runes accidentally; revoked runes drop out harmlessly while remaining usable runes apply.
+     */
+    public com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus applyLoadoutPreset(
+            final int slot,
+            final boolean requireActivation,
+            final int maxActiveRunes,
+            final java.util.function.Predicate<ResourceLocation> isUsable) {
+        com.hardysaint.skylla.rune.LoadoutPreset preset = loadoutPresets.get(slot);
+        com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus status =
+                com.hardysaint.skylla.rune.LoadoutMath.evaluateApply(
+                        requireActivation, slot, preset, ownedRunes, isUsable);
+        if (status != com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.APPLIED || preset == null) {
+            return status;
+        }
+        java.util.List<ResourceLocation> resolved = com.hardysaint.skylla.rune.LoadoutMath.resolvePreset(
+                preset.runeIds(), ownedRunes, isUsable, maxActiveRunes);
+        if (resolved.isEmpty()) {
+            return com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.NO_USABLE_RUNES;
+        }
+        if (!new LinkedHashSet<>(resolved).equals(activeRunes)) {
+            activeRunes.clear();
+            activeRunes.addAll(resolved);
+            touch();
+        }
+        return status;
+    }
+
     public boolean addDiscoveryProgress(final ResourceLocation ruleId, final long delta) {
         Objects.requireNonNull(ruleId, "ruleId");
         if (delta <= 0L) {
@@ -343,6 +491,11 @@ public final class PlayerRuneProfile {
         this.activeRunes.addAll(other.activeRunes);
         this.discoveryProgress.clear();
         this.discoveryProgress.putAll(other.discoveryProgress);
+        this.resonance = other.resonance;
+        this.totalResonanceEarned = other.totalResonanceEarned;
+        this.totalResonanceSpent = other.totalResonanceSpent;
+        this.loadoutPresets.clear();
+        this.loadoutPresets.putAll(other.loadoutPresets);
         normalize(-1);
         touch();
     }
@@ -360,6 +513,12 @@ public final class PlayerRuneProfile {
         CompoundTag progress = new CompoundTag();
         discoveryProgress.forEach((id, value) -> progress.putLong(id.toString(), value));
         tag.put(KEY_PROGRESS, progress);
+        tag.putLong(KEY_RESONANCE, resonance);
+        tag.putLong(KEY_RESONANCE_EARNED, totalResonanceEarned);
+        tag.putLong(KEY_RESONANCE_SPENT, totalResonanceSpent);
+        CompoundTag presets = new CompoundTag();
+        loadoutPresets.forEach((slot, preset) -> presets.put(String.valueOf(slot), preset.saveNBT()));
+        tag.put(KEY_PRESETS, presets);
         tag.putLong(KEY_REVISION, revision);
         return tag;
     }
@@ -375,6 +534,10 @@ public final class PlayerRuneProfile {
         ownedRunes.clear();
         activeRunes.clear();
         discoveryProgress.clear();
+        loadoutPresets.clear();
+        resonance = Math.max(0L, tag.getLong(KEY_RESONANCE));
+        totalResonanceEarned = Math.max(resonance, Math.max(0L, tag.getLong(KEY_RESONANCE_EARNED)));
+        totalResonanceSpent = Math.max(0L, tag.getLong(KEY_RESONANCE_SPENT));
 
         readIds(tag.getList(KEY_DISCOVERED, Tag.TAG_STRING), discoveredRunes);
         readIds(tag.getList(KEY_OWNED, Tag.TAG_STRING), ownedRunes);
@@ -393,6 +556,26 @@ public final class PlayerRuneProfile {
                 long value = progress.getLong(key);
                 if (id != null && value > 0L) {
                     discoveryProgress.put(id, value);
+                }
+            }
+        }
+
+        if (tag.contains(KEY_PRESETS, Tag.TAG_COMPOUND)) {
+            CompoundTag presets = tag.getCompound(KEY_PRESETS);
+            for (String key : presets.getAllKeys()) {
+                int slot;
+                try {
+                    slot = Integer.parseInt(key);
+                } catch (NumberFormatException ignored) {
+                    continue;
+                }
+                if (com.hardysaint.skylla.rune.LoadoutPreset.isValidSlot(slot)
+                        && presets.contains(key, Tag.TAG_COMPOUND)) {
+                    com.hardysaint.skylla.rune.LoadoutPreset preset =
+                            com.hardysaint.skylla.rune.LoadoutPreset.loadNBT(slot, presets.getCompound(key));
+                    if (!preset.runeIds().isEmpty()) {
+                        loadoutPresets.put(slot, preset);
+                    }
                 }
             }
         }

@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Universal server-authoritative ability implementation for all 120 built-in leveled runes.
+ * Universal server-authoritative ability implementation for all 252 built-in leveled runes (36 mechanics).
  *
  * <p>Each instance binds one concrete rune ID (e.g. {@code skylla:lifesteal_4}) to its {@link RuneFamily}
  * lineage. Numeric values always come from {@link SkyllaConfig#effectiveSpec(ResourceLocation)} on the
@@ -81,14 +81,14 @@ public final class LeveledRuneAbility implements RuneAbility {
                 if (heal > 0.0F) {
                     attacker.heal(heal);
                     if (attacker.getHealth() > current) {
-                        RuneTriggerEffects.onProc(family, attacker, attacker);
+                        proc(attacker, attacker);
                     }
                 }
             }
             case EXECUTION -> {
                 if (RuneMath.isAtOrBelowHealthPercent(target.getHealth(), target.getMaxHealth(), s.secondary())) {
                     amplify(event, s.power());
-                    RuneTriggerEffects.onProc(family, attacker, target);
+                    proc(attacker, target);
                 }
             }
             case OPENER -> {
@@ -97,13 +97,13 @@ public final class LeveledRuneAbility implements RuneAbility {
                     if (s.durationTicks() > 0) {
                         RuneEffects.applyOrRefresh(target, MobEffects.GLOWING, 0, s.durationTicks());
                     }
-                    RuneTriggerEffects.onProc(family, attacker, target);
+                    proc(attacker, target);
                 }
             }
             case BERSERKER -> {
                 if (RuneMath.isAtOrBelowHealthPercent(attacker.getHealth(), attacker.getMaxHealth(), s.secondary())) {
                     amplify(event, s.power());
-                    RuneTriggerEffects.onProc(family, attacker, target);
+                    proc(attacker, target);
                 }
             }
             case DEADEYE -> {
@@ -111,19 +111,19 @@ public final class LeveledRuneAbility implements RuneAbility {
                 if (s.durationTicks() > 0) {
                     RuneEffects.applyOrRefresh(target, MobEffects.GLOWING, 0, s.durationTicks());
                 }
-                RuneTriggerEffects.onProc(family, attacker, target);
+                proc(attacker, target);
             }
             case SPELLBLADE -> {
                 double armorScaled = Math.max(0, target.getArmorValue()) * (s.secondary() / 100.0D);
                 float bonus = (float) Math.max(s.power(), armorScaled);
                 if (RuneEffects.dealBonusMagic(attacker, target, bonus)) {
-                    RuneTriggerEffects.onProc(family, attacker, target);
+                    proc(attacker, target);
                 }
             }
             case SOULBOLT -> {
                 if (RuneCooldowns.tryStart(attacker, family.id(), s.cooldownTicks())
                         && RuneEffects.dealBonusMagic(attacker, target, (float) s.power())) {
-                    RuneTriggerEffects.onProc(family, attacker, target);
+                    proc(attacker, target);
                 }
             }
             case TEMPEST -> {
@@ -143,7 +143,7 @@ public final class LeveledRuneAbility implements RuneAbility {
                     struck++;
                 }
                 if (struck > 0) {
-                    RuneTriggerEffects.onProc(family, attacker, target);
+                    proc(attacker, target);
                 }
             }
             case SUNDER -> {
@@ -163,7 +163,7 @@ public final class LeveledRuneAbility implements RuneAbility {
                         other.knockback(s.secondary(), -dx, -dz);
                     }
                     RuneTriggerEffects.onShockwave(attacker, target, s.radius());
-                    RuneTriggerEffects.onProc(family, attacker, target);
+                    proc(attacker, target);
                 }
             }
             case FROSTBITE -> {
@@ -175,17 +175,17 @@ public final class LeveledRuneAbility implements RuneAbility {
                 }
                 boolean hurt = RuneEffects.dealBonusMagic(attacker, target, (float) s.power());
                 if (chilled || hurt) {
-                    RuneTriggerEffects.onProc(family, attacker, target);
+                    proc(attacker, target);
                 }
             }
             case VENOM -> {
                 if (target.getMobType() == MobType.UNDEAD || target.isInvertedHealAndHarm()) {
                     if (RuneEffects.dealBonusMagic(attacker, target, (float) s.power())) {
-                        RuneTriggerEffects.onProc(family, attacker, target);
+                        proc(attacker, target);
                     }
                 } else if (RuneEffects.applyOrRefresh(
                         target, MobEffects.POISON, s.amplifier(), s.durationTicks())) {
-                    RuneTriggerEffects.onProc(family, attacker, target);
+                    proc(attacker, target);
                 }
             }
             case BLIGHT -> {
@@ -195,7 +195,7 @@ public final class LeveledRuneAbility implements RuneAbility {
                     applied |= RuneEffects.applyOrRefresh(target, MobEffects.GLOWING, 0, s.durationTicks());
                 }
                 if (applied) {
-                    RuneTriggerEffects.onProc(family, attacker, target);
+                    proc(attacker, target);
                 }
             }
             case FRENZY -> {
@@ -205,7 +205,99 @@ public final class LeveledRuneAbility implements RuneAbility {
                     if (s.amplifier2() >= 0) {
                         RuneEffects.applyOrRefresh(attacker, MobEffects.MOVEMENT_SPEED, s.amplifier2(), s.durationTicks());
                     }
-                    RuneTriggerEffects.onProc(family, attacker, attacker);
+                    proc(attacker, attacker);
+                }
+            }
+            case CINDERWAKE -> {
+                boolean burning = target.getRemainingFireTicks() > 0;
+                if (!burning && target.fireImmune()) {
+                    return;
+                }
+                int fireSeconds = Math.max(1, s.durationTicks() / 20);
+                if (!target.fireImmune()) {
+                    target.setSecondsOnFire(Math.max(fireSeconds, target.getRemainingFireTicks() / 20));
+                }
+                float bonus = RuneMath.cinderwakeBonus(burning, s.power(), s.secondary());
+                if (RuneEffects.dealBonusMagic(attacker, target, bonus) || !target.fireImmune()) {
+                    proc(attacker, target);
+                }
+            }
+            case WILDFIRE -> {
+                if (target.getRemainingFireTicks() <= 0
+                        || !RuneCooldowns.tryStart(attacker, family.id(), s.cooldownTicks())) {
+                    return;
+                }
+                List<LivingEntity> spread = RuneEffects.nearbyValidTargets(attacker, target, s.radius(), target);
+                int ignited = 0;
+                for (LivingEntity other : spread) {
+                    if (ignited >= s.count()) {
+                        break;
+                    }
+                    if (!other.fireImmune()) {
+                        other.setSecondsOnFire(Math.max(1, s.durationTicks() / 20));
+                    }
+                    RuneEffects.dealBonusMagic(attacker, other, (float) s.power());
+                    ignited++;
+                }
+                if (ignited > 0) {
+                    if (s.secondary() > 0.0D) {
+                        RuneEffects.dealBonusMagic(attacker, target, (float) s.secondary());
+                    }
+                    proc(attacker, target);
+                }
+            }
+            case TEMPO -> {
+                RuneTempoTracker.Step step = RuneTempoTracker.onMeleeHit(
+                        attacker, family.id(), s.count(), s.cooldownTicks());
+                com.hardysaint.skylla.network.RuneStatusService.sync(attacker);
+                double bonusPct = RuneMath.tempoBonusPercent(step.activeStacksBefore(), s.count(), s.power());
+                if (bonusPct > 0.0D) {
+                    amplify(event, bonusPct);
+                }
+                if (attacker.connection != null && s.durationTicks() > 0) {
+                    if (s.amplifier() >= 0) {
+                        RuneEffects.applyOrRefresh(attacker, MobEffects.DIG_SPEED, s.amplifier(), s.durationTicks());
+                    }
+                    if (s.amplifier2() >= 0) {
+                        RuneEffects.applyOrRefresh(attacker, MobEffects.MOVEMENT_SPEED, s.amplifier2(), s.durationTicks());
+                    }
+                }
+                proc(attacker, target);
+            }
+            case SINGULARITY -> {
+                if (!RuneCooldowns.tryStart(attacker, family.id(), s.cooldownTicks())) {
+                    return;
+                }
+                List<LivingEntity> caught = RuneEffects.nearbyValidTargets(attacker, target, s.radius(), target);
+                int pulled = 0;
+                for (LivingEntity other : caught) {
+                    if (pulled >= s.count()) {
+                        break;
+                    }
+                    double dx = other.getX() - target.getX();
+                    double dz = other.getZ() - target.getZ();
+                    if (Math.abs(dx) + Math.abs(dz) > 1.0E-4D && s.secondary() > 0.0D) {
+                        other.knockback(s.secondary(), dx, dz);
+                    }
+                    RuneEffects.applyOrRefresh(other, MobEffects.MOVEMENT_SLOWDOWN, 0, 30);
+                    RuneEffects.dealBonusMagic(attacker, other, (float) s.power());
+                    pulled++;
+                }
+                if (pulled > 0) {
+                    RuneTriggerEffects.onShockwave(attacker, target, s.radius());
+                    proc(attacker, target);
+                }
+            }
+            case LEVIATHAN -> {
+                if (!RuneCooldowns.tryStart(attacker, family.id(), s.cooldownTicks())) {
+                    return;
+                }
+                float bonus = RuneMath.leviathanDamage(target.getMaxHealth(), s.power(), s.secondary());
+                boolean hurt = RuneEffects.dealBonusMagic(attacker, target, bonus);
+                boolean slowed = s.durationTicks() > 0 && RuneEffects.applyOrRefresh(
+                        target, MobEffects.MOVEMENT_SLOWDOWN, 0, s.durationTicks());
+                if (hurt || slowed) {
+                    proc(attacker, target);
                 }
             }
             default -> {
@@ -233,7 +325,7 @@ public final class LeveledRuneAbility implements RuneAbility {
                     killer.heal(heal);
                 }
                 // Acknowledge even at full health so players see Shura answer without overhealing.
-                RuneTriggerEffects.onProc(family, killer, killer);
+                proc(killer, killer);
             }
             case REAPER -> {
                 if (killer.connection == null || s.durationTicks() <= 0) {
@@ -245,10 +337,10 @@ public final class LeveledRuneAbility implements RuneAbility {
                     float next = Math.min(cap, current + (float) s.power());
                     if (RuneEffects.applyOrRefresh(killer, MobEffects.ABSORPTION, 0, s.durationTicks())) {
                         killer.setAbsorptionAmount(Math.max(0.0F, next));
-                        RuneTriggerEffects.onProc(family, killer, killer);
+                        proc(killer, killer);
                     }
                 } else if (RuneEffects.applyOrRefresh(killer, MobEffects.ABSORPTION, 0, s.durationTicks())) {
-                    RuneTriggerEffects.onProc(family, killer, killer);
+                    proc(killer, killer);
                 }
             }
             case BLOODRUSH -> {
@@ -261,7 +353,33 @@ public final class LeveledRuneAbility implements RuneAbility {
                 changed |= RuneEffects.applyOrRefresh(
                         killer, MobEffects.DAMAGE_BOOST, s.amplifier2(), s.durationTicks());
                 if (changed) {
-                    RuneTriggerEffects.onProc(family, killer, killer);
+                    proc(killer, killer);
+                }
+            }
+            case ECLIPSE -> {
+                if (!RuneCooldowns.tryStart(killer, family.id(), s.cooldownTicks())) {
+                    return;
+                }
+                List<LivingEntity> shrouded = RuneEffects.nearbyValidTargets(killer, target, s.radius(), null);
+                int hit = 0;
+                for (LivingEntity other : shrouded) {
+                    if (hit >= s.count()) {
+                        break;
+                    }
+                    RuneEffects.dealBonusMagic(killer, other, (float) s.power());
+                    if (s.durationTicks() > 0) {
+                        if (s.amplifier() >= 0) {
+                            RuneEffects.applyOrRefresh(other, MobEffects.DARKNESS, s.amplifier(), s.durationTicks());
+                        }
+                        if (s.amplifier2() >= 0) {
+                            RuneEffects.applyOrRefresh(other, MobEffects.BLINDNESS, s.amplifier2(), s.durationTicks());
+                        }
+                    }
+                    hit++;
+                }
+                if (hit > 0) {
+                    RuneTriggerEffects.onShockwave(killer, target, s.radius());
+                    proc(killer, target);
                 }
             }
             default -> {
@@ -284,7 +402,7 @@ public final class LeveledRuneAbility implements RuneAbility {
                 }
                 float absorbed = RuneCombatContext.reduceWithCap(event, s.power());
                 if (absorbed > 0.0F && RuneCooldowns.tryStart(victim, family.id(), s.cooldownTicks())) {
-                    RuneTriggerEffects.onProc(family, victim, victim);
+                    proc(victim, victim);
                 }
             }
             case STONEGUARD -> RuneCombatContext.reduceWithCap(event, s.power());
@@ -295,13 +413,13 @@ public final class LeveledRuneAbility implements RuneAbility {
                 }
                 float reflect = (float) Math.min(s.secondary(), event.getAmount() * (s.power() / 100.0D));
                 if (RuneEffects.dealThorns(victim, attacker, reflect)) {
-                    RuneTriggerEffects.onProc(family, victim, attacker);
+                    proc(victim, attacker);
                 }
             }
             case WITHER -> {
                 if (RuneCooldowns.tryStart(victim, family.id(), s.cooldownTicks())
                         && RuneEffects.applyOrRefresh(attacker, MobEffects.WITHER, s.amplifier(), s.durationTicks())) {
-                    RuneTriggerEffects.onProc(family, victim, attacker);
+                    proc(victim, attacker);
                 }
             }
             case TAILWIND -> {
@@ -321,7 +439,7 @@ public final class LeveledRuneAbility implements RuneAbility {
                         attacker.knockback(s.secondary(), dx, dz);
                     }
                 }
-                RuneTriggerEffects.onProc(family, victim, victim);
+                proc(victim, victim);
             }
             case UNDYING -> {
                 float effectivePool = victim.getHealth() + victim.getAbsorptionAmount();
@@ -337,7 +455,127 @@ public final class LeveledRuneAbility implements RuneAbility {
                 if (victim.connection != null && s.durationTicks() > 0) {
                     RuneEffects.applyOrRefresh(victim, MobEffects.DAMAGE_RESISTANCE, s.amplifier(), s.durationTicks());
                 }
-                RuneTriggerEffects.onProc(family, victim, victim);
+                proc(victim, victim);
+            }
+            case PHOENIX -> {
+                if (!RuneMath.wouldBeAtOrBelowHealthPercent(
+                        victim.getHealth(), victim.getAbsorptionAmount(), victim.getMaxHealth(),
+                        event.getAmount(), s.secondary())
+                        || !RuneCooldowns.tryStart(victim, family.id(), s.cooldownTicks())) {
+                    return;
+                }
+                victim.clearFire();
+                if (victim.connection != null) {
+                    RuneEffects.applyOrRefresh(victim, MobEffects.FIRE_RESISTANCE, Math.max(0, s.amplifier()), s.durationTicks());
+                    if (s.power() > 0.0D && RuneEffects.applyOrRefresh(victim, MobEffects.ABSORPTION, 0, s.durationTicks())) {
+                        victim.setAbsorptionAmount(Math.max(victim.getAbsorptionAmount(), (float) s.power()));
+                    }
+                }
+                if (s.radius() > 0 && !attacker.fireImmune()) {
+                    attacker.setSecondsOnFire(Math.max(1, s.durationTicks() / 20));
+                }
+                proc(victim, victim);
+            }
+            case TIMEWARP -> {
+                if (!RuneCooldowns.tryStart(victim, family.id(), s.cooldownTicks())) {
+                    return;
+                }
+                boolean warped = RuneEffects.applyOrRefresh(
+                        attacker, MobEffects.MOVEMENT_SLOWDOWN, s.amplifier(), s.durationTicks());
+                if (s.amplifier2() >= 0) {
+                    warped |= RuneEffects.applyOrRefresh(
+                            attacker, MobEffects.WEAKNESS, s.amplifier2(), s.durationTicks());
+                }
+                if (victim.connection != null) {
+                    RuneEffects.applyOrRefresh(victim, MobEffects.MOVEMENT_SPEED, Math.max(0, s.count()), s.durationTicks());
+                }
+                if (warped || victim.connection != null) {
+                    proc(victim, attacker);
+                }
+            }
+            case REWIND -> {
+                float incoming = event.getAmount();
+                if (!RuneMath.isHeavyHit(incoming, victim.getMaxHealth(), s.secondary())
+                        || !RuneCooldowns.isReady(victim, family.id())) {
+                    return;
+                }
+                float refund = RuneMath.rewindRefund(
+                        incoming, victim.getMaxHealth(), s.power(), RuneRewindTracker.BANK_CAP_FRACTION);
+                // Cooldown gate MUST run before schedule(): banking first would accumulate refunds
+                // from heavy hits taken while Rewind is still on cooldown.
+                if (refund > 0.0F && RuneCooldowns.tryStart(victim, family.id(), s.cooldownTicks())
+                        && RuneRewindTracker.schedule(victim, family, refund, RuneRewindTracker.DEFAULT_DELAY_TICKS)) {
+                    com.hardysaint.skylla.network.RuneStatusService.sync(victim);
+                    proc(victim, victim);
+                }
+            }
+            case NULLVEIL -> {
+                // Anti-ranged / indirect ward: arrows, tridents, magic & indirect sources (directEntity != attacker).
+                if (event.getSource().getDirectEntity() == attacker || !RuneCooldowns.isReady(victim, family.id())) {
+                    return;
+                }
+                float veiled = RuneCombatContext.reduceWithCap(event, s.power());
+                if (veiled > 0.0F && RuneCooldowns.tryStart(victim, family.id(), s.cooldownTicks())) {
+                    if (victim.connection != null && s.durationTicks() > 0) {
+                        if (s.amplifier() >= 0) {
+                            RuneEffects.applyOrRefresh(victim, MobEffects.INVISIBILITY, s.amplifier(), s.durationTicks());
+                        }
+                        if (s.amplifier2() >= 0) {
+                            RuneEffects.applyOrRefresh(victim, MobEffects.DAMAGE_RESISTANCE, s.amplifier2(), s.durationTicks());
+                        }
+                    }
+                    if (s.count() > 0 && s.durationTicks() > 0) {
+                        RuneEffects.applyOrRefresh(attacker, MobEffects.DARKNESS, 0, s.durationTicks());
+                    }
+                    proc(victim, victim);
+                }
+            }
+            case UNDERTOW -> {
+                if (event.getSource().getDirectEntity() != attacker
+                        || !RuneCooldowns.tryStart(victim, family.id(), s.cooldownTicks())) {
+                    return;
+                }
+                double dx = attacker.getX() - victim.getX();
+                double dz = attacker.getZ() - victim.getZ();
+                if (Math.abs(dx) + Math.abs(dz) > 1.0E-4D && s.secondary() > 0.0D) {
+                    attacker.knockback(s.secondary(), -dx, -dz);
+                }
+                if (s.power() > 0.0D) {
+                    RuneEffects.dealThorns(victim, attacker, (float) s.power());
+                }
+                if (victim.connection != null && s.durationTicks() > 0) {
+                    RuneEffects.applyOrRefresh(attacker, MobEffects.MOVEMENT_SLOWDOWN, 0, s.durationTicks());
+                    if (s.amplifier() >= 0) {
+                        RuneEffects.applyOrRefresh(victim, MobEffects.DOLPHINS_GRACE, s.amplifier(), s.durationTicks());
+                    }
+                    if (s.amplifier2() >= 0) {
+                        RuneEffects.applyOrRefresh(victim, MobEffects.MOVEMENT_SPEED, s.amplifier2(), s.durationTicks());
+                    }
+                }
+                proc(victim, attacker);
+            }
+            case SPRINGTIDE -> {
+                boolean afflicted = RuneEffects.hasHarmfulEffect(victim);
+                boolean low = RuneMath.isAtOrBelowHealthPercent(victim.getHealth(), victim.getMaxHealth(), 60.0D);
+                if ((!afflicted && !low) || !RuneCooldowns.isReady(victim, family.id())) {
+                    return;
+                }
+                if (victim.connection == null) {
+                    // Unconnected headless mocks cannot receive effect add/remove packets; pure selection
+                    // math is covered directly in GameTests.
+                    return;
+                }
+                int purged = RuneEffects.purgeHarmfulEffects(victim, Math.max(1, s.count()));
+                float heal = RuneMath.effectiveHeal(victim.getHealth(), victim.getMaxHealth(), (float) s.power());
+                if (heal > 0.0F) {
+                    victim.heal(heal);
+                }
+                boolean regen = RuneEffects.applyOrRefresh(
+                        victim, MobEffects.REGENERATION, Math.max(0, s.amplifier()), s.durationTicks());
+                if ((purged > 0 || heal > 0.0F || regen)
+                        && RuneCooldowns.tryStart(victim, family.id(), s.cooldownTicks())) {
+                    proc(victim, victim);
+                }
             }
             default -> {
             }
@@ -361,8 +599,13 @@ public final class LeveledRuneAbility implements RuneAbility {
         }
         if (RuneCooldowns.tryStart(player, family.id(), s.cooldownTicks())) {
             player.heal(heal);
-            RuneTriggerEffects.onProc(family, player, player);
+            proc(player, player);
         }
+    }
+
+    private void proc(final ServerPlayer player, final LivingEntity focus) {
+        int level = Math.max(1, com.hardysaint.skylla.rune.RuneCatalog.levelOf(runeId));
+        RuneTriggerEffects.onProc(family, level, player, focus);
     }
 
     private static void amplify(final LivingDamageEvent event, final double bonusPercent) {

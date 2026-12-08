@@ -7,6 +7,7 @@ import com.hardysaint.skylla.client.SkyllaHudOverlay;
 import com.hardysaint.skylla.client.UiAnimMath;
 import com.hardysaint.skylla.client.UiClock;
 import com.hardysaint.skylla.config.SkyllaClientConfig;
+import com.hardysaint.skylla.economy.CoinFormat;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import net.minecraft.client.gui.Font;
@@ -265,6 +266,10 @@ public final class SettingsPopover {
             Component.translatable("gui.skylla.settings.tip.preview"));
     private static final Component[] ANCHOR_LABELS;
     private static final Component[] ORIENTATION_LABELS;
+    private static final Component[] SKIN_LABELS;
+    private static final Component[] WALLET_LABELS;
+    private static final ResourceLocation ID_AEGIS_ASCENDED = Skylla.id("aegis_6");
+    private static final ResourceLocation ID_TEMPO_PREVIEW = Skylla.id("tempo_3");
 
     static {
         HudLayoutMath.Anchor[] anchors = HudLayoutMath.Anchor.values();
@@ -276,6 +281,16 @@ public final class SettingsPopover {
         ORIENTATION_LABELS = new Component[ors.length];
         for (HudLayoutMath.Orientation o : ors) {
             ORIENTATION_LABELS[o.ordinal()] = Component.translatable(o.translationKey());
+        }
+        HudLayoutMath.Skin[] skins = HudLayoutMath.Skin.values();
+        SKIN_LABELS = new Component[skins.length];
+        for (HudLayoutMath.Skin sk : skins) {
+            SKIN_LABELS[sk.ordinal()] = Component.translatable(sk.translationKey());
+        }
+        HudLayoutMath.WalletMode[] modes = HudLayoutMath.WalletMode.values();
+        WALLET_LABELS = new Component[modes.length];
+        for (HudLayoutMath.WalletMode m : modes) {
+            WALLET_LABELS[m.ordinal()] = Component.translatable(m.translationKey());
         }
     }
 
@@ -366,11 +381,16 @@ public final class SettingsPopover {
 
         // HUD rows
         addRow(new PresetRow(Tab.HUD, "gui.skylla.settings.tip.presets_hud", SkyllaClientConfig::applyHudPreset,
-                "gui.skylla.settings.preset.classic", "gui.skylla.settings.preset.glass", "gui.skylla.settings.preset.minimal"));
+                "gui.skylla.settings.preset.classic", "gui.skylla.settings.preset.glass",
+                "gui.skylla.settings.preset.minimal", "gui.skylla.settings.preset.ascendant"));
         addRow(new ToggleRow(Tab.HUD, "gui.skylla.settings.hud_enabled", "gui.skylla.settings.tip.hud",
                 SkyllaClientConfig::hudEnabled, SkyllaClientConfig::setHudEnabled));
         addRow(new CycleRow(Tab.HUD, "gui.skylla.settings.anchor", "gui.skylla.settings.tip.anchor",
                 () -> ANCHOR_LABELS[SkyllaClientConfig.hudAnchor().ordinal()], SkyllaClientConfig::cycleHudAnchor));
+        addRow(new CycleRow(Tab.HUD, "gui.skylla.settings.skin", "gui.skylla.settings.tip.skin",
+                () -> SKIN_LABELS[SkyllaClientConfig.hudSkin().ordinal()], SkyllaClientConfig::cycleHudSkin));
+        addRow(new CycleRow(Tab.HUD, "gui.skylla.settings.wallet", "gui.skylla.settings.tip.wallet",
+                () -> WALLET_LABELS[SkyllaClientConfig.hudWalletMode().ordinal()], SkyllaClientConfig::cycleHudWalletMode));
         addRow(new CycleRow(Tab.HUD, "gui.skylla.settings.orientation", "gui.skylla.settings.tip.orientation",
                 () -> ORIENTATION_LABELS[SkyllaClientConfig.hudOrientation().ordinal()], () -> {
                     if (SkyllaClientConfig.hudCompact()) {
@@ -397,6 +417,10 @@ public final class SettingsPopover {
                 SkyllaClientConfig::hudShowProgress, SkyllaClientConfig::setHudShowProgress));
         addRow(new ToggleRow(Tab.HUD, "gui.skylla.settings.hud_shadow", "gui.skylla.settings.tip.shadow",
                 SkyllaClientConfig::hudTextShadow, SkyllaClientConfig::setHudTextShadow));
+        addRow(new ToggleRow(Tab.HUD, "gui.skylla.settings.hud_proc_flashes", "gui.skylla.settings.tip.proc_flashes",
+                SkyllaClientConfig::hudProcFlashes, SkyllaClientConfig::setHudProcFlashes));
+        addRow(new ToggleRow(Tab.HUD, "gui.skylla.settings.hud_rarity_rims", "gui.skylla.settings.tip.rarity_rims",
+                SkyllaClientConfig::hudRarityRims, SkyllaClientConfig::setHudRarityRims));
         addRow(new ToggleRow(Tab.HUD, "gui.skylla.settings.hud_ready_cooldowns", "gui.skylla.settings.tip.ready",
                 SkyllaClientConfig::hudShowReadyCooldowns, SkyllaClientConfig::setHudShowReadyCooldowns,
                 SkyllaClientConfig::hudShowCooldowns));
@@ -690,6 +714,10 @@ public final class SettingsPopover {
         int py = previewRect.y();
         int pw = previewRect.w();
         int ph = previewRect.h();
+        previewRectX = px;
+        previewRectY = py;
+        previewRectStaticW = pw;
+        previewRectStaticH = ph + 30;
         GuiDraw.withScissor(g, px, py, px + pw, py + ph, () -> {
             // Split bright-sky (left) / dark-cave (right) mock world so transparency & shadows are judged on both.
             int midX = px + pw / 2;
@@ -742,14 +770,24 @@ public final class SettingsPopover {
             SkyllaHudOverlay.ChipStyle style = SkyllaHudOverlay.ChipStyle.fromConfig();
 
             int idCount = 0;
-            if (SkyllaClientConfig.hudShowSurges()) PREVIEW_IDS[idCount++] = ID_BLOODRUSH;
-            if (SkyllaClientConfig.hudShowCooldowns()) PREVIEW_IDS[idCount++] = ID_AEGIS;
+            boolean sampleStacks = style.rarityRims() || style.procFlashes() || style.skin() != HudLayoutMath.Skin.ABYSSAL;
+            if (SkyllaClientConfig.hudShowSurges()) PREVIEW_IDS[idCount++] = sampleStacks ? ID_TEMPO_PREVIEW : ID_BLOODRUSH;
+            if (SkyllaClientConfig.hudShowCooldowns()) {
+                PREVIEW_IDS[idCount++] = style.rarityRims() || style.skin() == HudLayoutMath.Skin.RELIC
+                        ? ID_AEGIS_ASCENDED : ID_AEGIS;
+            }
             if (SkyllaClientConfig.hudShowStances()) PREVIEW_IDS[idCount++] = ID_BERSERKER;
+            // Shift bottom-anchored rows up further when the wallet micro-pill is visible so nothing overlaps.
+            boolean previewWallet = SkyllaClientConfig.hudWalletMode() != HudLayoutMath.WalletMode.OFF;
+            if (previewWallet && SkyllaClientConfig.hudAnchor().isBottom()) {
+                shiftY -= Math.max(8, Math.round((HudLayoutMath.WALLET_H + 3) * pl.scale()));
+            }
             for (int i = 0; i < count; i++) {
                 if (hidden > 0 && i == count - 1) {
                     SkyllaHudOverlay.drawChip(g, font, null, "+" + hidden,
                             px + pl.chipX(i), py + pl.chipY(i) + shiftY, pl.scale(), compact, !showTimers,
-                            RuneTheme.TEXT_SECONDARY, 1.0D, 1.0F, 0.0F, style);
+                            RuneTheme.TEXT_SECONDARY, 1.0D, 1.0F, 0.0F,
+                            null, 0.0F, 0, null, 0, style);
                     continue;
                 }
                 ResourceLocation rid = PREVIEW_IDS[i];
@@ -759,11 +797,19 @@ public final class SettingsPopover {
                 String label;
                 int col;
                 double frac;
-                if (rid == ID_BLOODRUSH) {
+                String badge = null;
+                int badgeCol = 0;
+                if (rid == ID_TEMPO_PREVIEW) {
+                    label = "3.2s";
+                    col = RuneTheme.opaque(def.accentColor());
+                    frac = 0.53D;
+                    badge = com.hardysaint.skylla.rune.ability.RuneGaugeMath.formatStacks(3, 5, compact);
+                    badgeCol = RuneTheme.ACCENT_RELIC;
+                } else if (rid == ID_BLOODRUSH) {
                     label = "6.4s";
                     col = RuneTheme.opaque(def.accentColor());
                     frac = 0.64D;
-                } else if (rid == ID_AEGIS) {
+                } else if (rid == ID_AEGIS || rid == ID_AEGIS_ASCENDED) {
                     boolean ready = SkyllaClientConfig.hudShowReadyCooldowns();
                     label = ready ? SkyllaHudOverlay.readyLabel(compact) : "24.8s";
                     col = ready ? RuneTheme.STATUS_ACTIVE : RuneTheme.COIN_GOLD;
@@ -773,9 +819,16 @@ public final class SettingsPopover {
                     col = 0xFFFF6B4A;
                     frac = 1.0D;
                 }
+                int rarityCol = style.rarityRims() ? RuneTheme.opaque(def.rarity().accentColor()) : 0;
+                boolean sampleProc = style.procFlashes() && i == 0 && !SkyllaClientConfig.reducedMotion();
+                float procPulse = sampleProc
+                        ? 0.5F + 0.5F * (float) Math.sin(net.minecraft.Util.getMillis() * 0.004D) : 0.0F;
                 SkyllaHudOverlay.drawChip(g, font, icon, label,
                         px + pl.chipX(i), py + pl.chipY(i) + shiftY, pl.scale(), compact, !showTimers,
-                        col, frac, 1.0F, 0.0F, style);
+                        col, frac, 1.0F, 0.0F, col, procPulse, rarityCol, badge, badgeCol, style);
+            }
+            if (previewWallet) {
+                drawPreviewWallet(g, font, pl, count, shiftY, style);
             }
             if (previewRect.contains(mouseX, mouseY) && !draggingPreview) {
                 GuiDraw.outline(g, px, py, pw, ph, RuneTheme.withAlpha(RuneTheme.ACCENT_PURPLE, 170));
@@ -783,6 +836,47 @@ public final class SettingsPopover {
         });
         GuiDraw.outline(g, px, py, pw, ph, RuneTheme.rim(RuneTheme.BORDER_MID));
     }
+
+    private void drawPreviewWallet(
+            final GuiGraphics g, final Font font, final HudLayoutMath.Placement pl,
+            final int chipCount, final int shiftY, final SkyllaHudOverlay.ChipStyle style) {
+        int[] wr = HudLayoutMath.walletRect(pl, Math.max(1, chipCount), SkyllaClientConfig.hudAnchor(),
+                previewRectStaticW, previewRectStaticH, 74);
+        if (wr == null) return;
+        int x = previewRectX + wr[0];
+        int y = previewRectY + wr[1] + shiftY;
+        int w = wr[2];
+        int h = wr[3];
+        float chrome = style.chromeAlpha();
+        if (chrome > 0.02F) {
+            int edge = style.rarityRims()
+                    ? RuneTheme.scaleAlpha(RuneTheme.mixRgb(RuneTheme.COIN_GOLD, RuneTheme.RESONANCE_AQUA, 0.45F), Math.max(0.35F, chrome))
+                    : RuneTheme.scaleAlpha(RuneTheme.BORDER_MID, chrome);
+            GuiDraw.rect(g, x, y, x + w, y + h, edge);
+            GuiDraw.rect(g, x + 1, y + 1, x + w - 1, y + h - 1,
+                    RuneTheme.scaleAlpha(style.skin() == HudLayoutMath.Skin.PRISM ? 0xD8182030 : 0xEA15111E, chrome));
+        }
+        int ty = y + Math.max(2, (h - 8) / 2);
+        int tx = x + 4;
+        g.drawString(font, "◆", tx, ty, RuneTheme.COIN_GOLD, false);
+        tx += 9;
+        g.drawString(font, CoinFormat.compact(12_480L), tx, ty, RuneTheme.TEXT_PRIMARY, style.textShadow());
+        tx += font.width(CoinFormat.compact(12_480L)) + 3;
+        if (tx + 10 < x + w - 4) {
+            g.drawString(font, "+150", tx, ty, RuneTheme.STATUS_ACTIVE, style.textShadow());
+            tx += font.width("+150") + 5;
+        }
+        if (tx + 16 < x + w - 4) {
+            g.drawString(font, "✦", tx, ty, RuneTheme.RESONANCE_AQUA, false);
+            tx += 9;
+            g.drawString(font, CoinFormat.compact(240L), tx, ty, RuneTheme.RESONANCE_AQUA, style.textShadow());
+        }
+    }
+
+    private int previewRectX;
+    private int previewRectY;
+    private int previewRectStaticW;
+    private int previewRectStaticH;
 
     public void renderTooltips(final GuiGraphics g, final int mouseX, final int mouseY) {
         Font font = host.uiFont();
