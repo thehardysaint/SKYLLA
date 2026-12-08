@@ -97,7 +97,7 @@ public final class ScissorMath {
     /**
      * Intersects {@code rect4} ({@code [left, top, right, bottom]}) with a parent box in place.
      * Always writes a normalized box; returns {@code false} when the intersection has no positive area.
-     * Uses {@code long} sums only for defensive parent normalization so even extreme ints cannot overflow.
+     * Uses only min/max comparisons (never coordinate sums/differences) so even extreme ints cannot overflow.
      */
     public static boolean intersectInPlace(
             final int[] rect4, final int px0, final int py0, final int px1, final int py1) {

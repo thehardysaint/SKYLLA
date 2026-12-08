@@ -1,5 +1,7 @@
 # SKYLLA v0.2.5 — Full-Screen Scissor & Render-State Stability Hotfix
 
+![SKYLLA v0.2.5 — Rune Constellation & Skill Tree](https://github.com/thehardysaint/SKYLLA/releases/download/v0.2.5/skylla-v0.2.5-constellation.png)
+
 *Discover. Collect. Empower. Transcend.*
 
 SKYLLA **0.2.5** is a stability hotfix for **Minecraft 1.20.1 (Forge 47.4.27+, Java 17)** that fixes the bug where opening the Rune Menu / HUD interface (`L` or ⚙ Preferences) could leave rendering clipped into a small box near the **bottom-left / lower corner of the screen** while the rest of the game appeared **completely frozen** — even after closing the menu. It includes all v0.2.4 open-time, per-frame CPU, GPU depth-mask, overdraw, and settings-save improvements, and adds hard fail-safes around every scissor, pose, and HUD render boundary.

@@ -3460,10 +3460,10 @@ public final class SkyllaGameTests {
                     helper.assertTrue(px >= out[0] && px <= out[2] && py >= out[1] && py <= out[3],
                             "Outward-rounded scissor AABB must contain every transformed corner");
                 }
+                double diagBound = Math.ceil(Math.hypot(47.0D, 31.1D) * Math.abs(sc)) + 2;
                 helper.assertTrue(out[0] >= 0 && out[1] >= 0 && out[2] <= w && out[3] <= h
-                                && out[2] - out[0] <= Math.ceil(47.0D * Math.abs(sc)) + 2
-                                && out[3] - out[1] <= Math.ceil(47.0D * Math.abs(sc)) + 2,
-                        "Scissor AABB must stay tight within window bounds");
+                                && out[2] - out[0] <= diagBound && out[3] - out[1] <= diagBound,
+                        "Scissor AABB must stay tight (<= circumscribed diagonal + rounding) within window");
             }
         }
         // 45-degree square of half-side 10 has exact circumscribed half-extent 10*sqrt(2) ≈ 14.142 -> +/-15.
