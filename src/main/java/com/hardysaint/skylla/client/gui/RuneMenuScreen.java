@@ -283,7 +283,8 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         // Full-bleed shell: nearly full window, small frame on generous windows.
         int marginX = this.width >= 440 ? Math.min(10, this.width / 40) : 2;
         int marginY = this.height >= 260 ? Math.min(8, this.height / 36) : 2;
-        shellRect = new Rect(marginX, marginY, this.width - marginX * 2, this.height - marginY * 2);
+        shellRect = new Rect(marginX, marginY,
+                Math.max(0, this.width - marginX * 2), Math.max(0, this.height - marginY * 2));
 
         int headerH = compactHeader ? 34 : 46;
         int navH = bottomNav ? 20 : 0;
@@ -292,8 +293,8 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
         contentRect = new Rect(
                 shellRect.x() + 6,
                 shellRect.y() + headerH + 3,
-                shellRect.w() - 12,
-                shellRect.h() - headerH - 3 - navH - footerH - 3);
+                Math.max(0, shellRect.w() - 12),
+                Math.max(0, shellRect.h() - headerH - 3 - navH - footerH - 3));
 
         previousAccent = activeView.accent();
         viewSwitchSpring.snap(1.0F);
@@ -659,6 +660,16 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
 
     @Override
     public void render(final GuiGraphics g, final int mouseX, final int mouseY, final float partialTick) {
+        UiClock.ensureActiveForScreen();
+        try {
+            renderFrame(g, mouseX, mouseY, partialTick);
+        } finally {
+            // Hard fail-safe: never let any view/popover path leave global GL scissor clipping world clear.
+            GuiDraw.unwindScissor(g);
+        }
+    }
+
+    private void renderFrame(final GuiGraphics g, final int mouseX, final int mouseY, final float partialTick) {
         if (needsViewRebuild) {
             rebuildActiveViewNow(true);
         }

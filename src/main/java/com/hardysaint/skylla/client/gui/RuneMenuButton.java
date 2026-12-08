@@ -40,6 +40,7 @@ public class RuneMenuButton extends AbstractWidget {
     @Nullable
     private String cachedTrimmed;
     private int cachedAvailW = -1;
+    private int cachedTextEpoch = -1;
 
     public RuneMenuButton(
             final int x,
@@ -179,8 +180,10 @@ public class RuneMenuButton extends AbstractWidget {
         int textColor = !this.active ? RuneTheme.TEXT_LOCKED
                 : RuneTheme.mixRgb(RuneTheme.TEXT_SECONDARY, RuneTheme.TEXT_PRIMARY, focus);
         Component label = getMessage();
-        if (label != cachedMessage) {
+        int epoch = GuiDraw.textCacheEpoch();
+        if (label != cachedMessage || epoch != cachedTextEpoch) {
             cachedMessage = label;
+            cachedTextEpoch = epoch;
             cachedPlain = label.getString();
             cachedTrimmed = null;
             cachedAvailW = -1;

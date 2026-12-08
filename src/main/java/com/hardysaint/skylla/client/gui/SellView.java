@@ -441,10 +441,13 @@ public final class SellView implements MenuView {
             } else {
                 GuiDraw.rect(g, x, y, x + 36, y + 36, RuneTheme.PANEL_INNER);
                 g.pose().pushPose();
-                g.pose().translate(x + 2, y + 2, 0.0F);
-                g.pose().scale(2.0F, 2.0F, 1.0F);
-                g.renderItem(stack, 0, 0);
-                g.pose().popPose();
+                try {
+                    g.pose().translate(x + 2, y + 2, 0.0F);
+                    g.pose().scale(2.0F, 2.0F, 1.0F);
+                    g.renderItem(stack, 0, 0);
+                } finally {
+                    g.pose().popPose();
+                }
                 g.renderItemDecorations(font, stack, x + 18, y + 18);
                 GuiDraw.outline(g, x, y, 36, 36, RuneTheme.BORDER_MID);
                 int ty = GuiDraw.drawWrapped(g, font, stack.getHoverName(), x + 41, y + 2, w - 41, y + 25, RuneTheme.TEXT_PRIMARY);

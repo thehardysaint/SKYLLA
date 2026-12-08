@@ -1,7 +1,9 @@
 package com.hardysaint.skylla.client.gui;
 
 import com.hardysaint.skylla.client.HudStatusMath;
+import com.hardysaint.skylla.client.ScissorMath;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.RenderType;
@@ -73,9 +75,14 @@ public final class GuiDraw {
     private static final float[] POLY_X = new float[64];
     private static final float[] POLY_Y = new float[64];
 
-    // Nested scissor stack (e.g. minimap scissor inside canvas scissor); zero per-frame allocation.
+    // Nested scissor bookkeeping (e.g. minimap scissor inside canvas scissor); zero per-frame allocation.
+    // Used ONLY for conservative empty-culling: actual GL state & parent restoration belong to a strict
+    // 1:1 pair of GuiGraphics.enableScissor / GuiGraphics.disableScissor calls so vanilla's ScissorStack
+    // can never desynchronize or leave RenderSystem scissor enabled after the outer scope exits.
     private static final int[][] SCISSOR_STACK = new int[8][4];
+    private static final int[] SCISSOR_SCRATCH = new int[4];
     private static int scissorDepth;
+    private static volatile int textCacheEpoch;
 
     private GuiDraw() {
     }
@@ -84,14 +91,47 @@ public final class GuiDraw {
     public static void clearTextCaches() {
         WRAP_CACHE.clear();
         TRIM_CACHE.clear();
+        textCacheEpoch++;
+    }
+
+    /** Bumped whenever font/atlas/language caches clear so widget-level text caches also refresh. */
+    public static int textCacheEpoch() {
+        return textCacheEpoch;
+    }
+
+    /** Current SKYLLA scissor nesting depth (always 0 outside {@link #withScissor}). */
+    public static int activeScissorDepth() {
+        return scissorDepth;
     }
 
     /**
-     * Runs {@code body} inside a scissor rectangle only when it has positive area; MC's scissor breaks
-     * on zero/inverted rectangles. Flushes pending direct-buffer vertices at BOTH scissor boundaries
-     * because 1.20.1 {@code GuiGraphics.applyScissor} only calls {@code flushIfManaged()} (a no-op in
-     * normal screens/HUD) — without this, pending batched quads would be drawn under the wrong scissor.
-     * Nested calls intersect with the enclosing scissor and restore it on exit.
+     * Emergency fail-safe: if an unexpected failure ever escaped mid-scissor, flush &amp; pop every
+     * SKYLLA-owned scissor scope in LIFO order so global GL scissor can never leak into world rendering.
+     * No-op on the normal balanced path.
+     */
+    public static void unwindScissor(final GuiGraphics g) {
+        if (scissorDepth <= 0) {
+            scissorDepth = 0;
+            return;
+        }
+        g.flush();
+        while (scissorDepth > 0) {
+            scissorDepth--;
+            g.disableScissor();
+        }
+    }
+
+    /**
+     * Runs {@code body} inside a positive-area scissor rectangle, transformed by the current pose and
+     * clamped to the GUI window ({@link ScissorMath}). Flushes pending direct-buffer vertices at BOTH
+     * scissor boundaries because 1.20.1 {@code GuiGraphics.applyScissor} only calls
+     * {@code flushIfManaged()} (a no-op for unmanaged direct buffer emission).
+     *
+     * <p>Every push has exactly ONE matching {@link GuiGraphics#disableScissor()} pop in {@code finally},
+     * including nested scopes: vanilla's ScissorStack restores the enclosing parent on pop (or disables
+     * scissor at the root). Re-enabling the parent on nested exit previously pushed a duplicate entry
+     * intersected with the child, so the root pop left GL scissor stuck on the minimap box — clipping
+     * world clear, widgets, popovers, and later frames into a corner.</p>
      */
     public static void withScissor(
             final GuiGraphics g,
@@ -100,36 +140,52 @@ public final class GuiDraw {
             final int x1,
             final int y1,
             final Runnable body) {
-        int ex0 = x0, ey0 = y0, ex1 = x1, ey1 = y1;
-        if (scissorDepth > 0) {
-            int[] parent = SCISSOR_STACK[scissorDepth - 1];
-            ex0 = Math.max(ex0, parent[0]);
-            ey0 = Math.max(ey0, parent[1]);
-            ex1 = Math.min(ex1, parent[2]);
-            ey1 = Math.min(ey1, parent[3]);
+        if (body == null) {
+            return;
         }
-        if (ex1 <= ex0 || ey1 <= ey0) {
-            return; // Fully clipped: nothing inside body can contribute visible pixels.
+        Minecraft mc = Minecraft.getInstance();
+        if (mc == null || mc.getWindow() == null) {
+            return;
         }
+        int maxW = mc.getWindow().getGuiScaledWidth();
+        int maxH = mc.getWindow().getGuiScaledHeight();
+        Matrix4f pose = g.pose().last().pose();
+        int[] rect = SCISSOR_SCRATCH;
+        if (!ScissorMath.transformedBounds(
+                x0, y0, x1, y1,
+                pose.m00(), pose.m01(), pose.m10(), pose.m11(), pose.m30(), pose.m31(),
+                maxW, maxH, rect)) {
+            return; // Degenerate, non-finite, or completely outside the window: draw nothing.
+        }
+        int depth = scissorDepth;
+        if (depth > 0 && depth <= SCISSOR_STACK.length) {
+            int[] parent = SCISSOR_STACK[depth - 1];
+            if (!ScissorMath.intersectInPlace(rect, parent[0], parent[1], parent[2], parent[3])) {
+                return; // Fully clipped by enclosing scissor: nothing inside body can contribute.
+            }
+        }
+        int ex0 = rect[0], ey0 = rect[1], ex1 = rect[2], ey1 = rect[3];
         g.flush();
-        int depth = Math.min(scissorDepth, SCISSOR_STACK.length - 1);
-        int[] slot = SCISSOR_STACK[depth];
-        slot[0] = ex0;
-        slot[1] = ey0;
-        slot[2] = ex1;
-        slot[3] = ey1;
+        if (depth < SCISSOR_STACK.length) {
+            int[] slot = SCISSOR_STACK[depth];
+            slot[0] = ex0;
+            slot[1] = ey0;
+            slot[2] = ex1;
+            slot[3] = ey1;
+        }
         scissorDepth = depth + 1;
         g.enableScissor(ex0, ey0, ex1, ey1);
         try {
             body.run();
         } finally {
             g.flush();
-            scissorDepth = depth;
-            if (depth == 0) {
+            while (scissorDepth > depth + 1) {
+                scissorDepth--;
                 g.disableScissor();
-            } else {
-                int[] parent = SCISSOR_STACK[depth - 1];
-                g.enableScissor(parent[0], parent[1], parent[2], parent[3]);
+            }
+            if (scissorDepth == depth + 1) {
+                scissorDepth = depth;
+                g.disableScissor();
             }
         }
     }
@@ -176,7 +232,8 @@ public final class GuiDraw {
             final GuiGraphics g,
             final float x, final float y, final float w, final float h,
             final float stroke, final int argb) {
-        if (w <= 0.0F || h <= 0.0F || stroke <= 0.0F || (argb >>> 24) == 0) {
+        if (!(w > 0.0F) || !(h > 0.0F) || !(stroke > 0.0F) || (argb >>> 24) == 0
+                || !Float.isFinite(x + y + w + h + stroke)) {
             return;
         }
         VertexConsumer vc = g.bufferSource().getBuffer(SkyllaRenderTypes.SOLID);
@@ -200,7 +257,7 @@ public final class GuiDraw {
             final GuiGraphics g,
             final float x0, final float y0, final float x1, final float y1,
             final int argb) {
-        if ((argb >>> 24) == 0) {
+        if ((argb >>> 24) == 0 || !Float.isFinite(x0 + y0 + x1 + y1)) {
             return;
         }
         solidQuadInto(g.bufferSource().getBuffer(SkyllaRenderTypes.SOLID), g.pose().last().pose(),
@@ -226,7 +283,7 @@ public final class GuiDraw {
             final GuiGraphics g,
             final float x0, final float y0, final float x1, final float y1,
             final int topArgb, final int bottomArgb) {
-        if (((topArgb | bottomArgb) >>> 24) == 0) {
+        if (((topArgb | bottomArgb) >>> 24) == 0 || !Float.isFinite(x0 + y0 + x1 + y1)) {
             return;
         }
         VertexConsumer vc = g.bufferSource().getBuffer(SkyllaRenderTypes.SOLID);
@@ -244,7 +301,8 @@ public final class GuiDraw {
             final float x0, final float y0, final float x1, final float y1,
             final float u0, final float v0, final float u1, final float v1,
             final int argb) {
-        if ((argb >>> 24) == 0) {
+        if ((argb >>> 24) == 0 || !Float.isFinite(x0 + y0 + x1 + y1)
+                || !Float.isFinite(u0 + v0 + u1 + v1)) {
             return;
         }
         VertexConsumer vc = g.bufferSource().getBuffer(renderType);
@@ -268,7 +326,8 @@ public final class GuiDraw {
             final double angleRad,
             final float u0, final float v0, final float u1, final float v1,
             final int argb) {
-        if ((argb >>> 24) == 0 || halfW <= 0.01F || halfH <= 0.01F) {
+        if ((argb >>> 24) == 0 || !(halfW > 0.01F) || !(halfH > 0.01F)
+                || !Float.isFinite(cx + cy + halfW + halfH) || !Double.isFinite(angleRad)) {
             return;
         }
         float c = fastCos(angleRad);
@@ -324,7 +383,7 @@ public final class GuiDraw {
             final float centerY,
             final float diameter,
             final int argb) {
-        if (diameter <= 0.05F || (argb >>> 24) == 0) {
+        if (!(diameter > 0.05F) || !Float.isFinite(centerX + centerY + diameter) || (argb >>> 24) == 0) {
             return;
         }
         float h = diameter * 0.5F;
@@ -339,7 +398,7 @@ public final class GuiDraw {
             final float centerY,
             final float diameter,
             final int argb) {
-        if (diameter <= 0.05F || (argb >>> 24) == 0) {
+        if (!(diameter > 0.05F) || !Float.isFinite(centerX + centerY + diameter) || (argb >>> 24) == 0) {
             return;
         }
         float h = diameter * 0.5F;
@@ -366,7 +425,8 @@ public final class GuiDraw {
             final GuiGraphics g, final ResourceLocation texture,
             final float cx, final float cy, final float diameter,
             final double angleRad, final int argb) {
-        if (diameter <= 0.05F || (argb >>> 24) == 0) {
+        if (!(diameter > 0.05F) || !Float.isFinite(centerX + centerY + diameter)
+                || !Double.isFinite(angleRad) || (argb >>> 24) == 0) {
             return;
         }
         float h = diameter * 0.5F;
@@ -409,7 +469,8 @@ public final class GuiDraw {
             final float thickness,
             final int color0, final int color1) {
         float half = thickness * 0.5F;
-        if (half <= 0.005F || ((color0 | color1) >>> 24) == 0) {
+        if (!(half > 0.005F) || ((color0 | color1) >>> 24) == 0
+                || !Float.isFinite(x0 + y0 + x1 + y1 + half)) {
             return;
         }
         float dx = x1 - x0;
@@ -441,7 +502,8 @@ public final class GuiDraw {
         float dy = y1 - y0;
         float len = (float) Math.sqrt(dx * dx + dy * dy);
         float period = dash + gap;
-        if (len < 0.01F || period <= 0.01F) {
+        if (!Float.isFinite(len) || len < 0.01F || !Float.isFinite(period) || period <= 0.01F
+                || !Float.isFinite(phase) || len / period > 4096.0F) {
             return;
         }
         float ux = dx / len;
@@ -472,7 +534,8 @@ public final class GuiDraw {
             final boolean dashed,
             final float dashPhase) {
         float approxLen = (float) (Math.hypot(cx - x0, cy - y0) + Math.hypot(x1 - cx, y1 - cy));
-        if (approxLen < 0.5F || (color >>> 24) == 0) {
+        if (!Float.isFinite(approxLen) || approxLen < 0.5F || (color >>> 24) == 0
+                || !Float.isFinite(thickness) || !Float.isFinite(dashPhase)) {
             return 0;
         }
         int segments = Math.max(3, Math.min(40, (int) Math.ceil(approxLen / (thickness > 1.8F ? 10.0F : 14.0F))));
@@ -524,7 +587,8 @@ public final class GuiDraw {
     public static void polyline(
             final GuiGraphics g, final float[] xs, final float[] ys, final int count,
             final float thickness, final int color) {
-        if (count < 2 || (color >>> 24) == 0 || thickness <= 0.01F) {
+        if (count < 2 || count > xs.length || count > ys.length || (color >>> 24) == 0
+                || !(thickness > 0.01F) || !Float.isFinite(thickness)) {
             return;
         }
         float half = thickness * 0.5F;
@@ -536,7 +600,7 @@ public final class GuiDraw {
             float x1 = xs[i + 1], y1 = ys[i + 1];
             float dx = x1 - x0, dy = y1 - y0;
             float len = (float) Math.sqrt(dx * dx + dy * dy);
-            if (len < 1.0E-4F) {
+            if (!Float.isFinite(len) || len < 1.0E-4F) {
                 continue;
             }
             float segNx = -dy / len * half;
@@ -578,7 +642,9 @@ public final class GuiDraw {
             final int segments,
             final float thickness,
             final int color) {
-        if (radius <= 0.25F || segments < 1 || (color >>> 24) == 0) {
+        if (!(radius > 0.25F) || !Float.isFinite(radius) || !Float.isFinite(cx + cy)
+                || !Double.isFinite(startRad) || !Double.isFinite(endRad)
+                || segments < 1 || (color >>> 24) == 0) {
             return;
         }
         int n = Math.min(segments, POLY_X.length - 1);
@@ -598,7 +664,8 @@ public final class GuiDraw {
             final float radius,
             final float thickness,
             final int color) {
-        if (radius <= 0.5F || (color >>> 24) == 0 || thickness <= 0.01F) {
+        if (!(radius > 0.5F) || (color >>> 24) == 0 || !(thickness > 0.01F)
+                || !Float.isFinite(cx + cy + radius + thickness)) {
             return;
         }
         float half = thickness * 0.5F;
@@ -623,7 +690,7 @@ public final class GuiDraw {
             final float cx, final float cy,
             final float radius,
             final int color) {
-        if (radius < 0.5F || (color >>> 24) == 0) {
+        if (!(radius >= 0.5F) || (color >>> 24) == 0 || !Float.isFinite(cx + cy + radius)) {
             return;
         }
         float cut = radius * OCT_CUT_RATIO;

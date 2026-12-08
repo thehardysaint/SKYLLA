@@ -1014,3 +1014,50 @@ works without weakening any server-authoritative gameplay/economy rule.
   **`skylla-v0.2.4-constellation.png` (1,379,085 B)**. Live release body matches
   `releases/v0.2.4/release-notes.md` with the versioned poster embed at
   `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.4`.
+
+### 2026-12-06 — v0.2.5 Full-Screen Scissor & Render-State Stability Hotfix
+
+- **User regression report on v0.2.4:** opening the mod's HUD/interface (`L`) made the UI appear in the bottom-left /
+  lower corner of the screen and froze the entire game, persisting after menu close.
+- **Root cause (confirmed by call-graph trace):** default constellation view (`!listMode && viewport.w() >= 260 &&
+  viewport.h() >= 140`) nests `SkillTreeView.renderCanvas` `GuiDraw.withScissor(viewport)` (`:1028`) around
+  `renderChromeBackplates` (`:1933`) → `renderMinimapBackplates` (`:1953` / `:2011`) **on frame 1**.
+  `GuiDraw.withScissor` nested exit called `g.enableScissor(parent)` instead of popping the child. In MC 1.20.1,
+  `GuiGraphics.enableScissor` **pushes** an intersection onto `ScissorStack` while `disableScissor` **pops** one entry
+  (restoring remaining top or disabling GL scissor when empty). Re-pushing parent produced `parent ∩ child = minimap`;
+  the single outer `disableScissor()` popped only that duplicate and left **global `RenderSystem` / GL scissor enabled
+  on the minimap rect**, while `GuiDraw.scissorDepth` returned to `0`. GL scissor is bottom-left-origin and clips
+  `glClear` as well as world & GUI geometry: everything outside the box stopped updating on its last frame, later
+  popovers/footers clipped away, and closing the screen never disabled GL scissor. Headless dedicated-server GameTests
+  never exercise `GuiGraphics`/OpenGL, and v0.2.4 only reduced CPU/overdraw without touching `GuiDraw`. Secondary flaws:
+  `Math.min(scissorDepth, 7)` overwrote slot 7 past 8 levels, and raw GUI-int coords ignored pose translations.
+- **Scissor fix:**
+  - `GuiDraw.withScissor` now performs a strict **1:1 `enableScissor` / `disableScissor`** pair with the single pop in
+    `finally` (plus defensive over-depth unwind); local `SCISSOR_STACK` is used only for conservative empty culling.
+  - New client-import-free `client/ScissorMath.java` (`transformedBounds` / `bounds` / `intersectInPlace`) transforms all
+    four local corners through JOML 2D affine pose (`m00,m01,m10,m11,m30,m31`), rounds **outward** (`floor`/`ceil`),
+    clamps to `[0, guiW]×[0, guiH]` without int overflow, normalizes inverted corners, and rejects zero-area, minimized,
+    off-screen, `NaN`/`Infinity`, or overflowing-corner inputs before touching GL.
+  - `GuiDraw.unwindScissor(g)` fail-safe runs in `RuneMenuScreen.render` `finally` and on caught HUD errors;
+    `RuneMenuScreen.init` clamps shell/content rect sizes to `>= 0`.
+  - `tools/check_static.py` registers `ScissorMath.java` in `pure_math_files` and enforces: no raw
+    `enableScissor`/`disableScissor` outside `GuiDraw`, exactly one `enableScissor` call in `GuiDraw`, and zero
+    `enableScissor` calls inside any `finally` block.
+- **Additional hardening:**
+  - `SkyllaHudOverlay.drawChip` → finite `px/py/scale/alphaScale/pulse/fraction` guards + `try/finally popPose()`
+    around `drawChipLocal`; `onRenderOverlay` delegates to `renderOverlay` inside a `try/catch (RuntimeException)` that
+    unwinds scissor state and logs **at most once per 10 s** (prevents Forge's per-frame uncaught-listener stack-trace
+    storm from locking up the client if another HUD mod causes an unexpected runtime failure).
+  - `SellView` 2× item pose wrapped in `try/finally popPose()`; `GuiDraw` quad/gradient/outline/thickLine/polyline/bezier/
+    dashedLine/arc/octagon/glow entry points guard `NaN`/`Infinity` (and runaway dash counts) before `BufferBuilder`.
+  - `UiClock.ensureActiveForScreen()` invoked from `RuneMenuScreen.render` advances only when `onFrameStart` has not run
+    within 100 ms (F1 / canceled `RenderGuiEvent.Pre`); `RuneMenuButton` invalidates label caches via
+    `GuiDraw.textCacheEpoch()` bumped by `clearTextCaches()`.
+- **Tests & gates:** 67 → **68** GameTests (`v25_scissor_math_pose_bounds_intersection_and_nesting_balance` in
+  `SkyllaGameTests`, FQ `java.util.*`): identity/inverted rects, translations, positive/negative scales × rotations with
+  4-corner containment & tightness, exact 45° `±10√2 → ±15` AABB, window clamps, off-screen/minimized skips, NaN/Inf &
+  corner-overflow rejection, `Integer.MIN_VALUE..MAX_VALUE` clamp, disjoint normalized intersection, 2,000-frame
+  vanilla-`ScissorStack`-model push/pop balance ending empty with GL scissor OFF each frame, and reproduction of the
+  pre-v0.2.5 leaked-minimap state when parent is re-pushed. `build.yml` / `release.yml` `--expected 68`;
+  `verify_release_jar.py` requires `ScissorMath.class`. Protocol `"7"` / schema `2` / balance unchanged.
+- **Static gate:** `python3 tools/check_static.py` passes (`122 Java classes`).

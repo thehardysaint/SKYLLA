@@ -9,6 +9,7 @@ import com.hardysaint.skylla.client.ClientEconomySnapshot;
 import com.hardysaint.skylla.client.ClientRuneSnapshot;
 import com.hardysaint.skylla.client.ClientRuneStatusCache;
 import com.hardysaint.skylla.client.HudLayoutMath;
+import com.hardysaint.skylla.client.ScissorMath;
 import com.hardysaint.skylla.client.HudStatusMath;
 import com.hardysaint.skylla.client.RuneAtlasMath;
 import com.hardysaint.skylla.client.RuneLiveStatus;
@@ -3417,6 +3418,147 @@ public final class SkyllaGameTests {
             helper.assertTrue(mask == bits && Integer.bitCount(mask) == enabled && enabled <= 3,
                     "kindMask popcount must equal preview ID fill count for bits=" + bits);
         }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
+    public static void v25_scissor_math_pose_bounds_intersection_and_nesting_balance(final GameTestHelper helper) {
+        int[] out = new int[4];
+        int w = 854;
+        int h = 480;
+
+        // Identity & inverted-corner normalization.
+        helper.assertTrue(ScissorMath.bounds(16, 60, 838, 462, w, h, out)
+                        && out[0] == 16 && out[1] == 60 && out[2] == 838 && out[3] == 462,
+                "Identity scissor bounds must pass through unchanged");
+        helper.assertTrue(ScissorMath.bounds(838, 462, 16, 60, w, h, out)
+                        && out[0] == 16 && out[1] == 60 && out[2] == 838 && out[3] == 462,
+                "Inverted scissor corners must normalize like GuiDraw.rect");
+
+        // Entrance translations (view switch contentDy=5, popover slideDy=6, fractional HUD spring offsets)
+        // round OUTWARD so no transformed edge pixel is ever clipped.
+        helper.assertTrue(ScissorMath.transformedBounds(10, 20, 110, 70,
+                        1.0D, 0.0D, 0.0D, 1.0D, 0.0D, 5.0D, w, h, out)
+                        && out[0] == 10 && out[1] == 25 && out[2] == 110 && out[3] == 75,
+                "Pose Y translation must shift scissor bounds exactly");
+        double c = Math.cos(0.61D), sn = Math.sin(0.61D);
+        for (double sc : new double[]{-1.25D, 0.75D, 1.0D, 1.5D, 2.0D}) {
+            for (double rot : new double[]{0.0D, 0.61D, Math.PI / 4.0D, -1.2D}) {
+                double rc = Math.cos(rot), rs = Math.sin(rot);
+                // Column-major affine: rotation * scale + fractional translation.
+                double m00 = rc * sc, m01 = rs * sc;
+                double m10 = -rs * sc, m11 = rc * sc;
+                double tx = 120.37D, ty = 95.63D;
+                helper.assertTrue(ScissorMath.transformedBounds(-12.4D, -8.2D, 34.6D, 22.9D,
+                                m00, m01, m10, m11, tx, ty, w, h, out),
+                        "On-screen transformed rect must produce positive scissor area");
+                double[] xs = {-12.4D, -12.4D, 34.6D, 34.6D};
+                double[] ys = {-8.2D, 22.9D, 22.9D, -8.2D};
+                for (int k = 0; k < 4; k++) {
+                    double px = m00 * xs[k] + m10 * ys[k] + tx;
+                    double py = m01 * xs[k] + m11 * ys[k] + ty;
+                    helper.assertTrue(px >= out[0] && px <= out[2] && py >= out[1] && py <= out[3],
+                            "Outward-rounded scissor AABB must contain every transformed corner");
+                }
+                helper.assertTrue(out[0] >= 0 && out[1] >= 0 && out[2] <= w && out[3] <= h
+                                && out[2] - out[0] <= Math.ceil(47.0D * Math.abs(sc)) + 2
+                                && out[3] - out[1] <= Math.ceil(47.0D * Math.abs(sc)) + 2,
+                        "Scissor AABB must stay tight within window bounds");
+            }
+        }
+        // 45-degree square of half-side 10 has exact circumscribed half-extent 10*sqrt(2) ≈ 14.142 -> +/-15.
+        double d45 = Math.PI / 4.0D;
+        helper.assertTrue(ScissorMath.transformedBounds(-10, -10, 10, 10,
+                        Math.cos(d45), Math.sin(d45), -Math.sin(d45), Math.cos(d45), 200, 200, w, h, out)
+                        && out[0] == 185 && out[1] == 185 && out[2] == 215 && out[3] == 215,
+                "45-degree rotated square scissor AABB must use outward floor/ceil around +/-10*sqrt(2)");
+        helper.assertTrue(Math.abs(c) < 1.0D && Math.abs(sn) < 1.0D, "sanity");
+
+        // Window clamping: partial overlap clamps to [0,w]x[0,h]; fully off-screen & minimized windows skip.
+        helper.assertTrue(ScissorMath.bounds(-20, -10, 25, 30, w, h, out)
+                        && out[0] == 0 && out[1] == 0 && out[2] == 25 && out[3] == 30,
+                "Partially off-screen scissor must clamp to window origin");
+        helper.assertTrue(!ScissorMath.bounds(-50, 10, -1, 30, w, h, out)
+                        && !ScissorMath.bounds(10, h + 1, 30, h + 40, w, h, out)
+                        && !ScissorMath.bounds(w + 5, 10, w + 40, 30, w, h, out),
+                "Fully off-screen scissors must be skipped without touching GL state");
+        helper.assertTrue(ScissorMath.bounds(-100, -100, w + 100, h + 100, w, h, out)
+                        && out[0] == 0 && out[1] == 0 && out[2] == w && out[3] == h,
+                "Oversized scissor must clamp to full GUI window");
+        helper.assertTrue(!ScissorMath.bounds(10, 10, 50, 50, 0, h, out)
+                        && out[0] == 0 && out[2] == 0
+                        && !ScissorMath.bounds(10, 10, 50, 50, w, -1, out)
+                        && !ScissorMath.bounds(10, 10, 10, 50, w, h, out),
+                "Minimized windows and zero-area rects must never enable a 0x0 GL scissor");
+
+        // Non-finite inputs & int extremes: reject NaN/Infinity (including 0*Infinity -> NaN corner), no overflow.
+        helper.assertTrue(!ScissorMath.bounds(Double.NaN, 10, 50, 50, w, h, out)
+                        && !ScissorMath.bounds(10, 10, Double.POSITIVE_INFINITY, 50, w, h, out)
+                        && !ScissorMath.transformedBounds(10, 10, 50, 50,
+                        0.0D, 0.0D, 0.0D, 1.0D, Double.POSITIVE_INFINITY, 0.0D, w, h, out)
+                        && !ScissorMath.transformedBounds(10, 10, 50, 50,
+                        1.0D, Double.NaN, 0.0D, 1.0D, 0.0D, 0.0D, w, h, out)
+                        && !ScissorMath.transformedBounds(10, 10, 50, 50,
+                        1.0E308, 0.0D, 0.0D, 1.0D, 1.0E308, 0.0D, w, h, out),
+                "Non-finite coordinates, matrix terms, or overflowed corners must be rejected safely");
+        helper.assertTrue(ScissorMath.bounds(Integer.MIN_VALUE, Integer.MIN_VALUE,
+                        Integer.MAX_VALUE, Integer.MAX_VALUE, w, h, out)
+                        && out[0] == 0 && out[1] == 0 && out[2] == w && out[3] == h,
+                "Extreme int rectangles must clamp without int overflow");
+
+        // Intersection: child (minimap) intersects canvas; parent snapshot remains untouched; disjoint -> empty.
+        int[] canvas = {16, 60, 838, 462};
+        int[] child = {720, 370, 834, 458};
+        helper.assertTrue(ScissorMath.intersectInPlace(child, canvas[0], canvas[1], canvas[2], canvas[3])
+                        && child[0] == 720 && child[1] == 370 && child[2] == 834 && child[3] == 458
+                        && canvas[0] == 16 && canvas[1] == 60 && canvas[2] == 838 && canvas[3] == 462,
+                "Nested minimap intersection must not mutate parent scissor");
+        int[] disjoint = {520, 30, 838, 200};
+        helper.assertTrue(!ScissorMath.intersectInPlace(disjoint, 720, 370, 834, 458)
+                        && disjoint[2] >= disjoint[0] && disjoint[3] >= disjoint[1],
+                "Disjoint popover-vs-minimap intersection must report empty with normalized coordinates");
+
+        // Vanilla 1.20.1 ScissorStack model: push(rect) intersects with peek(); pop() restores new peek()
+        // or disables GL scissor when empty. Strict 1:1 push/pop survives thousands of nested canvas->minimap
+        // frames with depth 0 & scissor OFF after every frame; the old re-enable-parent exit left child active.
+        java.util.ArrayDeque<int[]> vanillaStack = new java.util.ArrayDeque<>();
+        int[] activeGl = null;
+        for (int frame = 0; frame < 2_000; frame++) {
+            int dy = frame % 6; // view-switch entrance translation varying per frame
+            int[] outer = {16, 60 + dy, 838, 462 + dy};
+            int[] inner = {720, 370 + dy, 834, 458 + dy};
+            vanillaStack.push(outer.clone());
+            activeGl = outer.clone();
+            int[] effInner = inner.clone();
+            helper.assertTrue(ScissorMath.intersectInPlace(effInner, outer[0], outer[1], outer[2], outer[3]),
+                    "Minimap must intersect canvas on every frame");
+            vanillaStack.push(effInner);
+            activeGl = effInner.clone();
+            // Child exit: ONE pop restores exact parent (canvas), not parent-intersected-with-child.
+            vanillaStack.pop();
+            activeGl = vanillaStack.peek();
+            helper.assertTrue(activeGl != null && java.util.Arrays.equals(activeGl, outer),
+                    "Child scissor pop must restore exact canvas rect on frame " + frame);
+            // Root exit: ONE pop empties stack & disables GL scissor so world clear/render is never clipped.
+            vanillaStack.pop();
+            activeGl = vanillaStack.peek();
+            helper.assertTrue(activeGl == null && vanillaStack.isEmpty(),
+                    "Root scissor pop must disable GL scissor after every frame (frame " + frame + ")");
+        }
+        helper.assertTrue(activeGl == null && vanillaStack.isEmpty(), "Scissor stack must end completely empty");
+
+        // Document the exact pre-v0.2.5 failure mode this guards against: re-pushing parent on nested exit
+        // intersects parent with the child top (minimap), so the single root pop leaves minimap scissor ON.
+        vanillaStack.push(new int[]{16, 60, 838, 462});
+        vanillaStack.push(new int[]{720, 370, 834, 458});
+        int[] buggyRestore = {16, 60, 838, 462};
+        ScissorMath.intersectInPlace(buggyRestore, 720, 370, 834, 458);
+        vanillaStack.push(buggyRestore);
+        vanillaStack.pop(); // old root 'disableScissor()' popped only one entry
+        int[] leaked = vanillaStack.peek();
+        helper.assertTrue(leaked != null && java.util.Arrays.equals(leaked, new int[]{720, 370, 834, 458}),
+                "Regression model must reproduce old leaked-minimap-scissor failure when parent is re-pushed");
+        vanillaStack.clear();
         helper.succeed();
     }
 }
