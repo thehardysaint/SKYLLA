@@ -115,9 +115,29 @@ public final class SkyllaHudOverlay {
         return ClientLang.tr(compact ? "gui.skylla.hud.rage.short" : "gui.skylla.hud.rage");
     }
 
+    private static long lastOverlayErrorMs = -20_000L;
+
     @SubscribeEvent
     public static void onRenderOverlay(final RenderGuiOverlayEvent.Post event) {
-        if (!VanillaGuiOverlay.HOTBAR.id().equals(event.getOverlay().id()) || !SkyllaClientConfig.hudEnabled()) {
+        if (!VanillaGuiOverlay.HOTBAR.id().equals(event.getOverlay().id())) {
+            return;
+        }
+        try {
+            renderOverlay(event);
+        } catch (RuntimeException ex) {
+            // Forge logs uncaught overlay-listener exceptions EVERY frame (hundreds of stack traces/s),
+            // which itself freezes the client. Restore any scissor state & log at most once per 10s.
+            GuiDraw.unwindScissor(event.getGuiGraphics());
+            long nowMs = Util.getMillis();
+            if (nowMs - lastOverlayErrorMs >= 10_000L || nowMs < lastOverlayErrorMs) {
+                lastOverlayErrorMs = nowMs;
+                Skylla.LOGGER.error("SKYLLA ability HUD render error (throttled to 1/10s)", ex);
+            }
+        }
+    }
+
+    private static void renderOverlay(final RenderGuiOverlayEvent.Post event) {
+        if (!SkyllaClientConfig.hudEnabled()) {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
@@ -438,13 +458,34 @@ public final class SkyllaHudOverlay {
             final float alphaScale,
             final float pulse,
             final ChipStyle style) {
-        if (alphaScale <= 0.01F) {
+        if (!(alphaScale > 0.01F) || !Float.isFinite(alphaScale)
+                || !(scale > 0.05F) || scale > 4.0F || !Float.isFinite(px + py + scale + pulse)
+                || !Double.isFinite(fraction)) {
             return;
         }
         g.pose().pushPose();
-        g.pose().translate(px, py, 0.0F);
-        g.pose().scale(scale, scale, 1.0F);
+        try {
+            g.pose().translate(px, py, 0.0F);
+            g.pose().scale(scale, scale, 1.0F);
+            drawChipLocal(g, font, icon, label, scale, compact, minimal, color, fraction, alphaScale, pulse, style);
+        } finally {
+            g.pose().popPose();
+        }
+    }
 
+    private static void drawChipLocal(
+            final GuiGraphics g,
+            final Font font,
+            @Nullable final ResourceLocation icon,
+            final String label,
+            final float scale,
+            final boolean compact,
+            final boolean minimal,
+            final int color,
+            final double fraction,
+            final float alphaScale,
+            final float pulse,
+            final ChipStyle style) {
         int chipW = compact ? COMPACT_S : minimal ? MINI_W : FULL_W;
         int chipH = compact ? COMPACT_S : FULL_H;
         int scaledColor = RuneTheme.scaleAlpha(color, alphaScale);
@@ -521,7 +562,6 @@ public final class SkyllaHudOverlay {
                 drawHudText(g, font, label, tx, 15, tw + 1, scaledColor, style.textShadow() || !hasChrome);
             }
         }
-        g.pose().popPose();
     }
 
     private static void drawHudText(

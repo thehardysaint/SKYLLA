@@ -11,16 +11,42 @@ combat, advancements, **Sealed Rune Tomes** hidden in structure chests, and ques
 **Rune Chests**. All progression is per-player, persistent, and server-authoritative for multiplayer and
 dedicated servers.
 
-## Current Release — v0.2.4 (Zero-Freeze Rune Menu & HUD Performance Hotfix)
+## Current Release — v0.2.5 (Full-Screen Scissor & Render-State Stability Hotfix)
 
-Artifact: **[`skylla-0.2.4-forge-1.20.1.jar`](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.4)**
+Artifact: **[`skylla-0.2.5-forge-1.20.1.jar`](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.5)**
 (+ `.sha256` and 3200×1800 constellation poster; install on both client and server for multiplayer;
-network protocol **`7`**, profile schema **`2`** — drop-in compatible with v0.2.1/v0.2.2/v0.2.3 saves, configs,
+network protocol **`7`**, profile schema **`2`** — drop-in compatible with v0.2.1–v0.2.4 saves, configs,
 tomes, and datapacks; v0.2.0 and older use protocol `6` and cannot cross-connect). Existing v0.2.0 profiles
 and Sealed Rune tomes still migrate automatically to the matching leveled tier (schema `2`): Stoneguard → II,
 Execution → II, Bloodrush → III, Aegis → III, Shura → V, Lifesteal → I.
 
-**What v0.2.4 fixes** (client performance; no gameplay balance changes):
+> **Upgrading from v0.2.4 or older:** fully close Minecraft, **delete every older SKYLLA jar** from `mods/`,
+> drop in `skylla-0.2.5-forge-1.20.1.jar` (verify against `.sha256`), and launch. A leaked OpenGL scissor state
+> from an older build only clears on client restart; all saves/configs/datapacks carry over unchanged.
+
+**What v0.2.5 fixes** (client render state & stability; includes all v0.2.4 work; zero gameplay balance changes):
+- **Bottom-left corner / whole-screen freeze on opening `L` fixed at the root:** on normal windows the constellation
+  minimap renders inside the canvas scissor on frame 1. Nested `GuiDraw.withScissor` previously called
+  `enableScissor(parent)` on exit — pushing `parent ∩ child = minimap` onto 1.20.1's `ScissorStack` — so the outer
+  `disableScissor()` landed back on the minimap and left **global OpenGL scissor enabled**. Because GL scissor has a
+  bottom-left origin and clips `glClear` as well as world/GUI draws, everything outside that small box froze on the
+  last frame, popovers/footers clipped away, and closing the menu did not recover. `withScissor` now pairs every
+  push with **exactly one `disableScissor()` pop** in `finally` (vanilla restores the parent on pop).
+- **Pose-exact, overflow-safe clipping (`ScissorMath`):** local scissor rects are transformed through all four
+  corners of the current affine GUI pose (view-switch `contentDy`, popover `slideDy`, HUD scale, modded transforms),
+  rounded outward (`floor`/`ceil`), and clamped to `[0, guiWidth] × [0, guiHeight]`; empty, off-screen, minimized,
+  or `NaN`/`Infinity` rects skip drawing without touching GL state.
+- **Render-state fail-safes:** `RuneMenuScreen.render` always runs `GuiDraw.unwindScissor(g)` in `finally`; HUD chip
+  and Sell-view item poses use `try/finally { popPose(); }`; `GuiDraw` primitives and dashed paths reject non-finite
+  coordinates/runaway dash counts before they reach `BufferBuilder`; shell/content rects clamp to `≥ 0` on tiny windows.
+- **No per-frame exception-storm lockup:** the HUD overlay listener runs behind an error boundary that restores
+  scissor state and logs at most once per 10 s; `UiClock.ensureActiveForScreen()` covers F1 / canceled GUI-Pre
+  frames; `RuneMenuButton` refreshes cached labels on `GuiDraw.textCacheEpoch()`.
+- **Regression gates:** `tools/check_static.py` enforces a single scissor choke point (no raw scissor calls outside
+  `GuiDraw`, no `enableScissor` in `finally`); **68/68 GameTests** add `ScissorMath` affine/NaN/extreme-int bounds plus
+  a 2,000-frame nested canvas→minimap balance check and a model reproducing the old leaked-minimap failure.
+
+**Highlights from v0.2.4** (retained in full; no gameplay balance changes):
 - **Instant Rune Menu (`L`) open:** `SkillTreeGraphCache` builds and relaxes the 129-node constellation once per
   rules snapshot instead of twice per open; category chips use O(1) graph-hub lookups instead of 8 full-catalog
   sorts; `RuneUiStateCache` reuses immutable per-snapshot presentation tables across menu opens; atlas-validated
@@ -35,7 +61,6 @@ Execution → II, Bloodrush → III, Aegis → III, Shura → V, Lifesteal → I
   size/UVs preserved for every visible sprite.
 - **Coalesced settings saves:** continuous steppers/wheel/HUD-drag edits apply live in memory and coalesce
   `skylla-client.toml` writes behind a 250 ms quiet window, flushing on drag release, popover/menu close, and logout.
-- **67/67 GameTests**, adding graph-cache reuse/invalidation and overdraw-culling/lattice/ambient-gating suites.
 
 **Highlights from v0.2.3** (retained in full; no gameplay balance changes):
 - **Transparent, fully adjustable Ability HUD:** chip background/border opacity from **0%–100%** (0% =
@@ -399,8 +424,8 @@ Requires JDK 17 and internet access to Gradle, Forge Maven, and Mojang servers:
 
 ```bash
 python3 tools/check_static.py  # JSON/PNG/atlas/package/import/client-leak/client-config-desync, lang args, item/chest/loot/GLM assets
-./gradlew build                # compiles & reobfuscates build/libs/skylla-0.2.4-forge-1.20.1.jar
-./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 67 SkyllaGameTests
+./gradlew build                # compiles & reobfuscates build/libs/skylla-0.2.5-forge-1.20.1.jar
+./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 68 SkyllaGameTests
 ./gradlew runClient            # launches a dev client
 ./gradlew runServer            # launches a dev dedicated server (accept EULA in run/server)
 ```
@@ -416,7 +441,7 @@ python3 tools/check_static.py  # JSON/PNG/atlas/package/import/client-leak/clien
   reads that tag's actual Java rune/category catalog and datapack chest odds via `git show`, ports
   `SkillTreeGraph` + `SkillTreeEdge` + the 72-step relaxation verbatim, and composites that tag's own pixel-art
   sprites with era-specific framing. Re-render with `pip install Pillow numpy` then
-  `python3 tools/render_release_trees.py --tags v0.2.4` (OFL Cinzel/Inter fonts bundled in `tools/fonts/`);
+  `python3 tools/render_release_trees.py --tags v0.2.5` (OFL Cinzel/Inter fonts bundled in `tools/fonts/`);
   backfill or republish existing releases via the **Release Constellation Art** workflow
   (`.github/workflows/release-art-backfill.yml`).
 

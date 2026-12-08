@@ -64,6 +64,7 @@ def main() -> None:
             "com/hardysaint/skylla/client/ClientLang.class",
             "com/hardysaint/skylla/client/HudLayoutMath.class",
             "com/hardysaint/skylla/client/HudStatusMath.class",
+            "com/hardysaint/skylla/client/ScissorMath.class",
             "com/hardysaint/skylla/client/ClientRuneStatusCache.class",
             "com/hardysaint/skylla/client/UiAnimMath.class",
             "com/hardysaint/skylla/client/UiClock.class",

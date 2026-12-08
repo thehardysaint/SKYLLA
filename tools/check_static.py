@@ -380,6 +380,7 @@ def main() -> int:
     pure_math_files = [
         pathlib.Path("src/main/java/com/hardysaint/skylla/client/HudLayoutMath.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/client/HudStatusMath.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/client/ScissorMath.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/client/UiAnimMath.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/client/RuneAtlasMath.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/client/RuneLiveStatus.java"),
@@ -400,6 +401,23 @@ def main() -> int:
         for imp in re.findall(r"^import\s+([\w.]+);", pure.read_text(encoding="utf-8"), re.MULTILINE):
             if imp.startswith(CLIENT_PREFIXES):
                 errors.append(f"{pure}: pure-math module must not import client-only {imp}")
+
+    # v0.2.5: GL scissor must go through ONE balanced GuiDraw.withScissor choke point. Nested scopes pop
+    # once via disableScissor(); re-pushing a parent in finally leaked GL scissor onto world clear/render.
+    gui_root = pathlib.Path("src/main/java/com/hardysaint/skylla/client")
+    for jf in sorted(gui_root.rglob("*.java")):
+        src = jf.read_text(encoding="utf-8")
+        src_no_comments = re.sub(r"/\*.*?\*/|//[^\n]*", "", src, flags=re.S)
+        enables = len(re.findall(r"\.\s*enableScissor\s*\(", src_no_comments))
+        disables = len(re.findall(r"\.\s*disableScissor\s*\(", src_no_comments))
+        if jf.name != "GuiDraw.java" and (enables or disables):
+            errors.append(f"{jf}: raw enableScissor/disableScissor forbidden outside GuiDraw.withScissor")
+        if jf.name == "GuiDraw.java":
+            if enables != 1:
+                errors.append(f"{jf}: expected exactly 1 enableScissor call (in withScissor), found {enables}")
+            for fin in re.findall(r"\bfinally\s*\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}", src_no_comments, flags=re.S):
+                if re.search(r"\.\s*enableScissor\s*\(", fin):
+                    errors.append(f"{jf}: never re-push enableScissor inside finally (pop only)")
 
     # Unique GameTest method names across the test suite, and CI --expected must match the exact count.
     total_tests = 0

@@ -37,6 +37,18 @@ public final class UiClock {
         }
     }
 
+    /**
+     * Screen-render fallback when HUD GUI events are suppressed (F1 hideGui or another mod cancelling
+     * {@code RenderGuiEvent.Pre}). Normal frames advanced by {@link #onFrameStart()} less than 100 ms ago
+     * are left untouched, so springs never double-step within a frame.
+     */
+    public static void ensureActiveForScreen() {
+        long now = Util.getNanos();
+        if (lastFrameNanos == 0L || now - lastFrameNanos > 100_000_000L) {
+            onFrameStart();
+        }
+    }
+
     /** Clamped frame delta in seconds (or 1.0 when Reduced Motion requests instant settling). */
     public static double dt() {
         return SkyllaClientConfig.reducedMotion() ? 1.0D : frameDt;
