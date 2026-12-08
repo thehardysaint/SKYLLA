@@ -1061,3 +1061,17 @@ works without weakening any server-authoritative gameplay/economy rule.
   pre-v0.2.5 leaked-minimap state when parent is re-pushed. `build.yml` / `release.yml` `--expected 68`;
   `verify_release_jar.py` requires `ScissorMath.class`. Protocol `"7"` / schema `2` / balance unchanged.
 - **Static gate:** `python3 tools/check_static.py` passes (`122 Java classes`).
+- **v0.2.5 CI & publication (verified):**
+  - First PR #18 commit `e8ceb1f` (runs `48068994687` / `48068983682`) failed `:compileJava` on `rotatedGlowAdditive`
+    finite guard referencing `centerX`/`centerY` instead of its `cx`/`cy` parameters; `3400e3c` (`48069281751` /
+    `48069269161`) added the poster & diagonal AABB bound before that identifier fix. Fixed in **`6240107`** (also
+    double-precision dash cursors, `dash > 0` guard, `segLen` finite / 1M-px sanity cap & 8192-step chord budget).
+  - PR #18 `6240107` runs: push Build **`48069536615`** & PR Build **`48069548809`** **SUCCESS** — static checks
+    (`122 Java classes`), clean `skylla-0.2.5-forge-1.20.1.jar` (**1,027,864 B**), **`All 68 required tests passed :)`**.
+  - Merged PR #18 into `main` @ **`25535d01bb972e65c45cf8743eb5897acd2fc7c8`**; main Build **`48070547830`** **SUCCESS**.
+  - Annotated tag **`v0.2.5`** pushed on `25535d0`: tag Build **`48070597745`** **SUCCESS**; Release **`48070597797`**
+    **SUCCESS** — `0.2.5` version/metadata gate, static checks, clean build, **`All 68 required tests passed :)`**,
+    `verify_release_jar.py` hard gate (including `ScissorMath.class`), and all assets **`uploaded`**:
+    `skylla-0.2.5-forge-1.20.1.jar` (**1,027,864 B**), `skylla-0.2.5-forge-1.20.1.jar.sha256` (**100 B**),
+    `skylla-v0.2.5-constellation.png` (**1,373,925 B**). `python3 tools/sync_release_art.py --tags v0.2.5` confirms
+    live release body + poster parity at `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.5`.
