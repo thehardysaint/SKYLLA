@@ -10,10 +10,10 @@ package com.hardysaint.skylla.rune.tree;
  * <p>No {@code net.minecraft.client.*} dependencies; fully testable on a dedicated server.</p>
  */
 public final class TreeCamera {
-    public static final double MIN_ZOOM = 0.12D;
+    public static final double MIN_ZOOM = 0.06D;
     public static final double MAX_ZOOM = 2.40D;
-    public static final double SOFT_RADIUS = 2600.0D;
-    public static final double HARD_RADIUS = 4200.0D;
+    public static final double SOFT_RADIUS = 3600.0D;
+    public static final double HARD_RADIUS = 6000.0D;
     public static final double WHEEL_ZOOM_FACTOR = 1.12D;
     public static final double BUTTON_ZOOM_FACTOR = 1.25D;
 

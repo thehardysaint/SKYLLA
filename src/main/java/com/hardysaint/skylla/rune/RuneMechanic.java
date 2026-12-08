@@ -30,7 +30,23 @@ public enum RuneMechanic {
     TAILWIND(Trigger.ON_DAMAGED, false, LiveKind.COOLDOWN_AND_SURGE),
     OPENER(Trigger.ON_HIT, true, LiveKind.NONE),
     SPELLBLADE(Trigger.ON_HIT, false, LiveKind.NONE),
-    COLOSSUS(Trigger.PASSIVE, false, LiveKind.NONE);
+    COLOSSUS(Trigger.PASSIVE, false, LiveKind.NONE),
+    // v0.3.0 — Ember: burning synergy, wildfire spread, low-health flame rebirth ward.
+    CINDERWAKE(Trigger.ON_HIT, true, LiveKind.NONE),
+    WILDFIRE(Trigger.ON_HIT, false, LiveKind.COOLDOWN),
+    PHOENIX(Trigger.ON_DAMAGED, false, LiveKind.COOLDOWN_AND_SURGE),
+    // v0.3.0 — Chronos: attacker time-dilation, bounded post-hit rewind, melee momentum stacks.
+    TIMEWARP(Trigger.ON_DAMAGED, false, LiveKind.COOLDOWN_AND_SURGE),
+    REWIND(Trigger.ON_DAMAGED, false, LiveKind.COOLDOWN),
+    TEMPO(Trigger.ON_HIT, false, LiveKind.SURGE),
+    // v0.3.0 — Void: gravity well pull, anti-projectile veil, kill-detonation eclipse.
+    SINGULARITY(Trigger.ON_HIT, false, LiveKind.COOLDOWN),
+    NULLVEIL(Trigger.ON_DAMAGED, false, LiveKind.COOLDOWN),
+    ECLIPSE(Trigger.ON_KILL, true, LiveKind.COOLDOWN),
+    // v0.3.0 — Tide: anti-titan %max-HP strike, melee undertow repulse, debuff-purifying spring.
+    LEVIATHAN(Trigger.ON_HIT, true, LiveKind.COOLDOWN),
+    UNDERTOW(Trigger.ON_DAMAGED, false, LiveKind.COOLDOWN_AND_SURGE),
+    SPRINGTIDE(Trigger.ON_DAMAGED, false, LiveKind.COOLDOWN_AND_SURGE);
 
     public enum Trigger {
         ON_HIT,

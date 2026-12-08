@@ -148,8 +148,8 @@ public final class RuneUiStateCache {
             rowTexts = memoR;
             return visuals;
         }
-        Map<ResourceLocation, RuneVisual> nextVisuals = new HashMap<>(256);
-        Map<ResourceLocation, RowText> nextRowTexts = new HashMap<>(256);
+        Map<ResourceLocation, RuneVisual> nextVisuals = new HashMap<>(384);
+        Map<ResourceLocation, RowText> nextRowTexts = new HashMap<>(384);
         boolean storeEnabled = economy.storeEnabled();
         Component freeText = Component.translatable("gui.skylla.store.free");
         String freePlain = freeText.getString();
@@ -216,7 +216,7 @@ public final class RuneUiStateCache {
     /**
      * Resource-checked icon path (memoized) so missing addon textures never draw magenta/black.
      * Icons present in the validated single atlas need no per-file pack scan: they render from
-     * {@code runes_atlas.png} directly, avoiding 120+ ResourceManager lookups on first menu open.
+     * {@code runes_atlas.png} directly, avoiding 250+ ResourceManager lookups on first menu open.
      */
     public static ResourceLocation checkedIcon(@Nullable final ResourceLocation icon) {
         if (icon == null) {

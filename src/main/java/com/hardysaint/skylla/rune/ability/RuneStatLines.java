@@ -7,7 +7,7 @@ import net.minecraft.network.chat.Component;
 import java.util.List;
 
 /**
- * Literal-keyed stat-line templates for all 24 rune mechanics. Literal translation keys allow
+ * Literal-keyed stat-line templates for all 36 rune mechanics. Literal translation keys allow
  * {@code tools/check_static.py} to verify both key presence and exact placeholder counts.
  */
 public final class RuneStatLines {
@@ -62,6 +62,32 @@ public final class RuneStatLines {
                     ? List.of(Component.translatable("gui.skylla.stat.colossus_kb",
                             power, RuneMath.formatDecimal(s.secondary() * 100.0D)))
                     : List.of(Component.translatable("gui.skylla.stat.colossus", power));
+            case CINDERWAKE -> List.of(Component.translatable("gui.skylla.stat.cinderwake", power, sec, dur));
+            case WILDFIRE -> List.of(Component.translatable("gui.skylla.stat.wildfire",
+                    power, dur, String.valueOf(s.count()), String.valueOf(s.radius()), cd));
+            case PHOENIX -> List.of(Component.translatable("gui.skylla.stat.phoenix", sec, power, amp, dur, cd));
+            case TIMEWARP -> s.amplifier2() >= 0
+                    ? List.of(Component.translatable("gui.skylla.stat.timewarp_weak",
+                            amp, amp2, dur, RuneEffects.romanEffectLevel(Math.max(0, s.count())), cd))
+                    : List.of(Component.translatable("gui.skylla.stat.timewarp",
+                            amp, dur, RuneEffects.romanEffectLevel(Math.max(0, s.count())), cd));
+            case REWIND -> List.of(Component.translatable("gui.skylla.stat.rewind", sec, power, cd));
+            case TEMPO -> s.durationTicks() > 0 && s.amplifier() >= 0
+                    ? List.of(Component.translatable("gui.skylla.stat.tempo_haste",
+                            power, String.valueOf(s.count()), cd, amp, dur))
+                    : List.of(Component.translatable("gui.skylla.stat.tempo",
+                            power, String.valueOf(s.count()), cd));
+            case SINGULARITY -> List.of(Component.translatable("gui.skylla.stat.singularity",
+                    String.valueOf(s.count()), String.valueOf(s.radius()), sec, power, cd));
+            case NULLVEIL -> s.count() > 0
+                    ? List.of(Component.translatable("gui.skylla.stat.nullveil_darkness", power, dur, cd))
+                    : List.of(Component.translatable("gui.skylla.stat.nullveil", power, dur, cd));
+            case ECLIPSE -> List.of(Component.translatable("gui.skylla.stat.eclipse",
+                    power, dur, String.valueOf(s.count()), String.valueOf(s.radius()), cd));
+            case LEVIATHAN -> List.of(Component.translatable("gui.skylla.stat.leviathan", power, sec, cd));
+            case UNDERTOW -> List.of(Component.translatable("gui.skylla.stat.undertow", sec, power, dur, cd));
+            case SPRINGTIDE -> List.of(Component.translatable("gui.skylla.stat.springtide",
+                    String.valueOf(Math.max(1, s.count())), power, amp, dur, cd));
         };
     }
 }

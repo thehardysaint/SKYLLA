@@ -38,6 +38,10 @@ public final class SkyllaClientConfig {
     private static final ForgeConfigSpec.BooleanValue HUD_SHOW_COOLDOWNS;
     private static final ForgeConfigSpec.BooleanValue HUD_SHOW_STANCES;
     private static final ForgeConfigSpec.BooleanValue HUD_HIDE_IN_DEBUG;
+    private static final ForgeConfigSpec.EnumValue<HudLayoutMath.Skin> HUD_SKIN;
+    private static final ForgeConfigSpec.BooleanValue HUD_PROC_FLASHES;
+    private static final ForgeConfigSpec.BooleanValue HUD_RARITY_RIMS;
+    private static final ForgeConfigSpec.EnumValue<HudLayoutMath.WalletMode> HUD_WALLET;
 
     private static final ForgeConfigSpec.BooleanValue UI_REDUCED_MOTION;
     private static final ForgeConfigSpec.BooleanValue UI_REMEMBER_CAMERA;
@@ -72,6 +76,10 @@ public final class SkyllaClientConfig {
             boolean hudShowCooldowns,
             boolean hudShowStances,
             boolean hudHideInDebug,
+            HudLayoutMath.Skin hudSkin,
+            boolean hudProcFlashes,
+            boolean hudRarityRims,
+            HudLayoutMath.WalletMode hudWallet,
             int hudKindMask,
             boolean reducedMotion,
             boolean rememberCamera,
@@ -126,8 +134,22 @@ public final class SkyllaClientConfig {
                 .comment("Show linear progress bars (full chips) / radial sweep rings (compact chips).")
                 .define("showProgress", true);
         HUD_MAX_CHIPS = builder
-                .comment("Maximum visible HUD chips (1..8). Additional active statuses collapse into a '+N' overflow chip.")
-                .defineInRange("maxChips", 4, HudLayoutMath.MIN_MAX_CHIPS, HudLayoutMath.MAX_MAX_CHIPS);
+                .comment("Maximum visible HUD chips (1..16). Additional active statuses collapse into a '+N' overflow chip;"
+                        + " holding the HUD Details key temporarily expands overflow.")
+                .defineInRange("maxChips", 6, HudLayoutMath.MIN_MAX_CHIPS, HudLayoutMath.MAX_MAX_CHIPS);
+        HUD_SKIN = builder
+                .comment("HUD chip visual skin: ABYSSAL (obsidian glass + accent bar), PRISM (light underline ribbon),"
+                        + " or RELIC (double-beveled frame with keystone gems).")
+                .defineEnum("skin", HudLayoutMath.Skin.ABYSSAL);
+        HUD_PROC_FLASHES = builder
+                .comment("Flash chip rims & a soft rarity-colored bloom when the server confirms a rune proc.")
+                .define("procFlashes", true);
+        HUD_RARITY_RIMS = builder
+                .comment("Tint chip rims by lineage rarity (Relic VI & Transcendent VII get ascended double frames).")
+                .define("rarityRims", true);
+        HUD_WALLET = builder
+                .comment("Coins & Resonance micro-pill beside the HUD: OFF, ON_CHANGE (6s after balance change / hold Details), ALWAYS.")
+                .defineEnum("wallet", HudLayoutMath.WalletMode.ON_CHANGE);
         HUD_SHOW_SURGES = builder
                 .comment("Show timed surge chips (Bloodrush, Reaper, Tailwind, Frenzy).")
                 .define("showSurges", true);
@@ -260,11 +282,15 @@ public final class SkyllaClientConfig {
                 loadedNow && Boolean.TRUE.equals(HUD_TEXT_SHADOW.get()),
                 !loadedNow || Boolean.TRUE.equals(HUD_SHOW_TIMERS.get()),
                 !loadedNow || Boolean.TRUE.equals(HUD_SHOW_PROGRESS.get()),
-                HudLayoutMath.clampMaxChips(loadedNow ? HUD_MAX_CHIPS.get() : 4),
+                HudLayoutMath.clampMaxChips(loadedNow ? HUD_MAX_CHIPS.get() : 6),
                 surges,
                 cooldowns,
                 stances,
                 !loadedNow || Boolean.TRUE.equals(HUD_HIDE_IN_DEBUG.get()),
+                loadedNow ? HUD_SKIN.get() : HudLayoutMath.Skin.ABYSSAL,
+                !loadedNow || Boolean.TRUE.equals(HUD_PROC_FLASHES.get()),
+                !loadedNow || Boolean.TRUE.equals(HUD_RARITY_RIMS.get()),
+                loadedNow ? HUD_WALLET.get() : HudLayoutMath.WalletMode.ON_CHANGE,
                 HudLayoutMath.kindMask(surges, cooldowns, stances),
                 loadedNow && Boolean.TRUE.equals(UI_REDUCED_MOTION.get()),
                 !loadedNow || Boolean.TRUE.equals(UI_REMEMBER_CAMERA.get()),
@@ -354,6 +380,22 @@ public final class SkyllaClientConfig {
 
     public static boolean hudHideInDebug() {
         return reads().hudHideInDebug();
+    }
+
+    public static HudLayoutMath.Skin hudSkin() {
+        return reads().hudSkin();
+    }
+
+    public static boolean hudProcFlashes() {
+        return reads().hudProcFlashes();
+    }
+
+    public static boolean hudRarityRims() {
+        return reads().hudRarityRims();
+    }
+
+    public static HudLayoutMath.WalletMode hudWalletMode() {
+        return reads().hudWallet();
     }
 
     /** Bitmask for {@link com.hardysaint.skylla.client.RuneLiveStatus} kind filtering (O(1) memo key). */
@@ -506,6 +548,48 @@ public final class SkyllaClientConfig {
         }
     }
 
+    public static void cycleHudSkin() {
+        if (loaded()) {
+            HUD_SKIN.set(hudSkin().next());
+            saveIfLoaded();
+        }
+    }
+
+    public static void setHudSkin(final HudLayoutMath.Skin skin) {
+        if (loaded() && skin != null) {
+            HUD_SKIN.set(skin);
+            saveIfLoaded();
+        }
+    }
+
+    public static void setHudProcFlashes(final boolean value) {
+        if (loaded()) {
+            HUD_PROC_FLASHES.set(value);
+            saveIfLoaded();
+        }
+    }
+
+    public static void setHudRarityRims(final boolean value) {
+        if (loaded()) {
+            HUD_RARITY_RIMS.set(value);
+            saveIfLoaded();
+        }
+    }
+
+    public static void cycleHudWalletMode() {
+        if (loaded()) {
+            HUD_WALLET.set(hudWalletMode().next());
+            saveIfLoaded();
+        }
+    }
+
+    public static void setHudWalletMode(final HudLayoutMath.WalletMode mode) {
+        if (loaded() && mode != null) {
+            HUD_WALLET.set(mode);
+            saveIfLoaded();
+        }
+    }
+
     /** Nudges HUD offset by (dx, dy) GUI pixels, clamped to [-2000, 2000], saved once (no-op drags skip disk writes). */
     public static void nudgeHudOffset(final int dx, final int dy) {
         if (loaded()) {
@@ -599,24 +683,32 @@ public final class SkyllaClientConfig {
         setHudOffset(0, 0);
     }
 
-    /** 0 = Classic (opaque vertical), 1 = Glass (translucent horizontal + shadow), 2 = Minimal (compact, active-only). */
+    /**
+     * 0 = Classic (Abyssal vertical), 1 = Glass (Prism translucent horizontal + shadow),
+     * 2 = Minimal (compact active-only), 3 = Ascendant (Relic double-frame, rarity rims, 10 chips, wallet).
+     */
     public static void applyHudPreset(final int preset) {
         if (!loaded()) {
             return;
         }
         HUD_ENABLED.set(true);
+        HUD_PROC_FLASHES.set(true);
+        HUD_RARITY_RIMS.set(true);
         switch (preset) {
             case 1 -> {
+                HUD_SKIN.set(HudLayoutMath.Skin.PRISM);
                 HUD_COMPACT.set(false);
                 HUD_ORIENTATION.set(HudLayoutMath.Orientation.HORIZONTAL);
-                HUD_BACKGROUND_OPACITY.set(28);
+                HUD_BACKGROUND_OPACITY.set(30);
                 HUD_TEXT_SHADOW.set(true);
                 HUD_SHOW_TIMERS.set(true);
                 HUD_SHOW_PROGRESS.set(true);
                 HUD_SHOW_READY_COOLDOWNS.set(true);
-                HUD_MAX_CHIPS.set(5);
+                HUD_MAX_CHIPS.set(8);
+                HUD_WALLET.set(HudLayoutMath.WalletMode.ON_CHANGE);
             }
             case 2 -> {
+                HUD_SKIN.set(HudLayoutMath.Skin.PRISM);
                 HUD_COMPACT.set(true);
                 HUD_ORIENTATION.set(HudLayoutMath.Orientation.VERTICAL);
                 HUD_BACKGROUND_OPACITY.set(35);
@@ -624,9 +716,23 @@ public final class SkyllaClientConfig {
                 HUD_SHOW_TIMERS.set(true);
                 HUD_SHOW_PROGRESS.set(true);
                 HUD_SHOW_READY_COOLDOWNS.set(false);
-                HUD_MAX_CHIPS.set(4);
+                HUD_MAX_CHIPS.set(6);
+                HUD_WALLET.set(HudLayoutMath.WalletMode.OFF);
+            }
+            case 3 -> {
+                HUD_SKIN.set(HudLayoutMath.Skin.RELIC);
+                HUD_COMPACT.set(false);
+                HUD_ORIENTATION.set(HudLayoutMath.Orientation.VERTICAL);
+                HUD_BACKGROUND_OPACITY.set(78);
+                HUD_TEXT_SHADOW.set(true);
+                HUD_SHOW_TIMERS.set(true);
+                HUD_SHOW_PROGRESS.set(true);
+                HUD_SHOW_READY_COOLDOWNS.set(true);
+                HUD_MAX_CHIPS.set(10);
+                HUD_WALLET.set(HudLayoutMath.WalletMode.ALWAYS);
             }
             default -> {
+                HUD_SKIN.set(HudLayoutMath.Skin.ABYSSAL);
                 HUD_COMPACT.set(false);
                 HUD_ORIENTATION.set(HudLayoutMath.Orientation.VERTICAL);
                 HUD_BACKGROUND_OPACITY.set(88);
@@ -634,7 +740,8 @@ public final class SkyllaClientConfig {
                 HUD_SHOW_TIMERS.set(true);
                 HUD_SHOW_PROGRESS.set(true);
                 HUD_SHOW_READY_COOLDOWNS.set(true);
-                HUD_MAX_CHIPS.set(4);
+                HUD_MAX_CHIPS.set(6);
+                HUD_WALLET.set(HudLayoutMath.WalletMode.ON_CHANGE);
             }
         }
         HUD_SHOW_SURGES.set(true);
@@ -686,7 +793,11 @@ public final class SkyllaClientConfig {
         HUD_TEXT_SHADOW.set(false);
         HUD_SHOW_TIMERS.set(true);
         HUD_SHOW_PROGRESS.set(true);
-        HUD_MAX_CHIPS.set(4);
+        HUD_MAX_CHIPS.set(6);
+        HUD_SKIN.set(HudLayoutMath.Skin.ABYSSAL);
+        HUD_PROC_FLASHES.set(true);
+        HUD_RARITY_RIMS.set(true);
+        HUD_WALLET.set(HudLayoutMath.WalletMode.ON_CHANGE);
         HUD_SHOW_SURGES.set(true);
         HUD_SHOW_COOLDOWNS.set(true);
         HUD_SHOW_STANCES.set(true);

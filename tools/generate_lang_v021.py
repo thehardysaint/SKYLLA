@@ -1,4 +1,4 @@
-"""Updates assets/skylla/lang/en_us.json for SKYLLA v0.2.1 (24 families x 5 levels = 120 runes).
+"""Updates assets/skylla/lang/en_us.json for SKYLLA v0.3.0 (36 families x 7 levels = 252 runes).
 
 Preserves every existing GUI/economy/chest/settings key not explicitly superseded and writes stable,
 human-authored names, descriptions, lore, discovery hints, family labels, and proc actionbar lines.
@@ -12,8 +12,8 @@ import json
 import pathlib
 
 LANG_PATH = pathlib.Path("src/main/resources/assets/skylla/lang/en_us.json")
-ROMAN = ["", "I", "II", "III", "IV", "V"]
-TIER_WORD = ["", "faint", "keen", "potent", "mighty", "mythical"]
+ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII"]
+TIER_WORD = ["", "faint", "keen", "potent", "mighty", "mythical", "relic", "transcendent"]
 
 # path -> (display base name, category, mechanic summary, lore line, discovery hint, proc actionbar)
 FAMILIES: dict[str, tuple[str, str, str, str, str, str]] = {
@@ -193,6 +193,94 @@ FAMILIES: dict[str, tuple[str, str, str, str, str, str]] = {
         "Buy in the Store, defeat bosses, or find Sealed Runes in End Cities & Ancient Cities.",
         "",
     ),
+    # v0.3.0 — Ember
+    "cinderwake": (
+        "Cinderwake", "ember",
+        "Kindles struck foes and deals bonus magic damage, burning hotter against targets already aflame.",
+        "A single ember remembers every fire it will ever become.",
+        "Slay blazes, conquer Return to Sender, buy in the Store, or loot Nether Sealed Runes.",
+        "Cinderwake kindles the target!",
+    ),
+    "wildfire": (
+        "Wildfire", "ember",
+        "Striking a burning foe bursts flame and magic damage outward onto nearby enemies.",
+        "No wall of stone has ever argued with a wind-fed flame.",
+        "Slay ghasts, loot bastions, buy in the Store, or find Sealed Runes in the Nether.",
+        "Wildfire leaps to nearby foes!",
+    ),
+    "phoenix": (
+        "Phoenix", "ember",
+        "When a blow would leave you badly wounded, quenches fire and wraps you in flame-warded absorption.",
+        "Ash is only the phoenix resting between heartbeats.",
+        "Defeat the Wither, charge a Respawn Anchor, or ascend Mythical V with Resonance.",
+        "Phoenix rekindles your ward!",
+    ),
+    # v0.3.0 — Chronos
+    "timewarp": (
+        "Timewarp", "chronos",
+        "Bends time around attackers when you are hurt, slowing and weakening them while hastening you.",
+        "Between one heartbeat and the next, an eternity waits to be borrowed.",
+        "Slay shulkers, travel via Subspace Bubble, buy in the Store, or loot stronghold Sealed Runes.",
+        "Timewarp dilates the moment!",
+    ),
+    "rewind": (
+        "Rewind", "chronos",
+        "Banks a share of heavy blows and restores it moments later, up to half your maximum health.",
+        "What has already bled may still be persuaded to return.",
+        "Slay shulkers, pass an End Gateway, buy in the Store, or loot stronghold Sealed Runes.",
+        "Rewind banks the blow.",
+    ),
+    "tempo": (
+        "Tempo", "chronos",
+        "Consecutive melee strikes build rhythm stacks that amplify follow-up hits and grant Haste.",
+        "The blade keeps time; miss a beat and the song begins anew.",
+        "Defeat raid foes, earn Who's the Pillager Now?, buy in the Store, or loot treasure Sealed Runes.",
+        "Tempo quickens your rhythm!",
+    ),
+    # v0.3.0 — Void
+    "singularity": (
+        "Singularity", "void",
+        "Collapses space around your target, dragging nearby foes inward with slowing void magic.",
+        "Even starlight kneels at the rim of a hungry dark.",
+        "Slay shulkers, earn Great View From Up Here, or loot End City and Ancient City Sealed Runes.",
+        "Singularity draws them in!",
+    ),
+    "nullveil": (
+        "Nullveil", "void",
+        "Veils you against arrows, tridents, and indirect magic, blunting the hit and shrouding the shooter.",
+        "Loosed into the dark, every arrow forgets where you stood.",
+        "Slay pillagers, earn Ol' Betsy, buy in the Store, or loot stronghold and End Sealed Runes.",
+        "Nullveil swallows the shot!",
+    ),
+    "eclipse": (
+        "Eclipse", "void",
+        "Slain foes detonate into a shroud of void magic and darkness that swallows nearby enemies.",
+        "When the last light goes out, the sky remembers its older master.",
+        "Slay the Ender Dragon, claim the Dragon Egg, or find Sealed Runes in the End.",
+        "Eclipse devours the light!",
+    ),
+    # v0.3.0 — Tide
+    "leviathan": (
+        "Leviathan", "tide",
+        "Bites into colossal foes for magic damage scaled to their maximum health, up to a heavy flat cap.",
+        "Mountains of flesh are still only water waiting to part.",
+        "Slay Elder Guardians, earn Tactical Fishing, buy in the Store, or loot ocean-ruin Sealed Runes.",
+        "Leviathan rends titanic flesh!",
+    ),
+    "undertow": (
+        "Undertow", "tide",
+        "Melee attackers are repelled and slowed by a crushing current while you gain aquatic grace.",
+        "The sea never strikes first, yet nothing that grabs the shore keeps hold of it.",
+        "Slay drowned, boat with a goat, buy in the Store, or loot shipwreck and ruin Sealed Runes.",
+        "Undertow drags them back!",
+    ),
+    "springtide": (
+        "Springtide", "tide",
+        "When hurt while afflicted or badly wounded, washes away harmful effects and restores health with Regeneration.",
+        "Clear water carries no grudge downstream.",
+        "Slay guardians, fight beside an axolotl, buy in the Store, or loot village and ocean Sealed Runes.",
+        "Springtide washes you clean!",
+    )
 }
 
 STAT_AND_UI_OVERRIDES = {
@@ -245,17 +333,165 @@ STAT_AND_UI_OVERRIDES = {
     "gui.skylla.inspector.surge": "Surge",
     "gui.skylla.inspector.stance": "Rage Stance",
     "gui.skylla.inspector.surge_idle": "Idle",
-    "gui.skylla.inspector.lineage": "%s Lineage (I–V)",
+    "gui.skylla.inspector.lineage": "%s Lineage (I–VII)",
     "gui.skylla.inspector.next_tier": "Next: %s — %s",
     "gui.skylla.settings.hud_ready_cooldowns": "Show Ready Cooldowns",
     "gui.skylla.settings.tip.hud": "Toggle in-game rune surge, rage, and family cooldown chips.",
-    "gui.skylla.settings.tip.ready": "Keep ready cooldown chips visible when off cooldown (up to 4 HUD chips).",
+    "gui.skylla.settings.tip.ready": "Keep ready cooldown chips visible when off cooldown (up to your HUD chip cap).",
 
     # ---- Store / Commands ----
     "gui.skylla.store.superseded": "Higher Tier Owned",
     "message.skylla.store.higher_tier_owned": "You already own a higher or equal level of %s.",
     "message.skylla.rune_list.hidden": "…and %s undiscovered rune(s) still hidden.",
-    "message.skylla.rune_info.lineage": "Lineage: %s (Level %s of V)",
+    "message.skylla.rune_info.lineage": "Lineage: %s (Level %s of VII)",
+}
+
+V030_LANG: dict[str, str] = {
+    # ---- Rarities & new categories ----
+    "rarity.skylla.relic": "Relic",
+    "rarity.skylla.transcendent": "Transcendent",
+    "rune_category.skylla.ember": "Ember",
+    "rune_category.skylla.ember.desc": "Runes of kindled strikes, spreading wildfire, and phoenix rebirth wards.",
+    "rune_category.skylla.chronos": "Chronos",
+    "rune_category.skylla.chronos.desc": "Runes of attacker time-dilation, delayed blow refunds, and melee rhythm.",
+    "rune_category.skylla.void": "Void",
+    "rune_category.skylla.void.desc": "Runes of gravity wells, projectile-swallowing veils, and kill detonations.",
+    "rune_category.skylla.tide": "Tide",
+    "rune_category.skylla.tide.desc": "Runes of titan-rending bites, crushing undertows, and cleansing springs.",
+
+    # ---- Exact-arity stat lines (match RuneStatLines) ----
+    "gui.skylla.stat.cinderwake": "On hit: %1$s magic dmg (+%2$s vs burning) & %3$ss fire",
+    "gui.skylla.stat.wildfire": "Hit burning foe: %1$s magic dmg & %2$ss fire to %3$s foes (%4$s blk) · %5$ss CD",
+    "gui.skylla.stat.phoenix": "Drop ≤%1$s%% HP: quench fire, Fire Res %3$s + up to %2$s absorb (%4$ss) · %5$ss CD",
+    "gui.skylla.stat.timewarp": "When hurt: Slowness %1$s on attacker + Speed %3$s on you (%2$ss) · %4$ss CD",
+    "gui.skylla.stat.timewarp_weak": "When hurt: Slowness %1$s + Weakness %2$s on attacker, Speed %4$s you (%3$ss) · %5$ss CD",
+    "gui.skylla.stat.rewind": "Heavy hits (>=%1$s%% max HP): refund %2$s%% after 1.5s (cap 50%% HP) · %3$ss CD",
+    "gui.skylla.stat.tempo": "Melee: +%1$s%% dmg per prior stack (max %2$s stacks, %3$ss window)",
+    "gui.skylla.stat.tempo_haste": "Melee: +%1$s%% dmg/stack (max %2$s, %3$ss window) + Haste %4$s (%5$ss)",
+    "gui.skylla.stat.singularity": "On hit: pull %1$s foes (%2$s blk, force %3$s) for %4$s magic dmg · %5$ss CD",
+    "gui.skylla.stat.nullveil": "Ranged/indirect: -%1$s%% dmg + Invisibility/Resistance (%2$ss) · %3$ss CD",
+    "gui.skylla.stat.nullveil_darkness": "Ranged/indirect: -%1$s%% dmg, Invisibility + shooter Darkness (%2$ss) · %3$ss CD",
+    "gui.skylla.stat.eclipse": "On kill: %1$s magic dmg & Darkness (%2$ss) to %3$s foes (%4$s blk) · %5$ss CD",
+    "gui.skylla.stat.leviathan": "On hit: %1$s%% of target max HP magic dmg (cap %2$s HP) · %3$ss CD",
+    "gui.skylla.stat.undertow": "Melee hit on you: repulse (%1$s) + %2$s thorns & slow (%3$ss) · %4$ss CD",
+    "gui.skylla.stat.springtide": "Debuffed or ≤60%% HP when hurt: cleanse %1$s, +%2$s HP, Regen %3$s (%4$ss) · %5$ss CD",
+
+    # ---- Relic & Transcendent chests ----
+    "chest.skylla.relic": "Relic Cache",
+    "chest.skylla.relic.desc": "Star-forged reliquary weighted toward Mythical V keystones with a chance at Relic VI runes; grants +96 Resonance on rune unlocks.",
+    "chest.skylla.transcendent": "Transcendent Vault",
+    "chest.skylla.transcendent.desc": "Apex firmament vault of Mythical V & Relic VI runes with a ~1.4% combined Transcendent VII jackpot; grants +225 Resonance on rune unlocks.",
+    "gui.skylla.chest.resonance_rule": "Rune unlock: +%s Resonance",
+    "gui.skylla.chest.reveal_resonance": "+%s Resonance",
+    "message.skylla.chest.resonance_bar": "+%s Resonance",
+
+    # ---- Sealed Rune tomes ----
+    "item.skylla.sealed_rune.salvage_hint_res": "Duplicate: salvages into %s coins + %s Resonance",
+    "message.skylla.tome.salvaged_res": "Salvaged duplicate %s into %s coins and %s Resonance.",
+    "message.skylla.tome.salvaged_res_bar": "+%s coins · +%s Resonance",
+
+    # ---- Ascension & Resonance (exact arities) ----
+    "message.skylla.ascend.ready": "%s is ready to ascend.",
+    "message.skylla.ascend.disabled": "Rune Ascension is disabled on this server (%s).",
+    "message.skylla.ascend.invalid_tier": "%s cannot be ascended (only V→VI Relic or VI→VII Transcendent).",
+    "message.skylla.ascend.rune_disabled": "%s is disabled by server datapack rules.",
+    "message.skylla.ascend.already_owned": "You already own %s.",
+    "message.skylla.ascend.higher_owned": "You already own a higher tier than %s.",
+    "message.skylla.ascend.missing_prereq": "Own the previous tier first to ascend into %s.",
+    "message.skylla.ascend.unknown": "Unknown ascension target: %s.",
+    "message.skylla.ascend.need_coins": "%s needs %s more Runic Coins.",
+    "message.skylla.ascend.need_resonance": "%s needs %s more Resonance.",
+    "message.skylla.ascend.need_both": "%s needs %s more Resonance and %s more Runic Coins.",
+    "message.skylla.ascend.success": "Ascended to %s! Spent %s Resonance and %s coins (previous tier kept).",
+    "message.skylla.ascend.success_bar": "Ascended: %s (-%s Res · -%sc)",
+    "gui.skylla.ascend.button_short": "Ascend %s",
+    "gui.skylla.ascend.tip_title": "Ascend to %s",
+    "gui.skylla.ascend.cost_res": "Resonance: %s (have %s)",
+    "gui.skylla.ascend.cost_coins": "Coins: %s (have %s)",
+    "gui.skylla.ascend.keep_prereq": "Keeps your previous tier; server re-validates costs.",
+    "gui.skylla.ascend.header": "Ascension → %s",
+    "gui.skylla.ascend.complete": "%s Awakened",
+    "gui.skylla.ascend.apex": "Transcendent VII apex lineage",
+    "gui.skylla.ascend.sent": "Ascension requested: %s",
+    "gui.skylla.resonance.short": "Res",
+    "gui.skylla.coins.short": "Coins",
+    "gui.skylla.tooltip.resonance": "Resonance: %s",
+    "gui.skylla.tooltip.resonance_hint": "Earned from keystones, duplicate tomes & chests; spent on Ascension.",
+    "gui.skylla.tooltip.resonance_click": "Click to view Resonance & Ascension in the Nexus.",
+    "message.skylla.profile.resonance": "Resonance: %s (lifetime earned: %s)",
+    "message.skylla.resonance.balance": "%s has %s Resonance.",
+    "message.skylla.resonance.given": "Gave %s Resonance to %s.",
+    "message.skylla.resonance.taken": "Took %s Resonance from %s.",
+    "message.skylla.resonance.set": "Set %s's Resonance to %s.",
+    "message.skylla.resonance.insufficient": "Not enough Resonance.",
+
+    # ---- Inspector live gauges & keystones ----
+    "gui.skylla.inspector.stacks": "Tempo Rhythm",
+    "gui.skylla.inspector.bank": "Rewind Bank",
+    "gui.skylla.inspector.keystones": "Keystones",
+
+    # ---- Loadout presets (exact arities) ----
+    "message.skylla.loadout.applied": "Applied loadout Set %s.",
+    "message.skylla.loadout.invalid_slot": "Invalid loadout slot %s (use 1..3).",
+    "message.skylla.loadout.empty": "Loadout Set %s has no saved active runes.",
+    "message.skylla.loadout.no_usable": "Loadout Set %s has no owned, enabled runes available under the active cap.",
+    "message.skylla.loadout.not_required": "Loadout Set %s ignored: activation is not required on this server.",
+    "message.skylla.loadout.saved": "Saved active runes to loadout Set %s.",
+    "message.skylla.loadout.cleared": "Cleared loadout Set %s.",
+    "gui.skylla.loadout.title": "Attunement Sets",
+    "gui.skylla.loadout.subtitle": "Save or apply owned-rune presets",
+    "gui.skylla.loadout.apply": "Apply",
+    "gui.skylla.loadout.applied_short": "Active",
+    "gui.skylla.loadout.save": "Save",
+    "gui.skylla.loadout.empty_slot": "Empty set",
+    "gui.skylla.loadout.footer_always": "Activation off — all owned runes apply",
+    "gui.skylla.loadout.footer": "P: sets · Ctrl+1..3: apply set",
+    "gui.skylla.loadout.footer_capped": "Server active cap: %s runes",
+    "gui.skylla.loadout.tip_unsaved": "No preset saved in this slot yet.",
+    "gui.skylla.loadout.tip_resolved": "Will attune:",
+    "gui.skylla.loadout.tip_unavailable": "Unavailable (unowned/disabled):",
+    "gui.skylla.loadout.tip_already": "Already matches your current attunement.",
+    "gui.skylla.loadout.tip_apply": "Apply Set (re-filters ownership & cap on server)",
+    "gui.skylla.loadout.open_tip": "Attunement Sets (P · Ctrl+1..3)",
+    "gui.skylla.loadout.save_tip": "Save current active runes into Set %s",
+    "gui.skylla.loadout.save_tip_count": "Snapshots %s active rune(s) (one per lineage)",
+    "gui.skylla.loadout.clear_tip": "Clear saved Set %s",
+    "gui.skylla.loadout.unsaved_toast": "Set %s is empty — Save your active runes first.",
+    "gui.skylla.loadout.tip_more": "…and %s more",
+    "gui.skylla.loadout.sent_apply": "Applying Set %s…",
+    "gui.skylla.loadout.sent_save": "Saving Set %s…",
+    "gui.skylla.loadout.sent_clear": "Clearing Set %s…",
+    "gui.skylla.loadout.tip_header": "Set %s · %s",
+    "gui.skylla.loadout.tip_counts": "Attune %s (+%s / -%s) · %s unavailable",
+
+    # ---- Header pills ----
+    "gui.skylla.tooltip.active_cap": "Active runes: %s / %s",
+    "gui.skylla.tooltip.active_presets": "Right-click or click ▾ for Attunement Sets (P).",
+
+    # ---- Constellation tier filter ----
+    "gui.skylla.tree.tier.all": "All Tiers",
+    "gui.skylla.tree.tier.keystones": "V+",
+    "gui.skylla.tree.tier.ascended": "VI+",
+    "gui.skylla.tree.tier.transcendent": "VII",
+    "gui.skylla.tree.tier.tip": "Cycle tier lens: All → Keystones V+ → Ascended VI+ → Transcendent VII.",
+
+    # ---- Overhauled HUD & keybind ----
+    "key.skylla.hud_details": "HUD Details (Hold)",
+    "gui.skylla.settings.skin": "HUD Skin",
+    "gui.skylla.settings.skin.abyssal": "Abyssal",
+    "gui.skylla.settings.skin.prism": "Prism",
+    "gui.skylla.settings.skin.relic": "Relic",
+    "gui.skylla.settings.tip.skin": "Abyssal: obsidian glass & accent bar. Prism: light underline ribbon. Relic: double-beveled keystone frame.",
+    "gui.skylla.settings.wallet": "Wallet Pill",
+    "gui.skylla.settings.wallet.off": "Off",
+    "gui.skylla.settings.wallet.on_change": "On Change",
+    "gui.skylla.settings.wallet.always": "Always",
+    "gui.skylla.settings.tip.wallet": "Coins & Resonance micro-pill beside the HUD: Off, On Change (6s or hold HUD Details), or Always.",
+    "gui.skylla.settings.preset.ascendant": "Ascend",
+    "gui.skylla.settings.hud_proc_flashes": "Proc Flashes",
+    "gui.skylla.settings.tip.proc_flashes": "Flash chip rims with a rarity-colored bloom when the server confirms a rune proc (even with world particles muted).",
+    "gui.skylla.settings.hud_rarity_rims": "Rarity Rims",
+    "gui.skylla.settings.tip.rarity_rims": "Tint chip borders by rune rarity; Relic VI & Transcendent VII gain ascended double frames and gem pips.",
 }
 
 
@@ -264,6 +500,12 @@ def main() -> None:
     # Retire superseded v0.2.0 Aegis-only settings label.
     lang.pop("gui.skylla.settings.hud_ready_aegis", None)
     lang.update(STAT_AND_UI_OVERRIDES)
+    lang.update(V030_LANG)
+    if "gui.skylla.settings.tip.max_chips" in lang:
+        lang["gui.skylla.settings.tip.max_chips"] = (
+            "Maximum visible HUD chips (1..16); extras collapse into +N. At 1 chip a kind summary shows; "
+            "hold HUD Details (Left Alt) to expand temporarily."
+        )
 
     default_procs = {
         "lifesteal": "Lifesteal draws vitality.",
@@ -280,7 +522,7 @@ def main() -> None:
     for path, (base_name, _cat, summary, lore, hint, proc) in FAMILIES.items():
         lang[f"rune_family.skylla.{path}"] = base_name
         lang[f"message.skylla.proc.{path}"] = proc or default_procs[path]
-        for level in range(1, 6):
+        for level in range(1, 8):
             rid = path if level == 1 else f"{path}_{level}"
             roman = ROMAN[level]
             lang[f"rune.skylla.{rid}"] = f"{base_name} {roman}"
@@ -289,10 +531,20 @@ def main() -> None:
                 else f"{summary} ({TIER_WORD[level].capitalize()} rank {roman} of the {base_name} lineage.)"
             )
             lang[f"rune.skylla.{rid}.lore"] = lore
-            if level == 5:
+            if level == 7:
+                lang[f"rune.skylla.{rid}.hint"] = (
+                    "Transcendent VII apex: own " + base_name
+                    + " VI and Ascend with Resonance + Runic Coins in the Inspector (previous tier kept)."
+                )
+            elif level == 6:
+                lang[f"rune.skylla.{rid}.hint"] = (
+                    "Relic VI: own " + base_name
+                    + " V and Ascend with Resonance + Runic Coins, or seek Relic Caches & rare boss drops."
+                )
+            elif level == 5:
                 lang[f"rune.skylla.{rid}.hint"] = (
                     "Mythical keystone: unlock higher tiers of " + base_name
-                    + " to reveal it; earn from bosses, Exalted/Mythical Chests, or rare Sealed Runes."
+                    + " to reveal it; earn from bosses, Exalted/Mythical Chests, or rare Sealed Runes; ascend to VI."
                 )
             else:
                 lang[f"rune.skylla.{rid}.hint"] = (

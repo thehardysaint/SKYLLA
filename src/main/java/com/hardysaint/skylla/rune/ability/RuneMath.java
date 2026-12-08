@@ -82,6 +82,79 @@ public final class RuneMath {
         return (float) Math.max(0.0D, amount * remaining);
     }
 
+    /**
+     * v0.3.0 Leviathan: capped %max-health strike in HP. Never negative or NaN; honors the flat HP cap so
+     * bosses take meaningful chip damage without invalidating their health pools on small mobs.
+     */
+    public static float leviathanDamage(
+            final float targetMaxHealth, final double maxHealthPercent, final double flatCap) {
+        if (Float.isNaN(targetMaxHealth) || targetMaxHealth <= 0.0F
+                || Double.isNaN(maxHealthPercent) || maxHealthPercent <= 0.0D
+                || Double.isNaN(flatCap) || flatCap <= 0.0D) {
+            return 0.0F;
+        }
+        double scaled = (double) targetMaxHealth * (clampPercent(maxHealthPercent) / 100.0D);
+        double capped = Math.min(scaled, flatCap);
+        return capped >= Float.MAX_VALUE ? Float.MAX_VALUE : (float) Math.max(0.0D, capped);
+    }
+
+    /** v0.3.0 Cinderwake: base ember damage, plus the kindled bonus when the target is already burning. */
+    public static float cinderwakeBonus(
+            final boolean alreadyBurning, final double basePower, final double kindledBonus) {
+        double base = Double.isNaN(basePower) ? 0.0D : Math.max(0.0D, basePower);
+        double extra = alreadyBurning && !Double.isNaN(kindledBonus) ? Math.max(0.0D, kindledBonus) : 0.0D;
+        double total = base + extra;
+        return total >= Float.MAX_VALUE ? Float.MAX_VALUE : (float) total;
+    }
+
+    /**
+     * v0.3.0 Rewind: delayed temporal refund of a heavy post-mitigation hit, capped at {@code capFraction}
+     * of max health (default 50%) so stacked heavy blows cannot bank an unbounded heal.
+     */
+    public static float rewindRefund(
+            final float incomingDamage,
+            final float maxHealth,
+            final double refundPercent,
+            final double capFraction) {
+        if (Float.isNaN(incomingDamage) || Float.isNaN(maxHealth)
+                || incomingDamage <= 0.0F || maxHealth <= 0.0F
+                || Double.isNaN(refundPercent) || refundPercent <= 0.0D) {
+            return 0.0F;
+        }
+        double capMul = Double.isNaN(capFraction) ? 0.5D : Math.max(0.0D, Math.min(1.0D, capFraction));
+        double raw = (double) incomingDamage * (clampPercent(refundPercent) / 100.0D);
+        double capped = Math.min(raw, (double) maxHealth * capMul);
+        return capped >= Float.MAX_VALUE ? Float.MAX_VALUE : (float) Math.max(0.0D, capped);
+    }
+
+    /** v0.3.0 Tempo: bonus % on the current melee hit from {@code activeStacks} (before adding this hit). */
+    public static double tempoBonusPercent(
+            final int activeStacks, final int maxStacks, final double perStackPercent) {
+        if (activeStacks <= 0 || maxStacks <= 0 || Double.isNaN(perStackPercent) || perStackPercent <= 0.0D) {
+            return 0.0D;
+        }
+        return Math.min(activeStacks, maxStacks) * Math.min(perStackPercent, 1000.0D);
+    }
+
+    /** True when health + absorption after {@code incomingDamage} would sit at/below {@code thresholdPercent}. */
+    public static boolean wouldBeAtOrBelowHealthPercent(
+            final float health,
+            final float absorption,
+            final float maxHealth,
+            final float incomingDamage,
+            final double thresholdPercent) {
+        if (Float.isNaN(health) || Float.isNaN(absorption) || Float.isNaN(maxHealth)
+                || Float.isNaN(incomingDamage) || maxHealth <= 0.0F || health <= 0.0F) {
+            return false;
+        }
+        float pool = Math.max(0.0F, health) + Math.max(0.0F, absorption);
+        float remaining = pool - Math.max(0.0F, incomingDamage);
+        if (remaining <= 0.0F) {
+            return true;
+        }
+        return (double) remaining <= (double) maxHealth * (clampPercent(thresholdPercent) / 100.0D) + 1.0E-4D;
+    }
+
     public static double clampPercent(final double percent) {
         if (Double.isNaN(percent)) {
             return 0.0D;

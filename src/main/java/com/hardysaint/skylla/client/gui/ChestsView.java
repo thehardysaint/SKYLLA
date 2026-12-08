@@ -541,6 +541,12 @@ public final class ChestsView implements MenuView {
                         RuneTheme.scaleAlpha(RuneTheme.TEXT_MUTED, af));
                 cy += 12;
             }
+            long resYield = host.economy().displayTuning().ascension().chestResonance(tier.price());
+            if (resYield > 0L && cy + 12 <= descBottom) {
+                GuiDraw.drawTrimmed(g, font, Component.translatable("gui.skylla.chest.resonance_rule", resYield),
+                        x, cy, w, RuneTheme.scaleAlpha(RuneTheme.RESONANCE_AQUA, af));
+                cy += 12;
+            }
         }
 
         oddsTop = Math.max(divY + 4, cy);
@@ -635,15 +641,22 @@ public final class ChestsView implements MenuView {
             if (reveal.runeUnlocked()) {
                 ResourceLocation icon = rune != null ? rune.icon() : RuneTheme.UNKNOWN_RUNE_ICON;
                 RuneTheme.drawRuneIcon32(g, icon, cx - 16, topY + 6);
+                boolean hasRes = reveal.resonanceGranted() > 0L;
                 String title = Component.translatable("gui.skylla.chest.reveal_rune").getString();
-                g.drawCenteredString(font, title, cx, topY + 41, RuneTheme.STATUS_ACTIVE);
+                g.drawCenteredString(font, title, cx, topY + (hasRes ? 39 : 41), RuneTheme.STATUS_ACTIVE);
                 Component name = rune != null ? Component.translatable(rune.translationKey())
                         : reveal.runeId() != null ? Component.literal(reveal.runeId().toString()) : Component.literal("?");
                 int nameCol = rune != null ? RuneTheme.opaque(rune.rarity().accentColor()) : RuneTheme.TEXT_PRIMARY;
+                int nameY = topY + (hasRes ? 50 : 53);
                 if (font.width(name) <= w - 12) {
-                    g.drawCenteredString(font, name, cx, topY + 53, nameCol);
+                    g.drawCenteredString(font, name, cx, nameY, nameCol);
                 } else {
-                    GuiDraw.drawTrimmed(g, font, name, x + 6, topY + 53, w - 12, nameCol);
+                    GuiDraw.drawTrimmed(g, font, name, x + 6, nameY, w - 12, nameCol);
+                }
+                if (hasRes && h >= 70) {
+                    Component res = Component.translatable("gui.skylla.chest.reveal_resonance",
+                            CoinFormat.exact(reveal.resonanceGranted()));
+                    g.drawCenteredString(font, res, cx, topY + 61, RuneTheme.RESONANCE_AQUA);
                 }
             } else if (reveal.cashbackCoins() > 0L) {
                 Component title = Component.translatable(reveal.duplicateRefund()

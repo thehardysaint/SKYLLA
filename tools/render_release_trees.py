@@ -17,6 +17,7 @@ after that version's own UI era:
   v0.2.3  Glass & Transparency     Exact 129-node tree in translucent glass UI over live-world dusk + HUD
   v0.2.4  Zero-Freeze Hotfix       Glass UI + cached graph/config reads, color-only depth & culled overdraw
   v0.2.5  Scissor & State Stability Balanced nested scissor stack, pose-safe bounds & render fail-safes
+  v0.3.0  Constellation Ascension   Exact 265-node organic tree, Relic VI / Transcendent VII & Resonance
 
 Requires: Pillow >= 10, numpy (`python3 -m venv /tmp/skylla-venv && pip install Pillow numpy`).
 Optional fonts: place Cinzel.ttf / Inter.ttf in tools/fonts/ (falls back to Pillow's embedded font).
@@ -47,16 +48,21 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 W, H = 3200, 1800
 
-RARITY_NAMES = ["", "Uncommon", "Rare", "Epic", "Legendary", "Mythical"]
-RARITY_ROMAN = ["", "I", "II", "III", "IV", "V"]
+RARITY_NAMES = ["", "Uncommon", "Rare", "Epic", "Legendary", "Mythical", "Relic", "Transcendent"]
+RARITY_ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII"]
 RARITY_COLORS = {
     1: 0x6EE787,
     2: 0x58A6FF,
     3: 0xBC8CFF,
     4: 0xF0B35A,
     5: 0xF45B9A,
+    6: 0xFF8A5C,
+    7: 0x9BF6FF,
 }
-RARITY_SORT = {"UNCOMMON": 1, "RARE": 2, "EPIC": 3, "LEGENDARY": 4, "MYTHICAL": 5}
+RARITY_SORT = {
+    "UNCOMMON": 1, "RARE": 2, "EPIC": 3, "LEGENDARY": 4,
+    "MYTHICAL": 5, "RELIC": 6, "TRANSCENDENT": 7,
+}
 NEXUS_COLOR = 0xA97BFF
 
 RELEASES = {
@@ -203,22 +209,48 @@ RELEASES = {
             "try/finally HUD poses, finite guards & throttled error boundary",
         ],
     ),
+    "v0.3.0": dict(
+        title="Constellation Ascension",
+        tagline="36 Families · 7 Tiers · 265 Organic Nodes",
+        accent=0xFF8A5C,
+        secondary=0x9BF6FF,
+        era="tree_v030",
+        protocol="8",
+        bullets=[
+            "Ember, Chronos, Void & Tide — 12 new families, I–VII lineages",
+            "Ascend V→VI Relic & VI→VII Transcendent with Resonance + Coins",
+            "3 loadout presets, /skylla, 16-chip HUD & tier-lens star canopy",
+        ],
+    ),
 }
+
+MODERN_TREE_ERAS = ("tree_v021", "tree_v022", "tree_v023", "tree_v030")
+ABYSSAL_FX_ERAS = ("tree_v022", "tree_v023", "tree_v030")
 
 
 # --------------------------------------------------------------------------- Git data extraction
 
+def resolve_ref(tag: str) -> str:
+    ok = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", f"{tag}^{{commit}}"],
+        cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    ).returncode == 0
+    return tag if ok else "HEAD"
+
+
 def git_show(tag: str, rel: str) -> str:
-    return subprocess.check_output(["git", "show", f"{tag}:{rel}"], cwd=ROOT, text=True)
+    return subprocess.check_output(["git", "show", f"{resolve_ref(tag)}:{rel}"], cwd=ROOT, text=True)
 
 
 def tag_texture_root(tag: str, cache: pathlib.Path) -> pathlib.Path:
-    dest = cache / tag
+    ref = resolve_ref(tag)
+    sha = subprocess.check_output(["git", "rev-parse", "--short=12", ref], cwd=ROOT, text=True).strip()
+    dest = cache / f"{tag}-{sha}"
     marker = dest / ".done"
     if not marker.exists():
         dest.mkdir(parents=True, exist_ok=True)
         raw = subprocess.check_output(
-            ["git", "archive", tag, "src/main/resources/assets/skylla/textures"], cwd=ROOT
+            ["git", "archive", ref, "src/main/resources/assets/skylla/textures"], cwd=ROOT
         )
         with tarfile.open(fileobj=io.BytesIO(raw)) as tf:
             tf.extractall(dest)
@@ -302,8 +334,9 @@ def parse_categories(tag: str) -> list[Category]:
 
 def parse_runes(tag: str, cats: list[Category]) -> list[Rune]:
     lang = json.loads(git_show(tag, "src/main/resources/assets/skylla/lang/en_us.json"))
+    ref = resolve_ref(tag)
     has_catalog = subprocess.run(
-        ["git", "cat-file", "-e", f"{tag}:src/main/java/com/hardysaint/skylla/rune/RuneCatalog.java"],
+        ["git", "cat-file", "-e", f"{ref}:src/main/java/com/hardysaint/skylla/rune/RuneCatalog.java"],
         cwd=ROOT,
         stderr=subprocess.DEVNULL,
     ).returncode == 0
@@ -311,13 +344,14 @@ def parse_runes(tag: str, cats: list[Category]) -> list[Rune]:
     if has_catalog:
         src = git_show(tag, "src/main/java/com/hardysaint/skylla/rune/RuneCatalog.java")
         pat = re.compile(
-            r'register\("(\w+)",\s*RuneCategories\.(\w+),\s*RuneMechanic\.\w+,\s*(0x[0-9A-Fa-f]+),\s*[\d_]+L,\s*(\d+),',
+            r'register\("(\w+)",\s*RuneCategories\.(\w+),\s*RuneMechanic\.\w+,\s*(0x[0-9A-Fa-f]+),\s*[\d_]+L,\s*(\d+),(.*?\)\)\);)',
             re.S,
         )
         for m in pat.finditer(src):
             fam, cat_name, col, bidx = m.group(1), m.group(2), int(m.group(3), 16), int(m.group(4))
+            n_levels = max(1, min(7, len(re.findall(r"new RuneLevelSpec\(", m.group(5)))))
             cid = cat_name.lower()
-            for lvl in range(1, 6):
+            for lvl in range(1, n_levels + 1):
                 rid = fam if lvl == 1 else f"{fam}_{lvl}"
                 base_name = lang.get(f"rune_family.skylla.{fam}", fam.replace("_", " ").title())
                 runes.append(Rune(rid, fam, lvl, cid, lvl, col, bidx, f"{base_name} {RARITY_ROMAN[lvl]}"))
@@ -350,7 +384,199 @@ def category_angle(index: int, count: int) -> float:
     return start + index * (2.0 * math.pi / count)
 
 
+U64 = (1 << 64) - 1
+
+
+def mix64(z: int) -> int:
+    z &= U64
+    z = ((z ^ (z >> 33)) * 0xFF51AFD7ED558CCD) & U64
+    z = ((z ^ (z >> 33)) * 0xC4CEB9FE1A85EC53) & U64
+    return (z ^ (z >> 33)) & U64
+
+
+def signed_noise(key: str, salt: int) -> float:
+    h = (0xCBF29CE484222325 ^ mix64((salt + 0x9E3779B97F4A7C15) & U64)) & U64
+    for ch in key:
+        h = ((h ^ ord(ch)) * 0x100000001B3) & U64
+    h = mix64(h ^ (h >> 32))
+    return ((h >> 11) / float(1 << 53)) * 2.0 - 1.0
+
+
+def build_graph_v030(cats: list[Category], runes: list[Rune]) -> tuple[list[Node], list[Edge]]:
+    """Exact port of OrganicTreeLayout + SkillTreeGraph v0.3.0 (265 nodes, V/VI/VII webs)."""
+    tau = math.pi * 2.0
+    golden = math.pi * (3.0 - math.sqrt(5.0))
+    nexus_r, cat_r, hub_r = 34, 24, 360.0
+    first_r, step_r, gap, max_world_r = 580.0, 245.0, 40.0, 6600.0
+    active_cats = [c for c in cats if any(r.category == c.id for r in runes)]
+    cat_count = len(active_cats)
+    sector_w = tau / cat_count if cat_count > 1 else tau
+    max_lvl = max((r.level for r in runes), default=5)
+    rad_table = {1: 18, 2: 19, 3: 21, 4: 23, 5: 26, 6: 29, 7: 32} if max_lvl > 5 else {1: 17, 2: 18, 3: 20, 4: 22, 5: 25}
+
+    pos: dict[str, Node] = {"tree/nexus": Node("tree/nexus", "NEXUS", 0.0, 0.0, nexus_r, NEXUS_COLOR, 0.0)}
+    angle_by_cat: dict[str, float] = {}
+    for i, cat in enumerate(active_cats):
+        start = -3.0 * math.pi / 4.0 if cat_count == 4 else -math.pi / 2.0
+        base = start if cat_count <= 1 else start + i * sector_w
+        warp = 0.0 if cat_count <= 1 else math.sin((i + 1) * golden) * min(0.032, sector_w * 0.16)
+        ang = base + warp
+        angle_by_cat[cat.id] = ang
+        hid = f"tree/category/{cat.id}"
+        pos[hid] = Node(hid, "CATEGORY", math.cos(ang) * hub_r, math.sin(ang) * hub_r,
+                        cat_r, cat.color, 0.30, category=cat.id, angle=ang)
+
+    by_cat: dict[str, list[Rune]] = {c.id: [] for c in active_cats}
+    for r in runes:
+        by_cat[r.category].append(r)
+    for cat in active_cats:
+        branch = by_cat[cat.id]
+        base_ang = angle_by_cat[cat.id]
+        fams = sorted({r.family for r in branch},
+                      key=lambda f: (next(r.branch_index for r in branch if r.family == f), f"skylla:{f}"))
+        fcount = len(fams)
+        final_sector = sector_w if cat_count > 1 else min(1.6, tau / max(1, fcount))
+        for fi, fam in enumerate(fams):
+            fkey = f"skylla:{fam}"
+            yaw = signed_noise(fkey, 11)
+            if fcount <= 1:
+                fang = base_ang + yaw * final_sector * 0.04
+            else:
+                spread = min(final_sector * 0.68, 0.19 * (fcount - 1))
+                t = fi / float(fcount - 1) - 0.5
+                fang = base_ang + t * spread + yaw * final_sector * 0.04
+            rjit = signed_noise(fkey, 23)
+            vphase = (signed_noise(fkey, 37) * 0.5 + 0.5) * tau
+            lineage = sorted([r for r in branch if r.family == fam], key=lambda r: (r.level, r.id))
+            for idx, r in enumerate(lineage):
+                k = max(0, min(15, idx))
+                j = max(-1.0, min(1.0, rjit))
+                flare = k * k * (step_r * 0.045)
+                lift = step_r * 0.40 if k >= 6 else (step_r * 0.18 if k == 5 else 0.0)
+                radius = first_r + k * step_r + flare + lift + j * step_r * 0.09
+                amp = 10.0 + k * 7.5
+                wave = math.sin(k * 0.92 + vphase) * 0.78 + math.sin(k * 0.47 + vphase * 1.7) * 0.22
+                n53 = max(-1.0, min(1.0, signed_noise(f"skylla:{r.id}", 53)))
+                sway = wave * amp + n53 * (4.0 + k * 2.5)
+                curl = 0.0 if fcount <= 1 else (fi / float(fcount - 1) - 0.5) * k * 0.011
+                gang = fang + curl
+                rx = math.cos(gang) * radius - math.sin(gang) * sway
+                ry = math.sin(gang) * radius + math.cos(gang) * sway
+                nr = rad_table[max(1, min(max(5, max_lvl), r.level))]
+                pos[r.id] = Node(r.id, "RUNE", rx, ry, nr, r.color, 1.0, category=cat.id, rune=r, angle=gang)
+
+    ordered = sorted(pos.values(), key=lambda n: (n.kind != "NEXUS", n.id))
+    for it in range(120):
+        max_overlap = 0.0
+        for i, a in enumerate(ordered):
+            for b in ordered[i + 1:]:
+                min_dist = a.radius + b.radius + gap
+                dx, dy = b.x - a.x, b.y - a.y
+                dsq = dx * dx + dy * dy
+                if dsq >= min_dist * min_dist:
+                    continue
+                dist = math.sqrt(dsq)
+                if dist < 1.0e-6:
+                    h = java_hash("skylla:" + a.id) * 31 + java_hash("skylla:" + b.id)
+                    ang = ((h & 0xFFFF) / 65536.0) * tau
+                    dx, dy, dist = math.cos(ang), math.sin(ang), 1.0
+                overlap = min_dist - dist
+                max_overlap = max(max_overlap, overlap)
+                wsum = a.weight + b.weight
+                if wsum <= 0.0:
+                    continue
+                ux, uy = dx / dist, dy / dist
+                push = overlap * 1.04
+                a.x -= ux * push * (a.weight / wsum)
+                a.y -= uy * push * (a.weight / wsum)
+                b.x += ux * push * (b.weight / wsum)
+                b.y += uy * push * (b.weight / wsum)
+        for nd in ordered:
+            if nd.kind == "NEXUS":
+                nd.x = nd.y = 0.0
+                continue
+            rr = math.hypot(nd.x, nd.y)
+            min_r = nexus_r + nd.radius + 22.0
+            if rr < min_r:
+                ang = (((java_hash("skylla:" + nd.id) & 0xFFFF) / 65536.0) * tau if rr < 1.0e-6
+                       else math.atan2(nd.y, nd.x))
+                nd.x, nd.y = math.cos(ang) * min_r, math.sin(ang) * min_r
+            elif rr > max_world_r:
+                nd.x, nd.y = nd.x / rr * max_world_r, nd.y / rr * max_world_r
+        if max_overlap < 0.001 and it >= 8:
+            break
+
+    by_id = {n.id: n for n in ordered}
+    edges: list[Edge] = []
+    seen: set[str] = set()
+
+    def add_edge(aid: str, bid: str, style: str) -> None:
+        a, b = by_id[aid], by_id[bid]
+        dx, dy = b.x - a.x, b.y - a.y
+        dist = math.hypot(dx, dy)
+        if dist < 1.0e-6:
+            dx, dy, dist = 1.0, 0.0, 1.0
+        ux, uy = dx / dist, dy / dist
+        mx, my = (a.x + b.x) * 0.5, (a.y + b.y) * 0.5
+        px, py = -uy, ux
+        dot = mx * px + my * py
+        sign = -1.0 if dot < -1.0e-6 else 1.0
+        if abs(dot) <= 1.0e-6 and ((java_hash("skylla:" + a.id) ^ java_hash("skylla:" + b.id)) & 1) != 0:
+            sign = -1.0
+        ratio = {"CONVERGENCE": 0.26, "ASCENSION": 0.22, "TRUNK": 0.08, "BRANCH": 0.13}[style]
+        bend = min(110.0, dist * ratio) * sign
+        cx, cy = mx + px * bend, my + py * bend
+        sp = a.radius + (4.0 if a.kind == "NEXUS" else 2.0)
+        ep = b.radius + 3.0
+        sx, sy = a.x + ux * min(sp, dist * 0.4), a.y + uy * min(sp, dist * 0.4)
+        ex, ey = b.x - ux * min(ep, dist * 0.4), b.y - uy * min(ep, dist * 0.4)
+        edges.append(Edge(aid, bid, style, sx, sy, cx, cy, ex, ey, b.color))
+
+    for cat in active_cats:
+        hid = f"tree/category/{cat.id}"
+        if seen.add(f"tree/nexus->{hid}"):
+            add_edge("tree/nexus", hid, "TRUNK")
+        fams = sorted({r.family for r in by_cat[cat.id]},
+                      key=lambda f: (next(r.branch_index for r in by_cat[cat.id] if r.family == f), f))
+        for fam in fams:
+            prev = hid
+            for r in sorted([r for r in by_cat[cat.id] if r.family == fam], key=lambda r: r.level):
+                if seen.add(f"{prev}->{r.id}"):
+                    add_edge(prev, r.id, "BRANCH")
+                prev = r.id
+
+    def polar_key(nid: str):
+        nd = by_id[nid]
+        a = math.atan2(nd.y, nd.x)
+        return (a + tau if a < -math.pi / 2.0 else a, nid)
+
+    def add_ring(ids: list[str], style: str) -> None:
+        if len(ids) < 2:
+            return
+        for i in range(1 if len(ids) == 2 else len(ids)):
+            aid, bid = ids[i], ids[(i + 1) % len(ids)]
+            if aid == bid:
+                continue
+            ab = seen.add(f"{aid}->{bid}")
+            ba = seen.add(f"{bid}->{aid}")
+            if ab and ba:
+                add_edge(aid, bid, style)
+
+    add_ring(sorted([r.id for r in runes if r.rarity == 5], key=polar_key), "ASCENSION")
+    for cat in active_cats:
+        triad = [r.id for r in runes if r.rarity == 6 and r.category == cat.id]
+        triad.sort(key=lambda nid: (math.atan2(by_id[nid].y, by_id[nid].x), nid))
+        add_ring(triad, "CONVERGENCE")
+    add_ring(sorted([r.id for r in runes if r.rarity == 7], key=polar_key), "CONVERGENCE")
+
+    style_ord = {"TRUNK": 0, "BRANCH": 1, "ASCENSION": 2, "CONVERGENCE": 3}
+    edges.sort(key=lambda e: (style_ord[e.style], e.a, e.b))
+    return sorted(ordered, key=lambda n: (n.kind == "RUNE", n.id)), edges
+
+
 def build_graph(tag: str, cats: list[Category], runes: list[Rune]) -> tuple[list[Node], list[Edge]]:
+    if RELEASES[tag]["era"] == "tree_v030":
+        return build_graph_v030(cats, runes)
     v21 = tag not in ("v0.0.1", "v0.0.2", "v0.0.3", "v0.1.0", "v0.1.1", "v0.2.0")
     pre_tree = tag in ("v0.0.1", "v0.0.2", "v0.0.3", "v0.1.0", "v0.1.1")
     max_world_r = 3800.0 if v21 else 2950.0
@@ -789,13 +1015,13 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
     cat_by_id = {c.id: c for c in cats}
     active_cats = [c for c in cats if any(r.category == c.id for r in runes)]
     era = meta["era"]
-    v21 = era in ("tree_v021", "tree_v022", "tree_v023")
+    v21 = era in MODERN_TREE_ERAS
     fonts = Fonts()
     bank = SpriteBank(tex_root)
 
     base = make_background(tag, meta["accent"], meta["secondary"])
     if era != "tree_v023":
-        add_starfield(base, tag, 950 if era == "tree_v022" else 700)
+        add_starfield(base, tag, 1050 if era in ("tree_v022", "tree_v030") else 700)
 
     # v0.2.3: translucent glass Rune Menu window over the live world; others: framed chart / subtle frame
     glass = era == "tree_v023"
@@ -815,7 +1041,9 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
         base.alpha_composite(chrome)
 
     # Constellation viewport: giant circular tree right-of-center, editorial legend column on the left.
-    if era == "tree_v023":
+    if era == "tree_v030":
+        tree_cx, tree_cy, fit_r = 2085.0, 905.0, 735.0
+    elif era == "tree_v023":
         tree_cx, tree_cy, fit_r = 2085.0, 888.0, 650.0
     elif v21:
         tree_cx, tree_cy, fit_r = 2085.0, 908.0, 710.0
@@ -831,7 +1059,7 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
     zoom = fit_r / max_world
     node_by_id = {n.id: n for n in nodes}
     # Boost medallion visual size slightly vs strict edge-trim zoom so icons read crisply on a giant poster.
-    node_boost = 1.85 if v21 else (1.55 if era == "tree_v020" else 2.25)
+    node_boost = 2.05 if era == "tree_v030" else (1.85 if v21 else (1.55 if era == "tree_v020" else 2.25))
 
     def sx(wx: float) -> float:
         return tree_cx + wx * zoom
@@ -842,24 +1070,26 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
     draw_grid_and_orbits(base, tree_cx, tree_cy, zoom, v21, meta["accent"])
 
     # v0.2.2 Abyssal nebula veil sprites on world lattice behind edges
-    if era in ("tree_v022", "tree_v023") and bank.raw("gui/tree/nebula_veil.png") is not None:
+    if era in ABYSSAL_FX_ERAS and bank.raw("gui/tree/nebula_veil.png") is not None:
         veil_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         rng = random.Random(71)
-        veil_cols = [0x5B3FA8, 0x7A1F44, 0x1F5E46, 0x3B2D7A]
+        veil_cols = ([0x6B3424, 0x1F4E5E, 0x5B3FA8, 0x1F5E46] if era == "tree_v030"
+                     else [0x5B3FA8, 0x7A1F44, 0x1F5E46, 0x3B2D7A])
         for i in range(9):
             wx = rng.uniform(-900, 900)
             wy = rng.uniform(-900, 900)
             sz = int(rng.uniform(900, 1400) * zoom)
             spr = bank.tinted("gui/tree/nebula_veil.png", veil_cols[i % 4], sz, angle=rng.uniform(0, 360))
             if spr is not None:
-                a = spr.getchannel("A").point(lambda p: int(p * (0.55 if era == "tree_v022" else 0.30)))
+                a = spr.getchannel("A").point(
+                    lambda p: int(p * (0.55 if era == "tree_v022" else (0.42 if era == "tree_v030" else 0.30))))
                 spr.putalpha(a)
                 paste_center(veil_layer, spr, sx(wx), sy(wy))
         arr = screen_blend(np.asarray(base.convert("RGB"), dtype=np.float32) / 255.0, veil_layer)
         base = Image.fromarray((arr * 255).astype(np.uint8), "RGB").convert("RGBA")
 
     # Twin counter-rotating Nexus rune halos & ley-line waves (v0.2.2+)
-    if era in ("tree_v022", "tree_v023"):
+    if era in ABYSSAL_FX_ERAS:
         halo_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         for ang, mult, alpha in [(18.0, 6.2, 150), (-31.0, 8.0, 95)]:
             spr = bank.tinted("gui/tree/halo_rune.png", 0xC69CFF, int(60 * zoom * mult), angle=ang)
@@ -895,6 +1125,8 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
     gd = ImageDraw.Draw(glow_lines)
     cd = ImageDraw.Draw(core_lines)
     energized_fams = {"lifesteal", "aegis", "bloodrush", "shura", "tempest", "tailwind"}
+    if era == "tree_v030":
+        energized_fams |= {"phoenix", "timewarp", "tempo", "leviathan", "rewind", "eclipse"}
     for e in edges:
         a_node = node_by_id[e.a]
         b_node = node_by_id[e.b]
@@ -913,7 +1145,12 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
             px += ux * (boost_pad_a * (1 - t) - boost_pad_b * t)
             py += uy * (boost_pad_a * (1 - t) - boost_pad_b * t)
             pts.append((sx(px), sy(py)))
-        if e.style == "ASCENSION":
+        if e.style == "CONVERGENCE":
+            col = 0x9BF6FF if (b_node.rune and b_node.rune.rarity >= 7) else 0xFF8A5C
+            gd.line(pts, fill=rgba(col, 80), width=6)
+            for k in range(0, 40, 3):
+                cd.line([pts[k], pts[min(40, k + 1)]], fill=rgba(mix_rgb(col, 0xFFFFFF, 0.40), 205), width=2)
+        elif e.style == "ASCENSION":
             col = 0xF45B9A if v21 else meta["secondary"]
             gd.line(pts, fill=rgba(col, 95), width=7)
             # Dashed ascension core
@@ -938,7 +1175,7 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
                 kx += ux * (boost_pad_a * (1 - t) - boost_pad_b * t)
                 ky += uy * (boost_pad_a * (1 - t) - boost_pad_b * t)
                 px, py = sx(kx), sy(ky)
-                s = 5.0 if e.style != "ASCENSION" else 6.5
+                s = 6.5 if e.style in ("ASCENSION", "CONVERGENCE") else 5.0
                 cd.polygon([(px, py - s), (px + s * 0.45, py), (px, py + s), (px - s * 0.45, py)],
                            fill=rgba(0xEFEAF7, 210))
 
@@ -959,8 +1196,8 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
     base = Image.fromarray((arr * 255).astype(np.uint8), "RGB").convert("RGBA")
     base.alpha_composite(core_lines)
 
-    # Mythical-V spike coronae (v0.2.2+) behind medallions
-    if era in ("tree_v022", "tree_v023") and bank.raw("gui/tree/corona_spikes.png") is not None:
+    # Keystone coronae: Mythical V spikes (v0.2.2+), Relic VI & Transcendent VII crowns + keystone rings (v0.3.0)
+    if era in ABYSSAL_FX_ERAS and bank.raw("gui/tree/corona_spikes.png") is not None:
         cor_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         for idx, n in enumerate(nodes):
             if n.kind == "RUNE" and n.rune and n.rune.rarity == 5:
@@ -970,6 +1207,23 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
                 if spr is not None:
                     spr.putalpha(spr.getchannel("A").point(lambda p: int(p * 0.85)))
                     paste_center(cor_layer, spr, sx(n.x), sy(n.y))
+            elif era == "tree_v030" and n.kind == "RUNE" and n.rune and n.rune.rarity >= 6:
+                sr = n.radius * zoom * node_boost
+                is_vii = n.rune.rarity >= 7
+                col = 0x9BF6FF if is_vii else 0xFF8A5C
+                cname = "gui/tree/corona_transcendent.png" if is_vii else "gui/tree/corona_relic.png"
+                if bank.raw(cname) is None:
+                    cname = "gui/tree/corona_spikes.png"
+                spr = bank.tinted(cname, col, max(28, int(sr * (6.2 if is_vii else 5.8))),
+                                  angle=(idx * (31 if is_vii else 17)) % 360)
+                if spr is not None:
+                    spr.putalpha(spr.getchannel("A").point(lambda p: int(p * (0.92 if is_vii else 0.82))))
+                    paste_center(cor_layer, spr, sx(n.x), sy(n.y))
+                kring = bank.tinted("gui/tree/ring_keystone.png", col, max(20, int(sr * 2.9)),
+                                    angle=(idx * 13) % 360)
+                if kring is not None:
+                    kring.putalpha(kring.getchannel("A").point(lambda p: int(p * 0.85)))
+                    paste_center(cor_layer, kring, sx(n.x), sy(n.y))
         arr = screen_blend(np.asarray(base.convert("RGB"), dtype=np.float32) / 255.0, cor_layer)
         base = Image.fromarray((arr * 255).astype(np.uint8), "RGB").convert("RGBA")
 
@@ -1196,6 +1450,23 @@ def draw_era_ornaments(
         draw_hud_chip(base, bank, fonts, W - 490, H - 330, 260, 64, "bloodrush", "6.0s", 0xFF5A36, 0.60)
         draw_hud_chip(base, bank, fonts, W - 490, H - 250, 260, 64, "aegis", "Ready", 0x7CF79B, 1.0)
 
+    elif era == "tree_v030":
+        hx, hy = 2160, 1556
+        f = fonts.get("sans", 19)
+        d.text((hx, hy - 28), "ASCENDANT HUD · RELIC RIMS · TEMPO ×3/5 · PROC PULSES", font=f,
+               fill=(235, 226, 240, 235))
+        chamfer_rect(d, (hx, hy + 76, hx + 520, hy + 114), 6,
+                     fill=(20, 28, 34, 230), outline=(126, 232, 250, 200), width=1)
+        d.polygon([(hx + 20, hy + 95), (hx + 28, hy + 87), (hx + 36, hy + 95), (hx + 28, hy + 103)],
+                  fill=(126, 232, 250, 255))
+        d.text((hx + 48, hy + 85), "285 Resonance    ·    12,450 Runic Coins    ·    Sets 1–3",
+               font=fonts.get("sans", 18), fill=(206, 244, 252, 245))
+        base.alpha_composite(layer)
+        draw_hud_chip(base, bank, fonts, hx, hy, 250, 62, "tempo", "3.2s · ×3/5", 0xB6A6FF, 0.53)
+        draw_hud_chip(base, bank, fonts, hx + 262, hy, 250, 62, "aegis_6", "14.0s", 0xFF8A5C, 0.72)
+        draw_hud_chip(base, bank, fonts, hx + 524, hy, 250, 62, "berserker", "Rage", 0xFF6B4A, 1.0)
+        return
+
     elif era == "tree_v023":
         # v0.2.3 signature: bottom-right Glass HUD preview dock (horizontal flow, low opacity over live world)
         hx, hy = 2290, 1552
@@ -1287,30 +1558,40 @@ def draw_editorial_column(
 
     # Category legend / roster cards
     y = y + 34
-    v21 = meta["era"] in ("tree_v021", "tree_v022", "tree_v023")
+    v21 = meta["era"] in MODERN_TREE_ERAS
+    dense_cats = v21 and len(active_cats) > 8
     if v21:
         fhead = fonts.get("serif", 26)
-        d.text((x0, y), "THE EIGHT CATEGORIES", font=fhead, fill=(239, 234, 247, 245))
-        y += 48
-        fc = fonts.get("sans", 25)
-        fs = fonts.get("sans", 19)
+        cat_heading = {8: "THE EIGHT CATEGORIES", 12: "THE TWELVE CATEGORIES"}.get(
+            len(active_cats), f"THE {len(active_cats)} CATEGORIES")
+        d.text((x0, y), cat_heading, font=fhead, fill=(239, 234, 247, 245))
+        y += 44 if dense_cats else 48
+        fc = fonts.get("sans", 23 if dense_cats else 25)
+        fs = fonts.get("sans", 17 if dense_cats else 19)
+        card_h = 76 if dense_cats else 92
+        row_step = 84 if dense_cats else 108
         for i, cat in enumerate(active_cats):
             col_i, row_i = i % 2, i // 2
             bx = x0 + col_i * 430
-            by = y + row_i * 108
-            chamfer_rect(d, (int(bx), int(by), int(bx + 408), int(by + 92)), 6,
+            by = y + row_i * row_step
+            chamfer_rect(d, (int(bx), int(by), int(bx + 408), int(by + card_h)), 6,
                          fill=(24, 20, 36, 210 if meta["era"] != "tree_v023" else 150),
-                         outline=rgba(cat.color, 130), width=1)
-            d.rectangle([bx + 1, by + 12, bx + 4, by + 80], fill=rgba(cat.color, 255))
+                         outline=rgba(cat.color, 140), width=1)
+            d.rectangle([bx + 1, by + 10, bx + 4, by + card_h - 10], fill=rgba(cat.color, 255))
             icon = bank.raw(f"gui/categories/{cat.id}.png")
             if icon is not None:
-                layer.alpha_composite(icon.resize((56, 56), Image.Resampling.NEAREST), (int(bx + 18), int(by + 18)))
-            d.text((bx + 90, by + 14), cat.name, font=fc, fill=rgba(mix_rgb(cat.color, 0xFFFFFF, 0.35), 255))
+                isz = 46 if dense_cats else 56
+                layer.alpha_composite(icon.resize((isz, isz), Image.Resampling.NEAREST),
+                                      (int(bx + 18), int(by + (card_h - isz) // 2)))
+            d.text((bx + 78 if dense_cats else bx + 90, by + (10 if dense_cats else 14)), cat.name,
+                   font=fc, fill=rgba(mix_rgb(cat.color, 0xFFFFFF, 0.35), 255))
             fams = sorted({r.family for r in runes if r.category == cat.id})
             fam_txt = " · ".join(f.capitalize() for f in fams)
-            if d.textlength(fam_txt, font=fs) > 300:
-                fam_txt = f"{len(fams)} families · 15 runes"
-            d.text((bx + 90, by + 50), fam_txt, font=fs, fill=(170, 162, 190, 235))
+            if dense_cats or d.textlength(fam_txt, font=fs) > 300:
+                n_r = sum(1 for r in runes if r.category == cat.id)
+                fam_txt = f"{len(fams)} families · {n_r} runes"
+            d.text((bx + 78 if dense_cats else bx + 90, by + (44 if dense_cats else 50)),
+                   fam_txt, font=fs, fill=(170, 162, 190, 235))
     else:
         fhead = fonts.get("serif", 26)
         d.text((x0, y), "RUNE ROSTER" if len(runes) <= 6 else "RUNES", font=fhead, fill=(239, 234, 247, 245))
@@ -1332,13 +1613,16 @@ def draw_editorial_column(
             d.text((bx + 92, by + 52), sub, font=fs, fill=rgba(RARITY_COLORS[r.rarity], 245))
 
     # Lower-left version-specific detail panel
-    draw_detail_panel(layer, bank, fonts, tag, meta, x0, y + (4 if v21 else 3) * 112 + 18, v21)
+    cat_rows = (len(active_cats) + 1) // 2 if v21 else min(3, (len(runes) + 1) // 2)
+    grid_pitch = (84 if dense_cats else 108) if v21 else 112
+    grid_end = y + cat_rows * grid_pitch + 16 if v21 else y + 3 * 112 + 18
+    draw_detail_panel(layer, bank, fonts, tag, meta, x0, grid_end, v21)
     base.alpha_composite(layer)
 
 
 def parse_chest_odds(tag: str) -> list[dict]:
     out = []
-    for tid in ("worn", "runic", "arcane", "exalted", "mythical"):
+    for tid in ("worn", "runic", "arcane", "exalted", "mythical", "relic", "transcendent"):
         try:
             data = json.loads(git_show(tag, f"src/main/resources/data/skylla/skylla/chests/{tid}.json"))
         except Exception:
@@ -1363,23 +1647,28 @@ def draw_detail_panel(
     x0: float, y: float, v21: bool,
 ) -> None:
     d = ImageDraw.Draw(layer)
-    panel_a = 150 if meta["era"] == "tree_v023" else 215
+    panel_a = 150 if meta["era"] == "tree_v023" else 218
     fhead = fonts.get("serif", 24)
     fbody = fonts.get("sans", 22)
     fsmall = fonts.get("sans", 19)
 
     if v21:
-        # Tier I-V rarity key
+        # Tier I-V (v0.2.x) or I-VII (v0.3.0) rarity key
+        max_tier = 7 if meta["era"] == "tree_v030" else 5
+        gap_t = 6 if max_tier > 5 else 13
+        chip_w = (838 - 44 - (max_tier - 1) * gap_t) / max_tier
+        ftier = fonts.get("sans", 16 if max_tier > 5 else 19)
         chamfer_rect(d, (int(x0), int(y), int(x0 + 838), int(y + 118)), 6,
                      fill=(22, 18, 34, panel_a), outline=(106, 88, 144, 170), width=1)
         d.text((x0 + 22, y + 14), "LINEAGE TIERS & RARITY", font=fhead, fill=(239, 234, 247, 250))
-        for lvl in range(1, 6):
-            bx = x0 + 22 + (lvl - 1) * 161
+        for lvl in range(1, max_tier + 1):
+            bx = x0 + 22 + (lvl - 1) * (chip_w + gap_t)
             by = y + 56
             col = RARITY_COLORS[lvl]
-            chamfer_rect(d, (int(bx), int(by), int(bx + 148), int(by + 44)), 4,
-                         fill=rgba(mix_rgb(col, 0x0F0D17, 0.82), 245), outline=rgba(col, 200), width=1)
-            d.text((bx + 12, by + 10), f"{RARITY_ROMAN[lvl]} · {RARITY_NAMES[lvl]}", font=fsmall,
+            chamfer_rect(d, (int(bx), int(by), int(bx + chip_w), int(by + 44)), 4,
+                         fill=rgba(mix_rgb(col, 0x0F0D17, 0.82), 245), outline=rgba(col, 210), width=1)
+            lbl = f"{RARITY_ROMAN[lvl]} {RARITY_NAMES[lvl]}" if max_tier > 5 else f"{RARITY_ROMAN[lvl]} · {RARITY_NAMES[lvl]}"
+            d.text((bx + 9, by + (13 if max_tier > 5 else 10)), lbl, font=ftier,
                    fill=rgba(mix_rgb(col, 0xFFFFFF, 0.25), 255))
         y += 136
 
@@ -1444,6 +1733,12 @@ def draw_detail_panel(
             "ScissorMath: 4-corner affine AABB + window clamp",
             "finally-unwind on Screen & throttled HUD error guard",
             "Includes v0.2.4 caches & depth fix · protocol 7 / schema 2",
+        ]),
+        "v0.3.0": ("CONSTELLATION ASCENSION · 84/84 GAMETESTS", [
+            "252 runes · 36 families × I–VII · 121 legacy icons untouched",
+            "V→VI & VI→VII server-atomic Ascension + keystone Resonance",
+            "Relic Cache (3,200c) & Transcendent Vault (7,500c) join Chests",
+            "3 intent-only loadout presets · /skylla · protocol 8 / schema 3",
         ]),
     }
     heading, lines = cards.get(tag, ("RELEASE HIGHLIGHTS", meta["bullets"]))
@@ -1517,6 +1812,11 @@ def draw_menu_chrome(
 
     # Right header pills: Runic Coins + Active count + ⚙
     fp = fonts.get("sans", 24)
+    if tag == "v0.3.0":
+        rx = W - 1016
+        chamfer_rect(d, (rx, 52, rx + 210, 104), 6, fill=(22, 32, 40, 235), outline=(126, 232, 250, 215), width=2)
+        d.polygon([(rx + 26, 78), (rx + 36, 68), (rx + 46, 78), (rx + 36, 88)], fill=(126, 232, 250, 255))
+        d.text((rx + 56, 64), "285 Resonance", font=fonts.get("sans", 22), fill=(198, 242, 252, 255))
     px = W - 790
     chamfer_rect(d, (px, 52, px + 240, 104), 6, fill=(33, 26, 43, 230), outline=(240, 179, 90, 220), width=2)
     # Gold octagon coin pip
@@ -1530,7 +1830,7 @@ def draw_menu_chrome(
     d.text((ax + 18, 64), f"{min(6, rune_count)} Active Runes", font=fp, fill=(124, 247, 155, 255))
 
     for bx, glyph in [(W - 235, "gear"), (W - 165, "L"), (W - 95, "×")]:
-        active_btn = glyph == "gear" and tag in ("v0.2.3", "v0.2.4", "v0.2.5")
+        active_btn = glyph == "gear" and tag in ("v0.2.3", "v0.2.4", "v0.2.5", "v0.3.0")
         chamfer_rect(d, (bx, 52, bx + 52, 104), 5,
                      fill=(52, 40, 76, 235) if active_btn else (29, 25, 40, 230),
                      outline=rgba(meta["accent"] if active_btn else 0x6A5890, 230), width=2)
@@ -1552,7 +1852,8 @@ def draw_menu_chrome(
     ff = fonts.get("sans", 21)
     stats = f"{rune_count} RUNES   ·   {cat_count} CATEGORIES   ·   {node_count} NODES"
     d.text((68, H - 50), stats, font=ff, fill=rgba(mix_rgb(meta["accent"], 0xFFFFFF, 0.35), 245))
-    hints = "Drag: pan   ·   Wheel: zoom   ·   WASD: navigate   ·   /: search"
+    hints = ("Drag: pan   ·   Wheel: zoom   ·   WASD: navigate   ·   /: search   ·   F: tier lens"
+             if tag == "v0.3.0" else "Drag: pan   ·   Wheel: zoom   ·   WASD: navigate   ·   /: search")
     hw = d.textlength(hints, font=ff)
     d.text((W - 68 - hw, H - 50), hints, font=ff, fill=(170, 162, 190, 225))
 

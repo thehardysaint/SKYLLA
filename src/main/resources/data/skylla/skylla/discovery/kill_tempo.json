@@ -1,0 +1,6 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:tempo",
+  "entity_tag": "minecraft:raiders",
+  "chance_percent": 1.2
+}

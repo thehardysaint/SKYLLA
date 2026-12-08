@@ -1,11 +1,14 @@
 package com.hardysaint.skylla.network;
 
 import com.hardysaint.skylla.Skylla;
+import com.hardysaint.skylla.network.packet.C2SAscendRunePacket;
+import com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket;
 import com.hardysaint.skylla.network.packet.C2SOpenChestPacket;
 import com.hardysaint.skylla.network.packet.C2SPurchaseRunePacket;
 import com.hardysaint.skylla.network.packet.C2SSellItemsPacket;
 import com.hardysaint.skylla.network.packet.C2SSetRuneActivePacket;
 import com.hardysaint.skylla.network.packet.S2CChestOpenedPacket;
+import com.hardysaint.skylla.network.packet.S2CRuneProcPacket;
 import com.hardysaint.skylla.network.packet.S2CSyncEconomyPacket;
 import com.hardysaint.skylla.network.packet.S2CSyncProfilePacket;
 import com.hardysaint.skylla.network.packet.S2CSyncRuneStatusPacket;
@@ -20,8 +23,11 @@ import java.util.Optional;
  * mutation is re-validated on the server thread.
  */
 public final class SkyllaNetwork {
-    /** v7 (v0.2.1): generic 120-rune AbilityTuning specs + multi-family cooldown status snapshots. */
-    public static final String PROTOCOL_VERSION = "7";
+    /**
+     * v8 (v0.3.0): 252-rune I–VII catalog, Resonance + loadout presets in profile sync, AscensionRules in
+     * AbilityTuning, C2S Rune Ascension / Loadout Preset intents, and S2C rate-limited HUD proc pulses.
+     */
+    public static final String PROTOCOL_VERSION = "8";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.ChannelBuilder
             .named(Skylla.id("network"))
@@ -100,6 +106,29 @@ public final class SkyllaNetwork {
                 S2CSyncRuneStatusPacket.class,
                 S2CSyncRuneStatusPacket::encode,
                 S2CSyncRuneStatusPacket::decode,
+                (packet, ctx) -> packet.handle(ctx));
+
+        CHANNEL.registerMessage(
+                id++,
+                C2SAscendRunePacket.class,
+                C2SAscendRunePacket::encode,
+                C2SAscendRunePacket::decode,
+                (packet, ctx) -> packet.handle(ctx),
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+
+        CHANNEL.registerMessage(
+                id++,
+                C2SLoadoutPresetPacket.class,
+                C2SLoadoutPresetPacket::encode,
+                C2SLoadoutPresetPacket::decode,
+                (packet, ctx) -> packet.handle(ctx),
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+
+        CHANNEL.registerMessage(
+                id++,
+                S2CRuneProcPacket.class,
+                S2CRuneProcPacket::encode,
+                S2CRuneProcPacket::decode,
                 (packet, ctx) -> packet.handle(ctx));
     }
 }

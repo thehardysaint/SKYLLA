@@ -157,7 +157,67 @@ public final class SkyllaCommand {
                         .then(Commands.argument("player", EntityArgument.player())
                                 .executes(ctx -> revoke(ctx, ResourceLocationArgument.getId(ctx, "rune"),
                                         EntityArgument.getPlayer(ctx, "player"))))));
+        rune.then(Commands.literal("ascend")
+                .then(Commands.argument("rune", ResourceLocationArgument.id())
+                        .suggests(SUGGEST_ALL_RUNES)
+                        .executes(ctx -> ascendRune(ctx, ResourceLocationArgument.getId(ctx, "rune"),
+                                ctx.getSource().getPlayerOrException()))
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .requires(src -> src.hasPermission(2))
+                                .executes(ctx -> ascendRune(ctx, ResourceLocationArgument.getId(ctx, "rune"),
+                                        EntityArgument.getPlayer(ctx, "player"))))));
         root.then(rune);
+
+        var loadout = Commands.literal("loadout");
+        loadout.then(Commands.literal("save")
+                .then(Commands.argument("slot", IntegerArgumentType.integer(1, 3))
+                        .executes(ctx -> reportLoadoutSaved(ctx, ProfileService.saveLoadoutPreset(
+                                ctx.getSource().getPlayerOrException(),
+                                IntegerArgumentType.getInteger(ctx, "slot"), "")))));
+        loadout.then(Commands.literal("apply")
+                .then(Commands.argument("slot", IntegerArgumentType.integer(1, 3))
+                        .executes(ctx -> ProfileService.applyLoadoutPreset(
+                                ctx.getSource().getPlayerOrException(),
+                                IntegerArgumentType.getInteger(ctx, "slot"))
+                                == com.hardysaint.skylla.rune.LoadoutMath.ApplyStatus.APPLIED ? 1 : 0)));
+        loadout.then(Commands.literal("clear")
+                .then(Commands.argument("slot", IntegerArgumentType.integer(1, 3))
+                        .executes(ctx -> reportLoadoutSaved(ctx, ProfileService.clearLoadoutPreset(
+                                ctx.getSource().getPlayerOrException(),
+                                IntegerArgumentType.getInteger(ctx, "slot"))))));
+        root.then(loadout);
+
+        var resonance = Commands.literal("resonance");
+        resonance.then(Commands.literal("get")
+                .executes(ctx -> showResonance(ctx, ctx.getSource().getPlayerOrException()))
+                .then(Commands.argument("player", EntityArgument.player())
+                        .requires(src -> src.hasPermission(2))
+                        .executes(ctx -> showResonance(ctx, EntityArgument.getPlayer(ctx, "player")))));
+        resonance.then(Commands.literal("give")
+                .requires(src -> src.hasPermission(2))
+                .then(Commands.argument("amount", LongArgumentType.longArg(0L))
+                        .executes(ctx -> giveResonance(ctx, ctx.getSource().getPlayerOrException(),
+                                LongArgumentType.getLong(ctx, "amount")))
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .executes(ctx -> giveResonance(ctx, EntityArgument.getPlayer(ctx, "player"),
+                                        LongArgumentType.getLong(ctx, "amount"))))));
+        resonance.then(Commands.literal("take")
+                .requires(src -> src.hasPermission(2))
+                .then(Commands.argument("amount", LongArgumentType.longArg(0L))
+                        .executes(ctx -> takeResonance(ctx, ctx.getSource().getPlayerOrException(),
+                                LongArgumentType.getLong(ctx, "amount")))
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .executes(ctx -> takeResonance(ctx, EntityArgument.getPlayer(ctx, "player"),
+                                        LongArgumentType.getLong(ctx, "amount"))))));
+        resonance.then(Commands.literal("set")
+                .requires(src -> src.hasPermission(2))
+                .then(Commands.argument("amount", LongArgumentType.longArg(0L))
+                        .executes(ctx -> setResonance(ctx, ctx.getSource().getPlayerOrException(),
+                                LongArgumentType.getLong(ctx, "amount")))
+                        .then(Commands.argument("player", EntityArgument.player())
+                                .executes(ctx -> setResonance(ctx, EntityArgument.getPlayer(ctx, "player"),
+                                        LongArgumentType.getLong(ctx, "amount"))))));
+        root.then(resonance);
 
         var coins = Commands.literal("coins");
         coins.then(Commands.literal("get")
@@ -253,6 +313,8 @@ public final class SkyllaCommand {
                 .withStyle(ChatFormatting.LIGHT_PURPLE), false);
         src.sendSuccess(() -> Component.translatable("message.skylla.profile.coins", profile.runicCoins())
                 .withStyle(ChatFormatting.GOLD), false);
+        src.sendSuccess(() -> Component.translatable("message.skylla.profile.resonance",
+                profile.resonance(), profile.totalResonanceEarned()).withStyle(ChatFormatting.AQUA), false);
         src.sendSuccess(() -> Component.translatable("message.skylla.profile.runes",
                 profile.ownedRunes().size(), RuneRegistry.size(),
                 profile.discoveredRunes().size(), profile.activeRunes().size())
@@ -429,6 +491,54 @@ public final class SkyllaCommand {
         ProfileService.setCoins(target, amount);
         ctx.getSource().sendSuccess(() -> Component.translatable("message.skylla.coins.set",
                 target.getDisplayName(), Math.max(0L, amount)), true);
+        return 1;
+    }
+
+    private static int ascendRune(
+            final CommandContext<CommandSourceStack> ctx,
+            final ResourceLocation runeId,
+            final ServerPlayer target) {
+        com.hardysaint.skylla.rune.ascension.AscensionMath.Status status =
+                com.hardysaint.skylla.rune.ascension.AscensionService.ascend(target, runeId);
+        return status == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.ASCENDED ? 1 : 0;
+    }
+
+    private static int reportLoadoutSaved(final CommandContext<CommandSourceStack> ctx, final boolean changed) {
+        return changed ? 1 : 0;
+    }
+
+    private static int showResonance(final CommandContext<CommandSourceStack> ctx, final ServerPlayer target) {
+        return ProfileService.get(target).map(profile -> {
+            ctx.getSource().sendSuccess(() -> Component.translatable("message.skylla.resonance.balance",
+                    target.getDisplayName(), profile.resonance()).withStyle(ChatFormatting.AQUA), false);
+            return 1;
+        }).orElse(0);
+    }
+
+    private static int giveResonance(
+            final CommandContext<CommandSourceStack> ctx, final ServerPlayer target, final long amount) {
+        long credited = ProfileService.addResonance(target, amount);
+        ctx.getSource().sendSuccess(() -> Component.translatable("message.skylla.resonance.given",
+                credited, target.getDisplayName()).withStyle(ChatFormatting.AQUA), true);
+        return credited > 0L ? 1 : 0;
+    }
+
+    private static int takeResonance(
+            final CommandContext<CommandSourceStack> ctx, final ServerPlayer target, final long amount) {
+        if (!ProfileService.trySpendResonance(target, amount)) {
+            ctx.getSource().sendFailure(Component.translatable("message.skylla.resonance.insufficient"));
+            return 0;
+        }
+        ctx.getSource().sendSuccess(() -> Component.translatable("message.skylla.resonance.taken",
+                amount, target.getDisplayName()).withStyle(ChatFormatting.AQUA), true);
+        return 1;
+    }
+
+    private static int setResonance(
+            final CommandContext<CommandSourceStack> ctx, final ServerPlayer target, final long amount) {
+        ProfileService.setResonance(target, amount);
+        ctx.getSource().sendSuccess(() -> Component.translatable("message.skylla.resonance.set",
+                target.getDisplayName(), Math.max(0L, amount)).withStyle(ChatFormatting.AQUA), true);
         return 1;
     }
 

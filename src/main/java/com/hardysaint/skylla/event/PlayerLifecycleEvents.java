@@ -9,6 +9,8 @@ import com.hardysaint.skylla.economy.EconomyService;
 import com.hardysaint.skylla.network.RuneStatusService;
 import com.hardysaint.skylla.rune.ability.RuneCooldowns;
 import com.hardysaint.skylla.rune.ability.RunePassiveTicker;
+import com.hardysaint.skylla.rune.ability.RuneRewindTracker;
+import com.hardysaint.skylla.rune.ability.RuneTempoTracker;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -46,6 +48,8 @@ public final class PlayerLifecycleEvents {
         if (event.isWasDeath()) {
             // Death resets all family cooldowns and out-of-combat timers along with vanilla potion effects.
             RuneCooldowns.clearPlayer(original.getUUID());
+            RuneRewindTracker.clearPlayer(original.getUUID());
+            RuneTempoTracker.clearPlayer(original.getUUID());
             RuneTriggerEffects.clearPlayer(original.getUUID());
         }
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
@@ -82,6 +86,11 @@ public final class PlayerLifecycleEvents {
         EconomyService.clearPlayer(event.getEntity().getUUID());
         ChestService.clearPlayer(event.getEntity().getUUID());
         RuneCooldowns.clearPlayer(event.getEntity().getUUID());
+        RuneRewindTracker.clearPlayer(event.getEntity().getUUID());
+        RuneTempoTracker.clearPlayer(event.getEntity().getUUID());
+        com.hardysaint.skylla.network.RuneProcService.clearPlayer(event.getEntity().getUUID());
+        com.hardysaint.skylla.network.packet.C2SAscendRunePacket.clearPlayer(event.getEntity().getUUID());
+        com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket.clearPlayer(event.getEntity().getUUID());
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
             RunePassiveTicker.clearAttributes(serverPlayer);
         }
@@ -93,5 +102,10 @@ public final class PlayerLifecycleEvents {
         EconomyService.clearAll();
         ChestService.clearAll();
         RuneCooldowns.clearAll();
+        RuneRewindTracker.clearAll();
+        RuneTempoTracker.clearAll();
+        com.hardysaint.skylla.network.RuneProcService.clearAll();
+        com.hardysaint.skylla.network.packet.C2SAscendRunePacket.clearAll();
+        com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket.clearAll();
     }
 }

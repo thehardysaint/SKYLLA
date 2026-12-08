@@ -25,6 +25,10 @@ public final class RuneTheme {
     public static final ResourceLocation TEX_STAR_DUST = Skylla.id("textures/gui/tree/star_dust.png");
     public static final ResourceLocation TEX_HALO_RUNE = Skylla.id("textures/gui/tree/halo_rune.png");
     public static final ResourceLocation TEX_CORONA_SPIKES = Skylla.id("textures/gui/tree/corona_spikes.png");
+    public static final ResourceLocation TEX_CORONA_RELIC = Skylla.id("textures/gui/tree/corona_relic.png");
+    public static final ResourceLocation TEX_CORONA_TRANSCENDENT = Skylla.id(
+            "textures/gui/tree/corona_transcendent.png");
+    public static final ResourceLocation TEX_RING_KEYSTONE = Skylla.id("textures/gui/tree/ring_keystone.png");
     public static final ResourceLocation TEX_RUNE_RETICLE = Skylla.id("textures/gui/tree/rune_reticle.png");
     public static final ResourceLocation TEX_VIGNETTE = Skylla.id("textures/gui/tree/vignette.png");
 
@@ -55,6 +59,9 @@ public final class RuneTheme {
     public static final int ACCENT_PURPLE = 0xFFA97BFF;
     public static final int ACCENT_PURPLE_SOFT = 0xFF8B5CF6;
     public static final int ACCENT_MYTHICAL = 0xFFF45B9A;
+    public static final int ACCENT_RELIC = 0xFFFF8A5C;
+    public static final int ACCENT_TRANSCENDENT = 0xFF9BF6FF;
+    public static final int RESONANCE_AQUA = 0xFF7EE8FA;
     public static final int COIN_GOLD = 0xFFF0B35A;
     public static final int COIN_BRIGHT = 0xFFFFD98A;
 

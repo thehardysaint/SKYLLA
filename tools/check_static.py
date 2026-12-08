@@ -139,26 +139,71 @@ def main() -> int:
                         f"{path}: {key} passes {arg_count} arg(s) but en_us.json expects {expected}"
                     )
 
-    # v0.2.1: built-in rune IDs come from RuneCatalog's 24 families x 5 levels (level I = base ID,
-    # levels II..V = <base>_2..<base>_5), plus any literal IDs still declared in SkyllaRunes.
+    # v0.3.0: built-in rune IDs come from RuneCatalog's 36 families x 7 levels (level I = base ID,
+    # levels II..VII = <base>_2..<base>_7), plus any literal IDs still declared in SkyllaRunes.
     families_defined: set[str] = set()
     catalog_src = pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneCatalog.java")
     if catalog_src.exists():
         families_defined = set(re.findall(
             r'register\("([\w/]+)"\s*,\s*RuneCategories\.', catalog_src.read_text(encoding="utf-8")
         ))
-        if len(families_defined) != 24:
-            errors.append(f"RuneCatalog: expected 24 built-in rune families, found {len(families_defined)}")
+        if len(families_defined) != 36:
+            errors.append(f"RuneCatalog: expected 36 built-in rune families, found {len(families_defined)}")
     runes_src = pathlib.Path("src/main/java/com/hardysaint/skylla/rune/SkyllaRunes.java")
     runes_defined: set[str] = set()
     for fam in families_defined:
         runes_defined.add(fam)
-        for lvl in range(2, 6):
+        for lvl in range(2, 8):
             runes_defined.add(f"{fam}_{lvl}")
     if runes_src.exists():
         runes_defined |= set(re.findall(r'Skylla\.id\("([\w/]+)"\)', runes_src.read_text(encoding="utf-8")))
-    if len(runes_defined) != 120:
-        errors.append(f"Catalog expansion: expected 120 built-in runes, found {len(runes_defined)}")
+    if len(runes_defined) != 252:
+        errors.append(f"Catalog expansion: expected 252 built-in runes, found {len(runes_defined)}")
+
+    # v0.3.0 enum breadth: 8 rarities (incl. Relic & Transcendent), 36 mechanics, 12 categories.
+    enum_expect = {
+        "src/main/java/com/hardysaint/skylla/rune/RuneRarity.java": (8, ["RELIC", "TRANSCENDENT"]),
+        "src/main/java/com/hardysaint/skylla/rune/RuneMechanic.java": (36, ["TEMPO", "REWIND", "ECLIPSE", "SPRINGTIDE"]),
+        "src/main/java/com/hardysaint/skylla/rune/RuneCategories.java": (12, ["EMBER", "CHRONOS", "VOID", "TIDE"]),
+    }
+    for rel, (exp_count, must_have) in enum_expect.items():
+        ep = pathlib.Path(rel)
+        if ep.is_file():
+            etext = ep.read_text(encoding="utf-8")
+            if "RuneCategories" in rel:
+                found_ids = re.findall(r'Skylla\.id\("([\w/]+)"\)', etext)
+                if len(set(found_ids)) != exp_count:
+                    errors.append(f"{rel}: expected {exp_count} categories, found {len(set(found_ids))}")
+                for req in must_have:
+                    if f'"{req.lower()}"' not in etext:
+                        errors.append(f"{rel}: missing category {req}")
+            else:
+                enum_open = etext.index("{", etext.index("public enum")) + 1
+                head = etext[enum_open:].split(";", 1)[0] + ";"
+                consts = re.findall(r"^\s*([A-Z][A-Z0-9_]*)\s*(?:\([^)]*\))?\s*[,;]", head, re.M)
+                if len(consts) != exp_count:
+                    errors.append(f"{rel}: expected {exp_count} constants, found {len(consts)}")
+                for req in must_have:
+                    if req not in consts:
+                        errors.append(f"{rel}: missing enum constant {req}")
+
+    # v0.3.0 compile-regression guard: `final int level` / `(int level` + `instanceof ServerLevel level`
+    # in the same method body is a hard javac duplicate-variable error (hit in RuneProcService & FX).
+    for path in main_root.rglob("*.java"):
+        text_nc = re.sub(r"/\*.*?\*/|//[^\n]*", "", path.read_text(encoding="utf-8"), flags=re.S)
+        for mm in re.finditer(r"\(([^)]*)\)\s*(?:throws [\w.,\s]+)?\{", text_nc):
+            params = mm.group(1)
+            if not re.search(r"\bint\s+(\w+)\s*(?:,|$)", params):
+                continue
+            for int_var in re.findall(r"\bint\s+(\w+)\s*(?:,|$)", params):
+                depth, j = 1, mm.end()
+                while j < len(text_nc) and depth > 0:
+                    if text_nc[j] == "{": depth += 1
+                    elif text_nc[j] == "}": depth -= 1
+                    j += 1
+                body = text_nc[mm.end():j - 1]
+                if re.search(rf"\binstanceof\s+\w+\s+{re.escape(int_var)}\b", body):
+                    errors.append(f"{path}: int parameter '{int_var}' shadowed by instanceof pattern variable")
 
     # Data-driven completeness: every built-in rune, family, category, and chest tier must have all of its
     # dynamically constructed translation keys and texture assets present.
@@ -186,6 +231,11 @@ def main() -> int:
                     key = f"rune_category.skylla.{cat_id}{suffix}"
                     if key not in lang:
                         errors.append(f"RuneCategories: missing dynamic lang key '{key}'")
+                emblem = pathlib.Path(f"src/main/resources/assets/skylla/textures/gui/categories/{cat_id}.png")
+                if not emblem.is_file():
+                    errors.append(f"RuneCategories: missing category emblem {emblem}")
+                elif _png_size(emblem) != (32, 32):
+                    errors.append(f"RuneCategories: emblem {emblem} must be 32x32, got {_png_size(emblem)}")
 
         chest_dir = pathlib.Path("src/main/resources/data/skylla/skylla/chests")
         if chest_dir.exists():
@@ -198,6 +248,8 @@ def main() -> int:
                 icon = pathlib.Path(f"src/main/resources/assets/skylla/textures/gui/chests/{tier_id}.png")
                 if not icon.is_file():
                     errors.append(f"{chest_json}: missing chest icon {icon}")
+                elif _png_size(icon) != (32, 32):
+                    errors.append(f"{chest_json}: chest icon {icon} must be 32x32, got {_png_size(icon)}")
                 data = json.loads(chest_json.read_text(encoding="utf-8"))
                 for ref in data.get("runes", {}):
                     if ref.startswith("skylla:") and ref.split(":", 1)[1] not in runes_defined:
@@ -280,9 +332,12 @@ def main() -> int:
         "textures/gui/tree/star_dust.png": (32, 32),
         "textures/gui/tree/halo_rune.png": (256, 256),
         "textures/gui/tree/corona_spikes.png": (128, 128),
+        "textures/gui/tree/corona_relic.png": (128, 128),
+        "textures/gui/tree/corona_transcendent.png": (128, 128),
+        "textures/gui/tree/ring_keystone.png": (64, 64),
         "textures/gui/tree/rune_reticle.png": (64, 64),
         "textures/gui/tree/vignette.png": (128, 128),
-        "textures/gui/runes_atlas.png": (576, 324),
+        "textures/gui/runes_atlas.png": (576, 612),
         "textures/gui/categories/vitality.png": (32, 32),
         "textures/gui/categories/soul.png": (32, 32),
         "textures/gui/categories/fury.png": (32, 32),
@@ -291,6 +346,10 @@ def main() -> int:
         "textures/gui/categories/venom.png": (32, 32),
         "textures/gui/categories/gale.png": (32, 32),
         "textures/gui/categories/astral.png": (32, 32),
+        "textures/gui/categories/ember.png": (32, 32),
+        "textures/gui/categories/chronos.png": (32, 32),
+        "textures/gui/categories/void.png": (32, 32),
+        "textures/gui/categories/tide.png": (32, 32),
         "meta/skylla_logo.png": (256, 256),
         "meta/pack.png": (256, 256),
     }
@@ -358,7 +417,7 @@ def main() -> int:
         if len(ids) > cols * rows:
             errors.append(f"runes_atlas.index: {len(ids)} slots exceed {cols}x{rows} grid")
         cats_defined = set(re.findall(
-            r'Skylla\.id\("([\\w/]+)"\)',
+            r'Skylla\.id\("([\w/]+)"\)',
             pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneCategories.java").read_text(encoding="utf-8"),
         ))
         chests_defined = {p.stem for p in pathlib.Path("src/main/resources/data/skylla/skylla/chests").glob("*.json")}
@@ -385,11 +444,21 @@ def main() -> int:
         pathlib.Path("src/main/java/com/hardysaint/skylla/client/RuneAtlasMath.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/client/RuneLiveStatus.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/client/ClientRuneStatusCache.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/client/AscensionPreview.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/client/LoadoutPreview.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneCatalog.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneFamily.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneLevelSpec.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneMechanic.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneLoadout.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneRarity.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneCategories.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/rune/LoadoutPreset.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/rune/LoadoutMath.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/rune/ascension/AscensionMath.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/rune/ascension/AscensionRules.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/rune/ability/RuneMath.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/rune/ability/RuneGaugeMath.java"),
         *sorted(pathlib.Path("src/main/java/com/hardysaint/skylla/rune/tree").glob("*.java")),
         pathlib.Path("src/main/java/com/hardysaint/skylla/economy/CoinFormat.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/economy/SellConfirmationPolicy.java"),

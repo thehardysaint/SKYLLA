@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:leviathan_6",
+  "entities": [
+    "minecraft:elder_guardian"
+  ],
+  "chance_percent": 2.0
+}

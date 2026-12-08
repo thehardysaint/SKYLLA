@@ -1,0 +1,5 @@
+{
+  "source": "advancement",
+  "rune": "skylla:rewind",
+  "advancement": "minecraft:end/enter_end_gateway"
+}

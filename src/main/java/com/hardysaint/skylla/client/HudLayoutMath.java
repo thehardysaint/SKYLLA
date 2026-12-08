@@ -17,7 +17,7 @@ public final class HudLayoutMath {
     public static final double MAX_SCALE = 1.50D;
 
     public static final int MIN_MAX_CHIPS = 1;
-    public static final int MAX_MAX_CHIPS = 8;
+    public static final int MAX_MAX_CHIPS = 16;
     public static final int MIN_HUD_OPACITY_PERCENT = 0;
     public static final int MAX_HUD_OPACITY_PERCENT = 100;
     public static final int MIN_MENU_OPACITY_PERCENT = 35;
@@ -25,6 +25,10 @@ public final class HudLayoutMath {
     /** Offset step for arrow-nudge buttons (4 px normal, 16 px with Shift). */
     public static final int NUDGE_STEP = 4;
     public static final int NUDGE_STEP_FAST = 16;
+    /** Base unscaled wallet micro-pill height & minimum width. */
+    public static final int WALLET_H = 13;
+    public static final int WALLET_MIN_W = 86;
+    public static final long WALLET_HOLD_MS = 6_000L;
 
     public enum Orientation {
         VERTICAL("gui.skylla.settings.orientation.vertical"),
@@ -53,6 +57,70 @@ public final class HudLayoutMath {
                 return HORIZONTAL;
             }
             return VERTICAL;
+        }
+    }
+
+    /** v0.3.0 HUD visual skin: changes bevel/underline/ascended-keystone chrome, never layout hitboxes. */
+    public enum Skin {
+        ABYSSAL("gui.skylla.settings.skin.abyssal"),
+        PRISM("gui.skylla.settings.skin.prism"),
+        RELIC("gui.skylla.settings.skin.relic");
+
+        private final String translationKey;
+
+        Skin(final String key) {
+            this.translationKey = key;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+
+        public Skin next() {
+            Skin[] all = values();
+            return all[(ordinal() + 1) % all.length];
+        }
+
+        public static Skin fromName(final String name) {
+            if (name != null) {
+                String norm = name.trim().toUpperCase(Locale.ROOT);
+                for (Skin s : values()) {
+                    if (s.name().equals(norm)) return s;
+                }
+            }
+            return ABYSSAL;
+        }
+    }
+
+    /** v0.3.0 HUD wallet micro-pill visibility policy. */
+    public enum WalletMode {
+        OFF("gui.skylla.settings.wallet.off"),
+        ON_CHANGE("gui.skylla.settings.wallet.on_change"),
+        ALWAYS("gui.skylla.settings.wallet.always");
+
+        private final String translationKey;
+
+        WalletMode(final String key) {
+            this.translationKey = key;
+        }
+
+        public String translationKey() {
+            return translationKey;
+        }
+
+        public WalletMode next() {
+            WalletMode[] all = values();
+            return all[(ordinal() + 1) % all.length];
+        }
+
+        public static WalletMode fromName(final String name) {
+            if (name != null) {
+                String norm = name.trim().toUpperCase(Locale.ROOT);
+                for (WalletMode m : values()) {
+                    if (m.name().equals(norm)) return m;
+                }
+            }
+            return ON_CHANGE;
         }
     }
 
@@ -283,5 +351,80 @@ public final class HudLayoutMath {
         int x = Math.max(loX, Math.min(hiX, baseX + offsetX));
         int y = Math.max(2, Math.min(Math.max(2, safeH - totalH - 2), baseY + offsetY));
         return new Placement(x, y, chipW, chipH, stepX, stepY, scale, horizontal);
+    }
+
+    /** Leftmost / topmost screen edge of a placed stack or horizontal row (right-anchored rows step -X). */
+    public static int stackLeft(final Placement p, final int slotCount) {
+        if (p == null) return 0;
+        int n = Math.max(1, slotCount);
+        return Math.min(p.x(), p.chipX(n - 1));
+    }
+
+    public static int stackTop(final Placement p, final int slotCount) {
+        return p == null ? 0 : p.y();
+    }
+
+    /**
+     * v0.3.0 wallet micro-pill rectangle {@code [x, y, w, h]} in GUI pixels, placed just inward of the
+     * chip stack (above bottom-anchored stacks, below top-anchored stacks), aligned to the outer corner
+     * and hard-clamped inside the screen. Returns {@code null} when the screen is too small (< 40x24).
+     */
+    @javax.annotation.Nullable
+    public static int[] walletRect(
+            final Placement p,
+            final int slotCount,
+            final Anchor anchorRaw,
+            final int screenW,
+            final int screenH,
+            final int contentMinWidth) {
+        if (p == null || screenW < 40 || screenH < 24) {
+            return null;
+        }
+        Anchor anchor = anchorRaw == null ? Anchor.BOTTOM_RIGHT : anchorRaw;
+        int n = Math.max(1, slotCount);
+        int left = stackLeft(p, n);
+        int totalW = Math.max(p.width(), p.totalWidth(n));
+        int totalH = Math.max(p.height(), p.totalHeight(n));
+        float scale = p.scale();
+        int gap = Math.max(2, Math.round(3.0F * scale));
+        int h = Math.max(10, Math.round(WALLET_H * scale));
+        int minW = Math.max(WALLET_MIN_W, contentMinWidth);
+        int w = Math.max(Math.round(WALLET_MIN_W * scale), Math.round(minW * scale));
+        w = Math.min(w, Math.max(24, screenW - 4));
+        int x = anchor.isRight() ? left + totalW - w : left;
+        x = Math.max(2, Math.min(Math.max(2, screenW - w - 2), x));
+        int y = anchor.isBottom() ? p.y() - gap - h : p.y() + totalH + gap;
+        y = Math.max(2, Math.min(Math.max(2, screenH - h - 2), y));
+        return new int[]{x, y, w, h};
+    }
+
+    /** Pure wallet visibility policy (clock-rollback safe: a backwards wall clock keeps the pill visible). */
+    public static boolean walletVisible(
+            final WalletMode modeRaw,
+            final boolean forceDetails,
+            final boolean anyBalanceKnown,
+            final long nowMs,
+            final long lastChangeMs,
+            final long holdMs) {
+        WalletMode mode = modeRaw == null ? WalletMode.ON_CHANGE : modeRaw;
+        if (mode == WalletMode.OFF || !anyBalanceKnown) {
+            return false;
+        }
+        if (mode == WalletMode.ALWAYS || forceDetails) {
+            return true;
+        }
+        if (lastChangeMs == Long.MIN_VALUE) {
+            return false;
+        }
+        long age = nowMs - lastChangeMs;
+        return age < 0L || age <= Math.max(0L, holdMs);
+    }
+
+    /** Subtle centered proc-pop multiplier in [1.0, 1.08]; 1.0 under reduced motion or invalid strength. */
+    public static float procScaleBump(final double strength, final boolean reducedMotion) {
+        if (reducedMotion || Double.isNaN(strength) || strength <= 0.0D) {
+            return 1.0F;
+        }
+        return (float) (1.0D + 0.08D * Math.min(1.0D, strength));
     }
 }

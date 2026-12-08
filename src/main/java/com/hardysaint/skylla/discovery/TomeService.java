@@ -1,9 +1,9 @@
 package com.hardysaint.skylla.discovery;
 
 import com.hardysaint.skylla.config.SkyllaConfig;
+import com.hardysaint.skylla.data.PlayerProfileCapability;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.data.ProfileService;
-import com.hardysaint.skylla.economy.CoinReason;
 import com.hardysaint.skylla.item.SealedRuneItem;
 import com.hardysaint.skylla.item.SkyllaItems;
 import com.hardysaint.skylla.rune.RuneDefinition;
@@ -87,17 +87,32 @@ public final class TomeService {
                 sendRejection(player, DecipherResult.BALANCE_FULL, def);
                 return DecipherResult.BALANCE_FULL;
             }
-            long credited = ProfileService.addCoins(player, salvage, CoinReason.TOME_SALVAGE);
+            // Credit coins + Resonance in ONE profile mutation/sync via the capability.
+            PlayerRuneProfile mutable = PlayerProfileCapability.get(player).orElse(profile);
+            long credited = mutable.addCoins(salvage);
             if (credited <= 0L) {
                 sendRejection(player, DecipherResult.BALANCE_FULL, def);
                 return DecipherResult.BALANCE_FULL;
             }
+            long resonance = SkyllaConfig.tomeSalvageResonance(def.level());
+            long resCredited = resonance > 0L ? mutable.addResonance(resonance) : 0L;
+            ProfileService.sync(player, mutable);
             if (player.connection != null) {
-                player.displayClientMessage(Component.translatable("message.skylla.tome.salvaged_bar", credited)
-                        .withStyle(ChatFormatting.GOLD), true);
-                if (SkyllaConfig.announceUnlocks()) {
-                    player.sendSystemMessage(Component.translatable("message.skylla.tome.salvaged",
-                            runeName, credited).withStyle(ChatFormatting.GRAY));
+                if (resCredited > 0L) {
+                    player.displayClientMessage(Component.translatable(
+                                    "message.skylla.tome.salvaged_res_bar", credited, resCredited)
+                            .withStyle(ChatFormatting.AQUA), true);
+                    if (SkyllaConfig.announceUnlocks()) {
+                        player.sendSystemMessage(Component.translatable("message.skylla.tome.salvaged_res",
+                                runeName, credited, resCredited).withStyle(ChatFormatting.GRAY));
+                    }
+                } else {
+                    player.displayClientMessage(Component.translatable("message.skylla.tome.salvaged_bar", credited)
+                            .withStyle(ChatFormatting.GOLD), true);
+                    if (SkyllaConfig.announceUnlocks()) {
+                        player.sendSystemMessage(Component.translatable("message.skylla.tome.salvaged",
+                                runeName, credited).withStyle(ChatFormatting.GRAY));
+                    }
                 }
             }
             playSalvageEffects(player);

@@ -19,28 +19,40 @@ import java.util.function.Predicate;
  * and O(owned) combat dispatch instead of scanning all 120 registered runes on every hit.
  */
 public final class RuneLoadout {
-    /** Defensive abilities apply short-CD mitigation first and clutch Undying last. */
+    /**
+     * Defensive abilities apply short-CD mitigation first (Aegis, Nullveil, Stoneguard), then sustain /
+     * control (Rewind, Springtide, Undertow, Timewarp, Thorns, Wither, Tailwind, Phoenix), Undying last.
+     */
     private static final List<RuneMechanic> DEFENSIVE_ORDER = List.of(
             RuneMechanic.AEGIS,
+            RuneMechanic.NULLVEIL,
             RuneMechanic.STONEGUARD,
+            RuneMechanic.REWIND,
+            RuneMechanic.SPRINGTIDE,
+            RuneMechanic.UNDERTOW,
+            RuneMechanic.TIMEWARP,
             RuneMechanic.THORNS,
             RuneMechanic.WITHER,
             RuneMechanic.TAILWIND,
+            RuneMechanic.PHOENIX,
             RuneMechanic.UNDYING);
 
-
-
-    /** Offensive amplifiers read pre-hit HP first; on-hit procs and debuffs follow. */
+    /** Offensive amplifiers read pre-hit HP first; direct hits, capped %max-HP strikes, AoE, debuffs follow. */
     private static final List<RuneMechanic> OFFENSIVE_HIT_ORDER = List.of(
             RuneMechanic.OPENER,
             RuneMechanic.EXECUTION,
             RuneMechanic.BERSERKER,
             RuneMechanic.DEADEYE,
+            RuneMechanic.TEMPO,
             RuneMechanic.LIFESTEAL,
             RuneMechanic.SPELLBLADE,
             RuneMechanic.SOULBOLT,
+            RuneMechanic.CINDERWAKE,
+            RuneMechanic.LEVIATHAN,
             RuneMechanic.TEMPEST,
             RuneMechanic.SUNDER,
+            RuneMechanic.WILDFIRE,
+            RuneMechanic.SINGULARITY,
             RuneMechanic.FROSTBITE,
             RuneMechanic.VENOM,
             RuneMechanic.BLIGHT,
@@ -49,7 +61,8 @@ public final class RuneLoadout {
     private static final List<RuneMechanic> KILL_ORDER = List.of(
             RuneMechanic.SHURA,
             RuneMechanic.REAPER,
-            RuneMechanic.BLOODRUSH);
+            RuneMechanic.BLOODRUSH,
+            RuneMechanic.ECLIPSE);
 
     private static final List<RuneMechanic> PASSIVE_ORDER = List.of(
             RuneMechanic.RENEWAL,

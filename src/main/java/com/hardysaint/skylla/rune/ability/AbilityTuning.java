@@ -28,7 +28,9 @@ public record AbilityTuning(
         double maxTotalDamageReductionPercent,
         boolean tomeAllowDuplicateSalvage,
         int tomeSalvagePercentOfStorePrice,
-        long tomeMinimumSalvageCoins
+        long tomeMinimumSalvageCoins,
+        com.hardysaint.skylla.rune.ascension.AscensionRules ascension,
+        int maxActiveRunes
 ) {
     public static final int MAX_SPECS = 4096;
 
@@ -42,6 +44,38 @@ public record AbilityTuning(
         maxTotalDamageReductionPercent = SkyllaConfig.clampDouble(maxTotalDamageReductionPercent, 50.0D, 90.0D);
         tomeSalvagePercentOfStorePrice = Math.max(0, Math.min(100, tomeSalvagePercentOfStorePrice));
         tomeMinimumSalvageCoins = Math.max(0L, Math.min(1_000_000_000L, tomeMinimumSalvageCoins));
+        ascension = ascension == null
+                ? com.hardysaint.skylla.rune.ascension.AscensionRules.DEFAULT : ascension;
+        maxActiveRunes = maxActiveRunes < 0 ? -1 : Math.min(1000, maxActiveRunes);
+    }
+
+    /** v7-compatible convenience constructor (uses default v0.3.0 ascension rules). */
+    public AbilityTuning(
+            final boolean requireActivation,
+            final Map<ResourceLocation, RuneLevelSpec> specs,
+            final Set<ResourceLocation> projectileFamilies,
+            final double maxTotalDamageReductionPercent,
+            final boolean tomeAllowDuplicateSalvage,
+            final int tomeSalvagePercentOfStorePrice,
+            final long tomeMinimumSalvageCoins) {
+        this(requireActivation, specs, projectileFamilies, maxTotalDamageReductionPercent,
+                tomeAllowDuplicateSalvage, tomeSalvagePercentOfStorePrice, tomeMinimumSalvageCoins,
+                com.hardysaint.skylla.rune.ascension.AscensionRules.DEFAULT, -1);
+    }
+
+    /** v8 convenience constructor (unlimited active runes when maxActiveRunes is not supplied). */
+    public AbilityTuning(
+            final boolean requireActivation,
+            final Map<ResourceLocation, RuneLevelSpec> specs,
+            final Set<ResourceLocation> projectileFamilies,
+            final double maxTotalDamageReductionPercent,
+            final boolean tomeAllowDuplicateSalvage,
+            final int tomeSalvagePercentOfStorePrice,
+            final long tomeMinimumSalvageCoins,
+            final com.hardysaint.skylla.rune.ascension.AscensionRules ascension) {
+        this(requireActivation, specs, projectileFamilies, maxTotalDamageReductionPercent,
+                tomeAllowDuplicateSalvage, tomeSalvagePercentOfStorePrice, tomeMinimumSalvageCoins,
+                ascension, -1);
     }
 
     public static void invalidateServerCache() {
@@ -76,7 +110,9 @@ public record AbilityTuning(
                 SkyllaConfig.maxTotalDamageReductionPercent(),
                 SkyllaConfig.tomeAllowDuplicateSalvage(),
                 SkyllaConfig.tomeSalvagePercentOfStorePrice(),
-                SkyllaConfig.tomeMinimumSalvageCoins());
+                SkyllaConfig.tomeMinimumSalvageCoins(),
+                SkyllaConfig.ascensionRules(),
+                SkyllaConfig.maxActiveRunes());
         serverCache = built;
         serverCacheVersion = version;
         return built;
@@ -102,7 +138,8 @@ public record AbilityTuning(
                     resolved.put(id, family.spec(lvl));
                 }
             }
-            return new AbilityTuning(false, resolved, projectiles, 80.0D, true, 35, 25L);
+            return new AbilityTuning(false, resolved, projectiles, 80.0D, true, 35, 25L,
+                    com.hardysaint.skylla.rune.ascension.AscensionRules.DEFAULT, -1);
         }
     }
 
@@ -130,12 +167,23 @@ public record AbilityTuning(
         return Math.max(tomeMinimumSalvageCoins, scaled);
     }
 
+    /** Client-safe duplicate-tome Resonance quote matching {@link SkyllaConfig#tomeSalvageResonance(int)}. */
+    public long tomeSalvageResonance(final int level) {
+        if (!tomeAllowDuplicateSalvage || tomeSalvagePercentOfStorePrice <= 0) {
+            return 0L;
+        }
+        return com.hardysaint.skylla.rune.ascension.AscensionRules.tomeSalvageResonance(
+                level, tomeSalvagePercentOfStorePrice);
+    }
+
     public void encode(final FriendlyByteBuf buf) {
         int flags = (requireActivation ? 1 : 0) | (tomeAllowDuplicateSalvage ? 2 : 0);
         buf.writeByte(flags);
         buf.writeDouble(maxTotalDamageReductionPercent);
         buf.writeByte(tomeSalvagePercentOfStorePrice);
         buf.writeVarLong(tomeMinimumSalvageCoins);
+        ascension.encode(buf);
+        buf.writeVarInt(maxActiveRunes + 1); // -1 (unlimited) -> 0; 0..1000 -> 1..1001
         buf.writeVarInt(Math.min(MAX_SPECS, specs.size()));
         int written = 0;
         for (Map.Entry<ResourceLocation, RuneLevelSpec> entry : specs.entrySet()) {
@@ -159,6 +207,9 @@ public record AbilityTuning(
         double drCap = SkyllaConfig.clampDouble(buf.readDouble(), 50.0D, 90.0D);
         int salvagePct = Math.max(0, Math.min(100, buf.readUnsignedByte()));
         long salvageMin = Math.max(0L, Math.min(1_000_000_000L, buf.readVarLong()));
+        com.hardysaint.skylla.rune.ascension.AscensionRules asc =
+                com.hardysaint.skylla.rune.ascension.AscensionRules.decode(buf);
+        int maxActive = Math.max(0, Math.min(1001, buf.readVarInt())) - 1;
         int specCount = Math.max(0, Math.min(MAX_SPECS, buf.readVarInt()));
         Map<ResourceLocation, RuneLevelSpec> decodedSpecs = new LinkedHashMap<>();
         for (int i = 0; i < specCount; i++) {
@@ -178,6 +229,8 @@ public record AbilityTuning(
                 drCap,
                 (flags & 2) != 0,
                 salvagePct,
-                salvageMin);
+                salvageMin,
+                asc,
+                maxActive);
     }
 }

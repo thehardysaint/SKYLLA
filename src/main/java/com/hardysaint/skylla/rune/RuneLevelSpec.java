@@ -31,7 +31,12 @@ public record RuneLevelSpec(
         int count
 ) {
     public static final int MIN_LEVEL = 1;
-    public static final int MAX_LEVEL = 5;
+    /** v0.3.0: lineages extend from I–V to I–VII (VI Relic, VII Transcendent); I–V keep legacy IDs/numbers. */
+    public static final int MAX_LEVEL = 7;
+    /** Levels I–IV remain the default Rune Store range (V–VII are world / chest / ascension keystones). */
+    public static final int STORE_MAX_LEVEL = 4;
+    /** Relic VI & Transcendent VII can also be ascended from the preceding tier via Resonance + coins. */
+    public static final int ASCENSION_MIN_LEVEL = 6;
 
     public RuneLevelSpec {
         level = Math.max(MIN_LEVEL, Math.min(MAX_LEVEL, level));
@@ -45,14 +50,16 @@ public record RuneLevelSpec(
         count = Math.max(0, Math.min(64, count));
     }
 
-    /** Level I..V maps directly to Uncommon, Rare, Epic, Legendary, Mythical. */
+    /** Level I..VII maps to Uncommon, Rare, Epic, Legendary, Mythical, Relic, Transcendent. */
     public static RuneRarity runeRarityForLevel(final int level) {
-        return switch (Math.max(1, Math.min(5, level))) {
+        return switch (Math.max(1, Math.min(MAX_LEVEL, level))) {
             case 1 -> RuneRarity.UNCOMMON;
             case 2 -> RuneRarity.RARE;
             case 3 -> RuneRarity.EPIC;
             case 4 -> RuneRarity.LEGENDARY;
-            default -> RuneRarity.MYTHICAL;
+            case 5 -> RuneRarity.MYTHICAL;
+            case 6 -> RuneRarity.RELIC;
+            default -> RuneRarity.TRANSCENDENT;
         };
     }
 
@@ -74,8 +81,9 @@ public record RuneLevelSpec(
         double cMul = Math.max(0.1D, Math.min(10.0D, sanitize(cooldownMultiplier)));
         double scaledPower = switch (mechanic) {
             case COLOSSUS -> Math.round(Math.min(200.0D, power * pMul));
-            case STONEGUARD -> Math.min(60.0D, power * pMul);
+            case STONEGUARD, NULLVEIL -> Math.min(60.0D, power * pMul);
             case AEGIS -> Math.min(85.0D, power * pMul);
+            case REWIND -> Math.min(50.0D, power * pMul);
             case SHURA -> Math.min(100.0D, power * pMul);
             default -> Math.min(10_000.0D, power * pMul);
         };

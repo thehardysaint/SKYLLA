@@ -192,11 +192,19 @@ public final class ChestService {
         }
 
         ChestOutcome outcome = rolled.get();
+        long resonanceGranted = 0L;
         if (outcome.runeUnlocked() && outcome.runeId() != null) {
-            profile.unlock(outcome.runeId());
+            boolean newlyOwned = profile.unlock(outcome.runeId());
             RuneDefinition unlockedDef = RuneRegistry.get(outcome.runeId()).orElse(null);
             if (unlockedDef != null) {
+                if (newlyOwned) {
+                    resonanceGranted += ProfileService.grantKeystoneResonance(profile, unlockedDef);
+                }
                 ProfileService.revealNextTier(profile, unlockedDef);
+            }
+            long chestRes = SkyllaConfig.chestResonance(tier.price());
+            if (chestRes > 0L) {
+                resonanceGranted += profile.addResonance(chestRes);
             }
             if (SkyllaConfig.autoActivateOnUnlock() && SkyllaConfig.requireActivation()) {
                 profile.setActive(outcome.runeId(), true, SkyllaConfig.maxActiveRunes());
@@ -209,7 +217,7 @@ public final class ChestService {
 
         ProfileService.sync(player, profile);
         markOpenTick(player);
-        sendOpenedFeedback(player, tier, outcome);
+        sendOpenedFeedback(player, tier, outcome, resonanceGranted);
         return ChestOpenResult.opened(outcome);
     }
 
@@ -224,10 +232,16 @@ public final class ChestService {
     private static void sendOpenedFeedback(
             final ServerPlayer player,
             final ChestTier tier,
-            final ChestOutcome outcome) {
+            final ChestOutcome outcome,
+            final long resonanceGranted) {
         if (player.connection != null) {
+            if (resonanceGranted > 0L) {
+                player.displayClientMessage(Component.translatable(
+                                "message.skylla.chest.resonance_bar", resonanceGranted)
+                        .withStyle(ChatFormatting.AQUA), true);
+            }
             SkyllaNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
-                    S2CChestOpenedPacket.fromOutcome(tier.id(), outcome));
+                    S2CChestOpenedPacket.fromOutcome(tier.id(), outcome, resonanceGranted));
             if (outcome.runeUnlocked() && outcome.runeId() != null && SkyllaConfig.announceUnlocks()) {
                 RuneDefinition def = RuneRegistry.get(outcome.runeId()).orElse(null);
                 if (def != null) {

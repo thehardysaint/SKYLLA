@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the staged SKYLLA release jar (manifest, mods.toml, 120 runes, 52 rules, sprites, classes)."""
+"""Verify the staged SKYLLA release jar (manifest, mods.toml, 252 runes, 86 rules, sprites, classes)."""
 
 import json
 import pathlib
@@ -15,6 +15,9 @@ def png_size(data: bytes) -> tuple[int, int]:
     return struct.unpack(">II", data[16:24])
 
 
+CHEST_TIERS = ("worn", "runic", "arcane", "exalted", "mythical", "relic", "transcendent")
+
+
 def main() -> None:
     if len(sys.argv) != 3:
         raise SystemExit("Usage: verify_release_jar.py <jar_path> <version>")
@@ -24,16 +27,16 @@ def main() -> None:
     families = sorted(set(re.findall(
         r'register\("([\w/]+)"\s*,\s*RuneCategories\.', catalog_src.read_text(encoding="utf-8")
     )))
-    assert len(families) == 24, f"Expected 24 built-in families, found {len(families)}"
+    assert len(families) == 36, f"Expected 36 built-in families, found {len(families)}"
     rune_ids = {f"skylla:{fam}" for fam in families}
     for fam in families:
-        for lvl in range(2, 6):
+        for lvl in range(2, 8):
             rune_ids.add(f"skylla:{fam}_{lvl}")
-    assert len(rune_ids) == 120, f"Expected 120 built-in rune IDs, got {len(rune_ids)}"
+    assert len(rune_ids) == 252, f"Expected 252 built-in rune IDs, got {len(rune_ids)}"
 
     cats_src = pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneCategories.java")
     categories = sorted(set(re.findall(r'Skylla\.id\("([\w/]+)"\)', cats_src.read_text(encoding="utf-8"))))
-    assert len(categories) == 8, f"Expected 8 categories, found {len(categories)}"
+    assert len(categories) == 12, f"Expected 12 categories, found {len(categories)}"
 
     with zipfile.ZipFile(jar_path) as z:
         names = set(z.namelist())
@@ -42,7 +45,7 @@ def main() -> None:
         lang = json.loads(z.read("assets/skylla/lang/en_us.json").decode("utf-8"))
         assert f"Implementation-Version: {version}" in manifest, "MANIFEST Implementation-Version mismatch"
         assert f'version="{version}"' in mods, "mods.toml version mismatch"
-        assert len(lang) >= 940, f"Expected >=889 lang keys, got {len(lang)}"
+        assert len(lang) >= 1600, f"Expected >=1600 lang keys, got {len(lang)}"
         assert "item.skylla.sealed_rune" in lang, "Missing sealed_rune item lang key"
         assert "gui.skylla.tree.nexus" in lang, "Missing constellation tree lang key"
 
@@ -56,6 +59,9 @@ def main() -> None:
             "com/hardysaint/skylla/client/gui/ChestsView.class",
             "com/hardysaint/skylla/client/gui/SellView.class",
             "com/hardysaint/skylla/client/gui/SettingsPopover.class",
+            "com/hardysaint/skylla/client/gui/LoadoutPresetPopover.class",
+            "com/hardysaint/skylla/client/AscensionPreview.class",
+            "com/hardysaint/skylla/client/LoadoutPreview.class",
             "com/hardysaint/skylla/client/gui/GuiDraw.class",
             "com/hardysaint/skylla/client/gui/RuneTheme.class",
             "com/hardysaint/skylla/client/gui/SkyllaRenderTypes.class",
@@ -72,6 +78,8 @@ def main() -> None:
             "com/hardysaint/skylla/client/RuneLiveStatus.class",
             "com/hardysaint/skylla/client/SkyllaHudOverlay.class",
             "com/hardysaint/skylla/rune/tree/AtmosphereMath.class",
+            "com/hardysaint/skylla/rune/tree/OrganicTreeLayout.class",
+            "com/hardysaint/skylla/rune/tree/TreeViewFilter.class",
             "com/hardysaint/skylla/rune/tree/SkillTreeGraph.class",
             "com/hardysaint/skylla/rune/tree/SkillTreeGraphCache.class",
             "com/hardysaint/skylla/rune/tree/SkillTreeNode.class",
@@ -84,12 +92,22 @@ def main() -> None:
             "com/hardysaint/skylla/rune/RuneLevelSpec.class",
             "com/hardysaint/skylla/rune/RuneLoadout.class",
             "com/hardysaint/skylla/rune/RuneListFilter.class",
+            "com/hardysaint/skylla/rune/LoadoutPreset.class",
+            "com/hardysaint/skylla/rune/LoadoutMath.class",
+            "com/hardysaint/skylla/rune/ascension/AscensionRules.class",
+            "com/hardysaint/skylla/rune/ascension/AscensionMath.class",
+            "com/hardysaint/skylla/rune/ascension/AscensionService.class",
             "com/hardysaint/skylla/rune/ability/AbilityTuning.class",
             "com/hardysaint/skylla/rune/ability/LeveledRuneAbility.class",
             "com/hardysaint/skylla/rune/ability/RuneCooldowns.class",
             "com/hardysaint/skylla/rune/ability/RuneCombatContext.class",
             "com/hardysaint/skylla/rune/ability/RunePassiveTicker.class",
             "com/hardysaint/skylla/rune/ability/RuneStatLines.class",
+            "com/hardysaint/skylla/rune/ability/RuneMath.class",
+            "com/hardysaint/skylla/rune/ability/RuneEffects.class",
+            "com/hardysaint/skylla/rune/ability/RuneTempoTracker.class",
+            "com/hardysaint/skylla/rune/ability/RuneRewindTracker.class",
+            "com/hardysaint/skylla/rune/ability/RuneGaugeMath.class",
             "com/hardysaint/skylla/rune/ability/AegisAbility.class",
             "com/hardysaint/skylla/rune/ability/BloodrushAbility.class",
             "com/hardysaint/skylla/economy/CoinFormat.class",
@@ -100,6 +118,11 @@ def main() -> None:
             "com/hardysaint/skylla/network/packet/C2SOpenChestPacket.class",
             "com/hardysaint/skylla/network/packet/S2CChestOpenedPacket.class",
             "com/hardysaint/skylla/network/packet/S2CSyncRuneStatusPacket.class",
+            "com/hardysaint/skylla/network/packet/S2CRuneProcPacket.class",
+            "com/hardysaint/skylla/network/packet/C2SAscendRunePacket.class",
+            "com/hardysaint/skylla/network/packet/C2SLoadoutPresetPacket.class",
+            "com/hardysaint/skylla/network/RuneProcService.class",
+            "com/hardysaint/skylla/network/RuneStatusService.class",
             "com/hardysaint/skylla/item/SealedRuneItem.class",
             "com/hardysaint/skylla/item/SkyllaItems.class",
             "com/hardysaint/skylla/discovery/TomeService.class",
@@ -139,6 +162,9 @@ def main() -> None:
             "star_dust": (32, 32),
             "halo_rune": (256, 256),
             "corona_spikes": (128, 128),
+            "corona_relic": (128, 128),
+            "corona_transcendent": (128, 128),
+            "ring_keystone": (64, 64),
             "rune_reticle": (64, 64),
             "vignette": (128, 128),
         }
@@ -147,9 +173,11 @@ def main() -> None:
             assert path in names, f"Missing tree sprite: {sprite}"
             assert png_size(z.read(path)) == dims, f"{sprite} must be {dims}"
         for cat in categories:
-            assert f"assets/skylla/textures/gui/categories/{cat}.png" in names, f"Missing category emblem: {cat}"
+            cat_png = f"assets/skylla/textures/gui/categories/{cat}.png"
+            assert cat_png in names, f"Missing category emblem: {cat}"
+            assert png_size(z.read(cat_png)) == (32, 32), f"{cat} emblem must be 32x32"
 
-        # v0.2.2: single-bind rune icon atlas must match its index header & cover all 134 GUI icons.
+        # v0.3.0: single-bind rune icon atlas must match its index header & cover all 272 GUI icons.
         atlas_dims = png_size(z.read("assets/skylla/textures/gui/runes_atlas.png"))
         index_lines = z.read("assets/skylla/textures/gui/runes_atlas.index").decode("utf-8").splitlines()
         header: dict[str, int] = {}
@@ -175,7 +203,7 @@ def main() -> None:
             {f"skylla:textures/gui/runes/{r.split(':', 1)[1]}.png" for r in rune_ids}
             | {"skylla:textures/gui/runes/rune_unknown.png"}
             | {f"skylla:textures/gui/categories/{c}.png" for c in categories}
-            | {f"skylla:textures/gui/chests/{t}.png" for t in ("worn", "runic", "arcane", "exalted", "mythical")}
+            | {f"skylla:textures/gui/chests/{t}.png" for t in CHEST_TIERS}
         )
         assert expected_atlas.issubset(set(atlas_ids)), (
             f"Atlas index missing: {sorted(expected_atlas - set(atlas_ids))[:5]}"
@@ -187,7 +215,7 @@ def main() -> None:
             assert u1 <= 1.0 and v1 <= 1.0, f"Atlas slot {i} ({atlas_ids[i]}) out of bounds"
 
         loot_rules = [n for n in names if n.startswith("data/skylla/skylla/loot/") and n.endswith(".json")]
-        assert len(loot_rules) == 5, f"Expected 5 built-in world-loot rules, got {len(loot_rules)}"
+        assert len(loot_rules) == 7, f"Expected 7 built-in world-loot rules, got {len(loot_rules)}"
         for rule in loot_rules:
             rule_json = json.loads(z.read(rule).decode("utf-8"))
             assert rule_json["loot_tables"], f"Loot rule {rule} has no loot_tables"
@@ -196,15 +224,17 @@ def main() -> None:
                 assert rune_ref in rune_ids, f"Unknown rune {rune_ref} in {rule}"
 
         discovery_files = [n for n in names if n.startswith("data/skylla/skylla/discovery/") and n.endswith(".json")]
-        assert len(discovery_files) == 52, f"Expected 52 discovery rules, got {len(discovery_files)}"
+        assert len(discovery_files) == 86, f"Expected 86 discovery rules, got {len(discovery_files)}"
         for rule in discovery_files:
             rule_json = json.loads(z.read(rule).decode("utf-8"))
             assert rule_json["rune"] in rune_ids, f"Unknown rune {rule_json['rune']} in {rule}"
 
-        for tier in ("worn", "runic", "arcane", "exalted", "mythical"):
+        for tier in CHEST_TIERS:
             icon_path = f"assets/skylla/textures/gui/chests/{tier}.png"
             data_path = f"data/skylla/skylla/chests/{tier}.json"
             assert icon_path in names, f"Missing chest icon: {icon_path}"
+            assert png_size(z.read(icon_path)) == (32, 32), f"{tier} chest icon must be 32x32"
+            assert f"chest.skylla.{tier}" in lang and f"chest.skylla.{tier}.desc" in lang
             assert data_path in names, f"Missing chest datapack file: {data_path}"
             tier_json = json.loads(z.read(data_path).decode("utf-8"))
             assert tier_json["price"] > 0, f"Chest {tier} must have positive price"
@@ -217,7 +247,7 @@ def main() -> None:
             for rune_ref in rune_weights:
                 assert rune_ref in rune_ids, f"Unknown rune {rune_ref} in {tier}"
 
-    print(f"Verified jar contents of {jar_path} ({len(names)} entries; 120 runes, 8 categories, 52 rules)")
+    print(f"Verified jar contents of {jar_path} ({len(names)} entries; 252 runes, 12 categories, 7 chests, 86 rules)")
 
 
 if __name__ == "__main__":

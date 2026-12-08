@@ -1,0 +1,8 @@
+{
+  "source": "entity_kill",
+  "rune": "skylla:timewarp_5",
+  "entities": [
+    "minecraft:warden"
+  ],
+  "chance_percent": 4.0
+}
