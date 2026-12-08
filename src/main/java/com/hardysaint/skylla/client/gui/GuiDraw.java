@@ -425,7 +425,7 @@ public final class GuiDraw {
             final GuiGraphics g, final ResourceLocation texture,
             final float cx, final float cy, final float diameter,
             final double angleRad, final int argb) {
-        if (!(diameter > 0.05F) || !Float.isFinite(centerX + centerY + diameter)
+        if (!(diameter > 0.05F) || !Float.isFinite(cx + cy + diameter)
                 || !Double.isFinite(angleRad) || (argb >>> 24) == 0) {
             return;
         }
@@ -503,16 +503,16 @@ public final class GuiDraw {
         float len = (float) Math.sqrt(dx * dx + dy * dy);
         float period = dash + gap;
         if (!Float.isFinite(len) || len < 0.01F || !Float.isFinite(period) || period <= 0.01F
-                || !Float.isFinite(phase) || len / period > 4096.0F) {
+                || !(dash > 0.0F) || !Float.isFinite(phase) || len / period > 4096.0F) {
             return;
         }
         float ux = dx / len;
         float uy = dy / len;
-        float offset = ((phase % period) + period) % period;
-        float t = -offset;
+        double offset = ((phase % period) + period) % period;
+        double t = -offset;
         while (t < len) {
-            float s0 = Math.max(0.0F, t);
-            float s1 = Math.min(len, t + dash);
+            float s0 = (float) Math.max(0.0D, t);
+            float s1 = (float) Math.min(len, t + dash);
             if (s1 > s0 + 0.15F) {
                 thickLine(g, x0 + ux * s0, y0 + uy * s0, x0 + ux * s1, y0 + uy * s1, thickness, color);
             }
@@ -560,22 +560,22 @@ public final class GuiDraw {
                 float sx = POLY_X[i], sy = POLY_Y[i];
                 float ex = POLY_X[i + 1], ey = POLY_Y[i + 1];
                 float segLen = (float) Math.hypot(ex - sx, ey - sy);
-                if (segLen < 1.0E-4F) {
+                if (!Float.isFinite(segLen) || segLen < 1.0E-4F || segLen > 1_000_000.0F) {
                     continue;
                 }
-                float local = 0.0F;
-                while (local < segLen) {
-                    float d = dist + local;
+                double local = 0.0D;
+                for (int steps = 0; local < segLen && steps < 8192; steps++) {
+                    float d = (float) (dist + local);
                     float inDash = ((d % period) + period) % period;
-                    float step = inDash < dash ? Math.min(segLen - local, dash - inDash)
+                    double step = inDash < dash ? Math.min(segLen - local, dash - inDash)
                             : Math.min(segLen - local, period - inDash);
-                    if (inDash < dash && step > 0.12F) {
-                        float t0 = local / segLen;
-                        float t1 = (local + step) / segLen;
+                    if (inDash < dash && step > 0.12D) {
+                        float t0 = (float) (local / segLen);
+                        float t1 = (float) ((local + step) / segLen);
                         thickLine(g, sx + (ex - sx) * t0, sy + (ey - sy) * t0,
                                 sx + (ex - sx) * t1, sy + (ey - sy) * t1, thickness, color);
                     }
-                    local += Math.max(0.05F, step);
+                    local += Math.max(0.05D, step);
                 }
                 dist += segLen;
             }
