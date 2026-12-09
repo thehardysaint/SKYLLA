@@ -37,11 +37,11 @@ public final class ForgeCompat {
 
     /**
      * Backport-safe equivalent of {@code FMLJavaModLoadingContext#getContainer()} (added in 47.4.x).
-     * {@link ModLoadingContext} is the context that exists across the whole 1.20.1 line; it simply
-     * delegates its active container to the current mod-loading context.
+     * {@code ModLoadingContext#getActiveContainer()} is the 1.20.1-era accessor and is present across the
+     * whole 47.x line; during mod construction the active container is the mod being constructed.
      */
     @SuppressWarnings("removal") // Forge 47.4 backports 1.21's deprecation; this is still the 1.20.1 API.
     public static ModContainer modContainer() {
-        return ModLoadingContext.get().getContainer();
+        return ModLoadingContext.get().getActiveContainer();
     }
 }
