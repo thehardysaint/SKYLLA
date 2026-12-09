@@ -530,7 +530,7 @@ public final class RuneInspectorPanel {
             }
         } else if (def.level() >= RuneLevelSpec.MAX_LEVEL) {
             addText(out, font, Component.translatable("gui.skylla.ascend.apex")
-                    .withStyle(ChatFormatting.ITALIC), RuneTheme.ACCENT_TRANSCENDENT, 5);
+                    .withStyle(ChatFormatting.ITALIC), RuneTheme.ACCENT_ETERNAL, 5);
         }
 
         if (!owned && profile.ownsEqualOrHigherTier(def.id())) {

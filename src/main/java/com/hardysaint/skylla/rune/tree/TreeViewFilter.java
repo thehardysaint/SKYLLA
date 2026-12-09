@@ -5,10 +5,12 @@ package com.hardysaint.skylla.rune.tree;
  * Kept client-free so GameTests can verify the filter semantics directly.
  */
 public enum TreeViewFilter {
-    ALL("gui.skylla.tree.tier.all", 1, 7),
-    KEYSTONES("gui.skylla.tree.tier.keystones", 5, 7),
-    ASCENDED("gui.skylla.tree.tier.ascended", 6, 7),
-    TRANSCENDENT("gui.skylla.tree.tier.transcendent", 7, 7);
+    ALL("gui.skylla.tree.tier.all", 1, 10),
+    KEYSTONES("gui.skylla.tree.tier.keystones", 5, 10),
+    ASCENDED("gui.skylla.tree.tier.ascended", 6, 10),
+    TRANSCENDENT("gui.skylla.tree.tier.transcendent", 7, 10),
+    ASCENDANT("gui.skylla.tree.tier.ascendant", 8, 10),
+    ETERNAL("gui.skylla.tree.tier.eternal", 9, 10);
 
     private final String translationKey;
     private final int minLevel;

@@ -101,6 +101,30 @@ def generate_chests() -> None:
             }),
             cashback_weights={"0": 10, "20": 10, "50": 10}, duplicate_cashback_percent=65,
         ),
+        # v0.3.1 apex caches. VIII/IX/X stay Ascension-primary: each cache carries only a small jackpot
+        # slice of its own tier, so buying Resonance + climbing the ladder is still the main path.
+        "ascendant": dict(
+            enabled=True, price=20000, color="#FFC94D",
+            # No bulk VIII pool: only three apex jackpots (~1.0% combined), everything else is VI/VII.
+            runes=pool({6: 4, 7: 3}, {
+                "skylla:eclipse_8": 1, "skylla:phoenix_8": 1, "skylla:nullveil_8": 1,
+            }),
+            cashback_weights={"0": 8, "20": 12, "50": 14}, duplicate_cashback_percent=70,
+        ),
+        "sovereign": dict(
+            enabled=True, price=55000, color="#C77DFF",
+            runes=pool({7: 4, 8: 3}, {
+                "skylla:eclipse_9": 1, "skylla:phoenix_9": 1, "skylla:nullveil_9": 1,
+            }),
+            cashback_weights={"0": 6, "20": 14, "50": 16}, duplicate_cashback_percent=75,
+        ),
+        "eternal": dict(
+            enabled=True, price=150000, color="#7DFFD4",
+            runes=pool({8: 4, 9: 3}, {
+                "skylla:eclipse_10": 1, "skylla:phoenix_10": 1, "skylla:nullveil_10": 1,
+            }),
+            cashback_weights={"0": 4, "20": 16, "50": 20}, duplicate_cashback_percent=80,
+        ),
     }
     for name, data in tiers.items():
         write_json(DATA_ROOT / "chests" / f"{name}.json", data)

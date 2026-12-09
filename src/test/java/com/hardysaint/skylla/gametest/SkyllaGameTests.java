@@ -47,6 +47,7 @@ import com.hardysaint.skylla.rune.RuneCatalog;
 import com.hardysaint.skylla.rune.RuneCategories;
 import com.hardysaint.skylla.rune.RuneFamily;
 import com.hardysaint.skylla.rune.RuneLevelSpec;
+import com.hardysaint.skylla.rune.RuneTierCurve;
 import com.hardysaint.skylla.rune.RuneLoadout;
 import com.hardysaint.skylla.rune.RuneMechanic;
 import com.hardysaint.skylla.rune.RuneDefinition;
@@ -157,7 +158,7 @@ public final class SkyllaGameTests {
 
     @GameTest(template = TEMPLATE)
     public static void mythical_rarity_and_rune_registry(final GameTestHelper helper) {
-        helper.assertTrue(RuneRegistry.size() == 252, "v0.3.0 must ship 252 runes (36 families x 7 levels)");
+        helper.assertTrue(RuneRegistry.size() == 360, "v0.3.1 must ship 360 runes (36 families x 10 levels)");
         helper.assertTrue(RuneCatalog.familyCount() == 36, "Expected 36 rune families");
         helper.assertTrue(RuneCategories.all().size() == 12, "Expected 12 rune categories");
         RuneDefinition lifesteal = RuneRegistry.get(SkyllaRunes.LIFESTEAL_ID).orElseThrow();
@@ -169,22 +170,23 @@ public final class SkyllaGameTests {
 
         RuneRarity[] tierRarities = {
                 RuneRarity.UNCOMMON, RuneRarity.RARE, RuneRarity.EPIC, RuneRarity.LEGENDARY,
-                RuneRarity.MYTHICAL, RuneRarity.RELIC, RuneRarity.TRANSCENDENT};
+                RuneRarity.MYTHICAL, RuneRarity.RELIC, RuneRarity.TRANSCENDENT,
+                RuneRarity.ASCENDANT, RuneRarity.SOVEREIGN, RuneRarity.ETERNAL};
         for (RuneCategory cat : RuneCategories.all()) {
-            helper.assertTrue(RuneRegistry.byCategory(cat.id()).size() == 21,
-                    cat.id() + " must hold 3 families x 7 levels = 21 runes");
+            helper.assertTrue(RuneRegistry.byCategory(cat.id()).size() == 30,
+                    cat.id() + " must hold 3 families x 10 levels = 30 runes");
         }
         for (RuneFamily fam : RuneCatalog.families()) {
             var lineage = RuneRegistry.byFamily(fam.id());
-            helper.assertTrue(lineage.size() == 7, fam.id() + " must have 7 registered levels");
+            helper.assertTrue(lineage.size() == 10, fam.id() + " must have 10 registered levels");
             long prevPrice = -1L;
-            for (int lvl = 1; lvl <= 7; lvl++) {
+            for (int lvl = 1; lvl <= 10; lvl++) {
                 RuneDefinition d = RuneRegistry.get(RuneCatalog.runeId(fam.id(), lvl)).orElseThrow();
                 helper.assertTrue(d.rarity() == tierRarities[lvl - 1], d.id() + " rarity mismatch");
                 helper.assertTrue(d.level() == lvl && d.familyId().equals(fam.id()), d.id() + " lineage mismatch");
                 helper.assertTrue(d.romanLevel().equals(RuneCatalog.roman(lvl)), d.id() + " roman level mismatch");
                 helper.assertTrue(RuneMetadataService.isStorePurchasable(d) == (lvl < 5),
-                        d.id() + " store purchasability mismatch (I-IV purchasable, V-VII discovery/ascension-only)");
+                        d.id() + " store purchasability mismatch (I-IV purchasable, V-X discovery/ascension-only)");
                 long price = RuneMetadataService.storePrice(d);
                 helper.assertTrue(price > prevPrice, d.id() + " price must strictly increase across levels");
                 prevPrice = price;
@@ -695,7 +697,7 @@ public final class SkyllaGameTests {
             helper.assertTrue(decoded.itemValues().getOrDefault(
                     ResourceLocation.fromNamespaceAndPath("minecraft", "diamond"), 0L) == 25L,
                     "Diamond value lost on wire");
-            helper.assertTrue(decoded.storeListings().size() == 252, "Expected all 252 rune listings on wire");
+            helper.assertTrue(decoded.storeListings().size() == 360, "Expected all 360 rune listings on wire");
             helper.assertTrue(decoded.storeListings().stream().filter(S2CSyncEconomyPacket.StoreListing::purchasable).count() == 144L,
                     "Expected 144 store-purchasable listings (36 families x I-IV)");
 
@@ -724,7 +726,7 @@ public final class SkyllaGameTests {
     public static void rune_chest_datapack_tiers_and_math(final GameTestHelper helper) {
         helper.assertTrue(SkyllaConfig.chestsEnabled(), "Rune Chests must be enabled by default");
         var tiers = ChestService.allTiers();
-        helper.assertTrue(tiers.size() == 7, "Expected 7 built-in datapack chest tiers, got " + tiers.size());
+        helper.assertTrue(tiers.size() == 10, "Expected 10 built-in datapack chest tiers, got " + tiers.size());
 
         long[] expectedPrices = {100L, 250L, 550L, 1000L, 1800L, 3200L, 7500L};
         String[] expectedNames = {"worn", "runic", "arcane", "exalted", "mythical", "relic", "transcendent"};
@@ -960,7 +962,7 @@ public final class SkyllaGameTests {
             sync.encode(buf);
             S2CSyncEconomyPacket syncDecoded = S2CSyncEconomyPacket.decode(buf);
             helper.assertTrue(syncDecoded.chestsEnabled(), "chestsEnabled flag lost on wire");
-            helper.assertTrue(syncDecoded.chestTiers().size() == 7, "Expected 7 synced chest tiers");
+            helper.assertTrue(syncDecoded.chestTiers().size() == 10, "Expected 10 synced chest tiers");
             S2CSyncEconomyPacket.ChestTierInfo syncedArcane = syncDecoded.chestTiers().stream()
                     .filter(t -> t.id().equals(arcaneId)).findFirst().orElseThrow();
             ChestTier serverArcane = ChestService.getTier(arcaneId).orElseThrow();
@@ -2055,8 +2057,8 @@ public final class SkyllaGameTests {
 
     @GameTest(template = TEMPLATE)
     public static void v2_economy_v7_tree_override_wire_roundtrip(final GameTestHelper helper) {
-        helper.assertTrue(com.hardysaint.skylla.network.SkyllaNetwork.PROTOCOL_VERSION.equals("8"),
-                "v0.3.0 must use network protocol 8");
+        helper.assertTrue(com.hardysaint.skylla.network.SkyllaNetwork.PROTOCOL_VERSION.equals("9"),
+                "v0.3.1 must use network protocol 9");
         S2CSyncEconomyPacket.StoreListing listing = new S2CSyncEconomyPacket.StoreListing(
                 SkyllaRunes.AEGIS_ID, 2200L, true, true, "rune.skylla.aegis.hint",
                 true, 9999, -9999,
@@ -2230,8 +2232,10 @@ public final class SkyllaGameTests {
                 "Unlocking Shura VI must reveal VII");
         int discoveredAtApex = profile.discoveredRunes().size();
         ProfileService.unlockRune(player, SkyllaRunes.id("shura", 7), DiscoverySource.COMMAND);
-        helper.assertTrue(profile.discoveredRunes().size() == discoveredAtApex,
-                "Unlocking Shura VII (already revealed by VI) must discover nothing beyond VII");
+        helper.assertTrue(profile.isDiscovered(SkyllaRunes.id("shura", 8)),
+                "Unlocking Shura VII must reveal the new VIII Ascendant tier");
+        helper.assertTrue(profile.discoveredRunes().size() > discoveredAtApex,
+                "Unlocking Shura VII must reveal VIII (lineage continues to X)");
         helper.succeed();
     }
 
@@ -2680,8 +2684,8 @@ public final class SkyllaGameTests {
     public static void v21_skill_tree_129_nodes_and_loadout_phase_order(final GameTestHelper helper) {
         SkillTreeGraph graph = SkillTreeGraph.build(
                 RuneCategories.all(), RuneRegistry.all(), id -> SkillTreeGraph.TreeOverride.NONE);
-        helper.assertTrue(graph.nodes().size() == 265, "Tree must have 252 runes + 12 sigils + nexus = 265 nodes");
-        helper.assertTrue(graph.runeNodes().size() == 252, "Tree must expose 252 rune nodes");
+        helper.assertTrue(graph.nodes().size() == 373, "Tree must have 360 runes + 12 sigils + nexus = 373 nodes");
+        helper.assertTrue(graph.runeNodes().size() == 360, "Tree must expose 360 rune nodes");
         helper.assertTrue(graph.repairedEdges() == 0, "Built-in constellation must have no repaired/cyclic edges");
         for (SkillTreeNode node : graph.runeNodes()) {
             helper.assertTrue(graph.ancestorsOf(node.id()).contains(SkillTreeGraph.NEXUS_ID),
@@ -2908,11 +2912,11 @@ public final class SkyllaGameTests {
             parsed = RuneAtlasMath.parse(new java.io.BufferedReader(
                     new java.io.InputStreamReader(stream, java.nio.charset.StandardCharsets.UTF_8)));
         }
-        helper.assertTrue(parsed.width() == 576 && parsed.height() == 612 && parsed.cell() == 36
+        helper.assertTrue(parsed.width() == 576 && parsed.height() == 864 && parsed.cell() == 36
                         && parsed.pad() == 2 && parsed.iconSize() == 32 && parsed.cols() == 16,
                 "Atlas header geometry mismatch: " + parsed);
-        helper.assertTrue(parsed.slots().size() == 272,
-                "Atlas must hold 252 runes + unknown + 12 categories + 7 chests = 272 slots, got " + parsed.slots().size());
+        helper.assertTrue(parsed.slots().size() == 383,
+                "Atlas must hold 360 runes + unknown + 12 categories + 10 chests = 383 slots, got " + parsed.slots().size());
         for (RuneDefinition def : RuneRegistry.all()) {
             RuneAtlasMath.Slot slot = parsed.slots().get(def.icon());
             helper.assertTrue(slot != null && slot.wellFormed(), "Missing/invalid atlas slot for " + def.icon());
@@ -2990,8 +2994,8 @@ public final class SkyllaGameTests {
             S2CSyncEconomyPacket again = EconomyService.createEconomySyncPacket();
             helper.assertTrue(first == again,
                     "50 simultaneous logins must reuse one sync packet when config/datapacks are unchanged");
-            helper.assertTrue(first.storeListings().size() == RuneRegistry.size() && first.chestTiers().size() == 7,
-                    "Sync packet must carry all 252 rune listings and 7 chest tiers");
+            helper.assertTrue(first.storeListings().size() == RuneRegistry.size() && first.chestTiers().size() == 10,
+                    "Sync packet must carry all 360 rune listings and 10 chest tiers");
             long verBefore = SkyllaConfig.configVersion();
             helper.assertTrue(SkyllaConfig.configVersion() == verBefore,
                     "Reading configVersion on a stable loaded config must not churn version counters");
@@ -3032,8 +3036,8 @@ public final class SkyllaGameTests {
                     "Per-Item blacklist memo must agree with first evaluation");
 
             SkillTreeGraph graph = SkillTreeGraph.build(RuneCategories.all(), RuneRegistry.all(), snap::treeOverride);
-            helper.assertTrue(graph.nodes().size() == 265 && graph.repairedEdges() == 0,
-                    "Synced constellation graph must stay 265 nodes with 0 repaired edges");
+            helper.assertTrue(graph.nodes().size() == 373 && graph.repairedEdges() == 0,
+                    "Synced constellation graph must stay 373 nodes with 0 repaired edges");
             for (SkillTreeEdge edge : graph.edges()) {
                 helper.assertTrue(Math.abs(edge.pointX(0.0D) - edge.x0()) < EPS
                                 && Math.abs(edge.pointY(0.0D) - edge.y0()) < EPS
@@ -3308,7 +3312,7 @@ public final class SkyllaGameTests {
         SkillTreeGraphCache.clear();
         try {
             int runeCount = RuneRegistry.size();
-            helper.assertTrue(runeCount == 252, "Built-in catalog must be bootstrapped before graph cache test");
+            helper.assertTrue(runeCount == 360, "Built-in catalog must be bootstrapped before graph cache test");
             long before = SkillTreeGraphCache.buildCount();
             int[] supplierCalls = {0, 0};
             java.util.function.Supplier<java.util.List<RuneCategory>> cats = () -> {
@@ -3329,7 +3333,7 @@ public final class SkyllaGameTests {
             SkillTreeNode nexus = g1.node(SkillTreeGraph.NEXUS_ID).orElse(null);
             helper.assertTrue(nexus != null && nexus.x() == 0.0D && nexus.y() == 0.0D
                             && g1.runeNodes().size() == runeCount && g1.edges().size() >= runeCount,
-                    "Cached graph must contain the pinned Nexus, all 252 runes, and prerequisite edges");
+                    "Cached graph must contain the pinned Nexus, all 360 runes, and prerequisite edges");
             helper.assertTrue(g1.signature().equals(SkillTreeGraph.buildDefault().signature()),
                     "Unsynced cached layout must be identical to a direct deterministic buildDefault()");
 
@@ -3608,7 +3612,7 @@ public final class SkyllaGameTests {
     @GameTest(template = TEMPLATE)
     public static void v30_rarities_categories_and_ascended_lineage_specs(final GameTestHelper helper) {
         RuneRarity[] ordered = RuneRarity.values();
-        helper.assertTrue(ordered.length == 8, "v0.3.0 must define 8 rarities");
+        helper.assertTrue(ordered.length == 11, "v0.3.1 must define 11 rarities (through X Eternal)");
         for (int i = 0; i < ordered.length; i++) {
             helper.assertTrue(ordered[i].sortOrder() == i, ordered[i] + " sortOrder must equal ordinal");
             helper.assertTrue(RuneRarity.fromSortOrder(i) == ordered[i], "fromSortOrder roundtrip failed at " + i);
@@ -3617,14 +3621,19 @@ public final class SkyllaGameTests {
                     ordered[i] + " keystone/ascended flags mismatch");
         }
         helper.assertTrue(RuneRarity.fromSortOrder(-99) == RuneRarity.COMMON
-                        && RuneRarity.fromSortOrder(99) == RuneRarity.TRANSCENDENT,
+                        && RuneRarity.fromSortOrder(99) == RuneRarity.ETERNAL,
                 "fromSortOrder must clamp out-of-range orders");
-        helper.assertTrue(RuneLevelSpec.MAX_LEVEL == 7 && RuneLevelSpec.runeRarityForLevel(6) == RuneRarity.RELIC
+        helper.assertTrue(RuneLevelSpec.MAX_LEVEL == 10 && RuneLevelSpec.runeRarityForLevel(6) == RuneRarity.RELIC
                         && RuneLevelSpec.runeRarityForLevel(7) == RuneRarity.TRANSCENDENT
-                        && RuneLevelSpec.runeRarityForLevel(99) == RuneRarity.TRANSCENDENT,
-                "Level->rarity mapping must cover VI Relic & VII Transcendent");
-        helper.assertTrue(RuneCatalog.roman(6).equals("VI") && RuneCatalog.roman(7).equals("VII"),
-                "Roman numerals VI & VII required");
+                        && RuneLevelSpec.runeRarityForLevel(8) == RuneRarity.ASCENDANT
+                        && RuneLevelSpec.runeRarityForLevel(9) == RuneRarity.SOVEREIGN
+                        && RuneLevelSpec.runeRarityForLevel(10) == RuneRarity.ETERNAL
+                        && RuneLevelSpec.runeRarityForLevel(99) == RuneRarity.ETERNAL,
+                "Level->rarity mapping must cover VI Relic through X Eternal");
+        helper.assertTrue(RuneCatalog.roman(6).equals("VI") && RuneCatalog.roman(7).equals("VII")
+                        && RuneCatalog.roman(8).equals("VIII") && RuneCatalog.roman(9).equals("IX")
+                        && RuneCatalog.roman(10).equals("X"),
+                "Roman numerals VI-X required");
 
         String[][] newBranches = {
                 {"ember", "cinderwake", "wildfire", "phoenix"},
@@ -3714,14 +3723,110 @@ public final class SkyllaGameTests {
     }
 
     @GameTest(template = TEMPLATE)
+    public static void v31_apex_tiers_are_strictly_stronger_than_vii(final GameTestHelper helper) {
+        // Every family must expose I-X, and each new tier must beat the one below it on the axis that
+        // actually matters for its mechanic: power up, cooldown down (or a gated threshold up).
+        for (RuneFamily family : RuneCatalog.families()) {
+            helper.assertTrue(family.levels().size() == 10,
+                    family.id() + " must ship ten levels (I-X)");
+            RuneLevelSpec vii = family.spec(7);
+            RuneLevelSpec x = family.spec(10);
+            helper.assertTrue(family.defaultStorePrice(10) > family.defaultStorePrice(7),
+                    family.id() + " X must cost more than VII");
+            // Power may saturate at a mechanic's own ceiling (Shura is already 100% at VII), but it must
+            // never regress, and a saturated family must be strictly better on some other axis.
+            boolean improved = false;
+            if (vii.power() > 0.0D) {
+                helper.assertTrue(x.power() >= vii.power(),
+                        family.id() + " X must never lose power vs VII (" + vii.power() + " -> " + x.power() + ")");
+                improved |= x.power() > vii.power();
+            }
+            if (vii.secondary() > 0.0D) {
+                boolean better = RuneTierCurve.secondaryFallsWithTier(family.mechanic())
+                        ? x.secondary() < vii.secondary()
+                        : x.secondary() > vii.secondary();
+                helper.assertTrue(better, family.id() + " X secondary must improve in its own direction");
+                improved = true;
+            }
+            if (vii.durationTicks() > 0) {
+                improved |= x.durationTicks() > vii.durationTicks();
+            }
+            if (vii.amplifier() >= 0) {
+                improved |= x.amplifier() > vii.amplifier();
+            }
+            if (vii.cooldownTicks() > 0L) {
+                improved |= x.cooldownTicks() < vii.cooldownTicks();
+            }
+            helper.assertTrue(improved, family.id() + " X must be strictly better than VII on some axis");
+            if (vii.cooldownTicks() > 0L) {
+                helper.assertTrue(x.cooldownTicks() < vii.cooldownTicks(),
+                        family.id() + " X must cycle faster than VII");
+                helper.assertTrue(x.cooldownTicks() >= RuneTierCurve.cooldownFloor(family.mechanic()),
+                        family.id() + " X cooldown must respect its mechanic floor");
+            }
+            helper.assertTrue(x.durationTicks() >= vii.durationTicks(),
+                    family.id() + " X duration must never shrink below VII");
+            // Monotonic across VIII, IX, X: no tier may be a downgrade of its predecessor.
+            for (int lvl = 8; lvl <= 10; lvl++) {
+                RuneLevelSpec below = family.spec(lvl - 1);
+                RuneLevelSpec here = family.spec(lvl);
+                if (below.power() > 0.0D) {
+                    helper.assertTrue(here.power() >= below.power(),
+                            family.id() + " level " + lvl + " must not lose power vs " + (lvl - 1));
+                }
+                if (below.cooldownTicks() > 0L) {
+                    helper.assertTrue(here.cooldownTicks() <= below.cooldownTicks(),
+                            family.id() + " level " + lvl + " must not slow down vs " + (lvl - 1));
+                }
+            }
+        }
+        // Sanity on a known family: Lifesteal X must heal far more than Lifesteal VII.
+        RuneFamily lifesteal = RuneCatalog.family(SkyllaRunes.LIFESTEAL_ID).orElseThrow();
+        helper.assertTrue(lifesteal.spec(10).power() >= lifesteal.spec(7).power() * 1.5D,
+                "Lifesteal X must be at least 50% stronger than VII");
+        // The "much better" promise, measured on the two flagship mechanics.
+        RuneFamily aegisStrength = RuneCatalog.family(SkyllaRunes.AEGIS_ID).orElseThrow();
+        helper.assertTrue(aegisStrength.spec(10).power() > aegisStrength.spec(7).power()
+                        && aegisStrength.spec(10).cooldownTicks() < aegisStrength.spec(7).cooldownTicks(),
+                "Aegis X must absorb more and cool down faster than VII");
+        // Renewal is the descending-stat family: the lockout must shrink as the tier climbs.
+        RuneFamily renewal = RuneCatalog.family(Skylla.id("renewal")).orElseThrow();
+        helper.assertTrue(renewal.spec(10).secondary() < renewal.spec(7).secondary()
+                        && renewal.spec(10).power() > renewal.spec(7).power(),
+                "Renewal X must heal more and lock out for less time than VII");
+        // AEGIS absorb saturates at its own engine ceiling rather than running away.
+        RuneFamily aegis = RuneCatalog.family(SkyllaRunes.AEGIS_ID).orElseThrow();
+        helper.assertTrue(aegis.spec(10).power() <= RuneTierCurve.ABSORB_CEILING,
+                "Aegis X must stay inside the absorb ceiling");
+        // Price ordering stays strict across the whole lineage so store sorting never inverts.
+        for (RuneFamily family : RuneCatalog.families()) {
+            long prev = -1L;
+            for (int lvl = 1; lvl <= 10; lvl++) {
+                long price = family.defaultStorePrice(lvl);
+                helper.assertTrue(price > prev, family.id() + " price must strictly rise at level " + lvl);
+                prev = price;
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = TEMPLATE)
     public static void v30_ascension_quote_math_and_all_status_branches(final GameTestHelper helper) {
         var rules = com.hardysaint.skylla.rune.ascension.AscensionRules.DEFAULT;
         helper.assertTrue(rules.resonanceCost(6, 1500L) == 55L && rules.resonanceCost(7, 1500L) == 135L,
                 "Default Resonance costs for base=1500 must be 55 (VI) / 135 (VII)");
-        helper.assertTrue(rules.coinCost(100L) == 1500L, "Coin floor 1500 must apply to cheap prerequisites");
-        helper.assertTrue(rules.coinCost(10_000L) == 3500L, "35% of 10000 = 3500");
-        helper.assertTrue(rules.coinCost(4_300L) == 1525L, "35% of 4300 = 1505 -> rounded up to 1525");
-        helper.assertTrue(rules.coinCost(Long.MAX_VALUE) >= 1500L && rules.coinCost(-50L) == 1500L,
+        helper.assertTrue(rules.resonanceCost(8, 1500L) == 465L && rules.resonanceCost(9, 1500L) == 1515L
+                        && rules.resonanceCost(10, 1500L) == 5015L,
+                "v0.3.1 apex Resonance costs must be 465 (VIII) / 1515 (IX) / 5015 (X)");
+        helper.assertTrue(rules.coinCost(6, 100L) == 1500L, "Coin floor 1500 must apply to cheap prerequisites");
+        helper.assertTrue(rules.coinCost(6, 10_000L) == 3500L, "35% of 10000 = 3500");
+        helper.assertTrue(rules.coinCost(6, 4_300L) == 1525L, "35% of 4300 = 1505 -> rounded up to 1525");
+        helper.assertTrue(rules.coinCost(8, 10_000L) == 60_000L && rules.coinCost(9, 10_000L) == 250_000L
+                        && rules.coinCost(10, 10_000L) == 1_000_000L,
+                "Apex coin floors must be 60k (VIII) / 250k (IX) / 1M (X)");
+        helper.assertTrue(rules.coinCost(10, 4_000_000L) == 6_000_000L,
+                "X Eternal must scale to 150% of the prerequisite reference price");
+        helper.assertTrue(rules.coinCost(6, Long.MAX_VALUE) >= 1500L && rules.coinCost(6, -50L) == 1500L,
                 "Coin cost must be overflow-safe and clamp negative prices");
         helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionMath.roundTo25(0L) == 0L
                         && com.hardysaint.skylla.rune.ascension.AscensionMath.roundTo25(25L) == 25L
@@ -3734,10 +3839,13 @@ public final class SkyllaGameTests {
         helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionRules.keystoneUnlockBonus(4) == 0L
                         && com.hardysaint.skylla.rune.ascension.AscensionRules.keystoneUnlockBonus(5) == 10L
                         && com.hardysaint.skylla.rune.ascension.AscensionRules.keystoneUnlockBonus(6) == 25L
-                        && com.hardysaint.skylla.rune.ascension.AscensionRules.keystoneUnlockBonus(7) == 60L,
-                "Keystone Resonance rebates must be V=10, VI=25, VII=60");
-        long[] expectedSalvage = {0L, 4L, 6L, 10L, 16L, 30L, 50L, 90L};
-        for (int lvl = 1; lvl <= 7; lvl++) {
+                        && com.hardysaint.skylla.rune.ascension.AscensionRules.keystoneUnlockBonus(7) == 60L
+                        && com.hardysaint.skylla.rune.ascension.AscensionRules.keystoneUnlockBonus(8) == 150L
+                        && com.hardysaint.skylla.rune.ascension.AscensionRules.keystoneUnlockBonus(9) == 375L
+                        && com.hardysaint.skylla.rune.ascension.AscensionRules.keystoneUnlockBonus(10) == 900L,
+                "Keystone Resonance rebates must be V=10, VI=25, VII=60, VIII=150, IX=375, X=900");
+        long[] expectedSalvage = {0L, 4L, 6L, 10L, 16L, 30L, 50L, 90L, 240L, 650L, 1_750L};
+        for (int lvl = 1; lvl <= 10; lvl++) {
             helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionRules.tomeSalvageResonance(lvl, 35)
                             == expectedSalvage[lvl], "Tome salvage Resonance mismatch at level " + lvl);
         }
@@ -3746,13 +3854,17 @@ public final class SkyllaGameTests {
                 "Zero salvage% yields 0 Resonance; tiny positive salvage% floors to 1");
 
         var clamped = com.hardysaint.skylla.rune.ascension.AscensionRules.clamped(
-                true, -5, 9_999_999, 0, 999, -10L, 400);
+                true, -5, 9_999_999, 99_999_999, -7, 0, 0, 999, -10L, 400);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
             clamped.encode(buf);
             var wire = com.hardysaint.skylla.rune.ascension.AscensionRules.decode(buf);
             helper.assertTrue(wire.equals(clamped) && wire.relicResonanceBase() == 0
-                            && wire.transcendentResonanceBase() == 1_000_000 && wire.familyPriceDivisor() == 1
+                            && wire.transcendentResonanceBase() == 1_000_000
+                            && wire.ascendantResonanceBase() == 5_000_000
+                            && wire.sovereignResonanceBase() == 0
+                            && wire.eternalResonanceBase() == 0
+                            && wire.familyPriceDivisor() == 1
                             && wire.coinPercentOfPrereq() == 500 && wire.minCoins() == 0L
                             && wire.chestResonancePercent() == 100,
                     "AscensionRules clamping / wire roundtrip mismatch: " + wire);
@@ -3768,7 +3880,7 @@ public final class SkyllaGameTests {
         helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionMath.evaluate(
                 true, false, true, 6, false, false, true, 10_000L, 500L, 1500L, 55L).status()
                 == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.DISABLED, "DISABLED branch");
-        for (int bad : new int[]{1, 4, 5, 8}) {
+        for (int bad : new int[]{0, 1, 4, 5, 11}) {
             helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionMath.evaluate(
                     true, true, true, bad, false, false, true, 10_000L, 500L, 1500L, 55L).status()
                     == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.INVALID_TIER,
@@ -4661,8 +4773,8 @@ public final class SkyllaGameTests {
     @GameTest(template = TEMPLATE)
     public static void v30_organic_constellation_web_and_tier_lens(final GameTestHelper helper) {
         SkillTreeGraph g = SkillTreeGraph.buildDefault();
-        helper.assertTrue(g.nodes().size() == 265 && g.runeNodes().size() == 252 && g.repairedEdges() == 0,
-                "Organic constellation must hold 252 runes + 12 sigils + Nexus with no cycle repairs");
+        helper.assertTrue(g.nodes().size() == 373 && g.runeNodes().size() == 360 && g.repairedEdges() == 0,
+                "Organic constellation must hold 360 runes + 12 sigils + Nexus with no cycle repairs");
         long ascEdges = g.edges().stream().filter(e -> e.style() == SkillTreeEdge.Style.ASCENSION).count();
         long convEdges = g.edges().stream().filter(e -> e.style() == SkillTreeEdge.Style.CONVERGENCE).count();
         helper.assertTrue(ascEdges >= 36L && convEdges >= 12L,
@@ -4690,20 +4802,20 @@ public final class SkyllaGameTests {
 
         var f = com.hardysaint.skylla.rune.tree.TreeViewFilter.ALL;
         java.util.Set<com.hardysaint.skylla.rune.tree.TreeViewFilter> seen = new java.util.LinkedHashSet<>();
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 6; i++) {
             seen.add(f);
-            for (int lvl = 1; lvl <= 7; lvl++) {
+            for (int lvl = 1; lvl <= 10; lvl++) {
                 helper.assertTrue(f.matchesLevel(lvl) == (lvl >= f.minLevel()),
                         f + " matchesLevel(" + lvl + ") mismatch");
             }
             f = f.next();
         }
-        helper.assertTrue(seen.size() == 4 && f == com.hardysaint.skylla.rune.tree.TreeViewFilter.ALL
+        helper.assertTrue(seen.size() == 6 && f == com.hardysaint.skylla.rune.tree.TreeViewFilter.ALL
                         && com.hardysaint.skylla.rune.tree.TreeViewFilter.byOrdinal(-1)
                         == com.hardysaint.skylla.rune.tree.TreeViewFilter.ALL
                         && com.hardysaint.skylla.rune.tree.TreeViewFilter.byOrdinal(99)
                         == com.hardysaint.skylla.rune.tree.TreeViewFilter.ALL,
-                "Tier lens must cycle ALL->V+->VI+->VII->ALL with safe byOrdinal fallback");
+                "Tier lens must cycle ALL->V+->VI+->VII->VIII+->IX+->ALL with safe byOrdinal fallback");
 
         for (int k = 0; k < 6; k++) {
             for (double j1 : new double[]{-1.0D, 0.0D, 1.0D}) {
@@ -4792,6 +4904,8 @@ public final class SkyllaGameTests {
         ResourceLocation v5 = SkyllaRunes.id("shura", 5);
         ResourceLocation v6 = SkyllaRunes.id("shura", 6);
         ResourceLocation v7 = SkyllaRunes.id("shura", 7);
+        ResourceLocation v8 = SkyllaRunes.id("shura", 8);
+        ResourceLocation v10 = SkyllaRunes.id("shura", 10);
         RuneDefinition d4 = RuneRegistry.get(SkyllaRunes.id("shura", 4)).orElseThrow();
         RuneDefinition d5 = RuneRegistry.get(v5).orElseThrow();
         RuneDefinition d6 = RuneRegistry.get(v6).orElseThrow();
@@ -4806,9 +4920,15 @@ public final class SkyllaGameTests {
                         && prev6.quote().canAscend(),
                 "Client AscensionPreview V->VI must be READY against synced economy & tuning");
         helper.assertTrue(com.hardysaint.skylla.client.AscensionPreview.of(d4, owns5, econ) == null
-                        && com.hardysaint.skylla.client.AscensionPreview.of(d7, owns5, econ) == null
                         && com.hardysaint.skylla.client.AscensionPreview.of(null, owns5, econ) == null,
-                "AscensionPreview only applies to V & VI selections");
+                "AscensionPreview must not apply to I-IV selections");
+        // v0.3.1: VII is now ascendable to VIII, and only X (the true apex) has no next step.
+        RuneDefinition d10 = RuneRegistry.get(v10).orElseThrow();
+        var prev8 = com.hardysaint.skylla.client.AscensionPreview.of(d7, owns5, econ);
+        helper.assertTrue(prev8 != null && prev8.target().id().equals(v8),
+                "AscensionPreview VII->VIII must render for a VII selection");
+        helper.assertTrue(com.hardysaint.skylla.client.AscensionPreview.of(d10, owns5, econ) == null,
+                "AscensionPreview must be null at X Eternal (apex)");
         ClientRuneSnapshot broke = new ClientRuneSnapshot(
                 1L, 0L, 0L, 0L, java.util.Set.of(v5, v6), java.util.Set.of(v5), java.util.Set.of(),
                 java.util.Map.of(), 0L, java.util.Map.of());

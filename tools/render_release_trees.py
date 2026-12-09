@@ -48,8 +48,9 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 W, H = 3200, 1800
 
-RARITY_NAMES = ["", "Uncommon", "Rare", "Epic", "Legendary", "Mythical", "Relic", "Transcendent"]
-RARITY_ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII"]
+RARITY_NAMES = ["", "Uncommon", "Rare", "Epic", "Legendary", "Mythical", "Relic", "Transcendent",
+                "Ascendant", "Sovereign", "Eternal"]
+RARITY_ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
 RARITY_COLORS = {
     1: 0x6EE787,
     2: 0x58A6FF,
@@ -58,10 +59,14 @@ RARITY_COLORS = {
     5: 0xF45B9A,
     6: 0xFF8A5C,
     7: 0x9BF6FF,
+    8: 0xFFC94D,   # v0.3.1 VIII Ascendant
+    9: 0xC77DFF,   # v0.3.1 IX Sovereign
+    10: 0x7DFFD4,  # v0.3.1 X Eternal
 }
 RARITY_SORT = {
     "UNCOMMON": 1, "RARE": 2, "EPIC": 3, "LEGENDARY": 4,
     "MYTHICAL": 5, "RELIC": 6, "TRANSCENDENT": 7,
+    "ASCENDANT": 8, "SOVEREIGN": 9, "ETERNAL": 10,
 }
 NEXUS_COLOR = 0xA97BFF
 
@@ -222,20 +227,39 @@ RELEASES = {
             "3 loadout presets, /skylla, 16-chip HUD & tier-lens star canopy",
         ],
     ),
+    "v0.3.1": dict(
+        title="Tenfold Ascension",
+        tagline="36 Families · 10 Tiers · 373 Organic Nodes",
+        accent=0xFFC94D,
+        secondary=0x7DFFD4,
+        era="tree_v031",
+        protocol="9",
+        bullets=[
+            "VIII Ascendant, IX Sovereign & X Eternal — 108 new apex runes, I–X",
+            "Five-step Ascension V→VI→VII→VIII→IX→X with 40/120/450/1500/5000 Resonance",
+            "373-node constellation, VIII+/IX+ tier lens & apex coronae",
+        ],
+        # The tag does not exist until release; render the poster from this commit instead of silently
+        # falling back to an older tag's catalog.
+        rev="HEAD",
+    ),
 }
 
-MODERN_TREE_ERAS = ("tree_v021", "tree_v022", "tree_v023", "tree_v030")
-ABYSSAL_FX_ERAS = ("tree_v022", "tree_v023", "tree_v030")
+MODERN_TREE_ERAS = ("tree_v021", "tree_v022", "tree_v023", "tree_v030", "tree_v031")
+ABYSSAL_FX_ERAS = ("tree_v022", "tree_v023", "tree_v030", "tree_v031")
 
 
 # --------------------------------------------------------------------------- Git data extraction
 
 def resolve_ref(tag: str) -> str:
+    """Tag commit when it exists; otherwise the explicit ``rev`` override; otherwise HEAD."""
     ok = subprocess.run(
         ["git", "rev-parse", "--verify", "--quiet", f"{tag}^{{commit}}"],
         cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     ).returncode == 0
-    return tag if ok else "HEAD"
+    if ok:
+        return tag
+    return RELEASES.get(tag, {}).get("rev", "HEAD")
 
 
 def git_show(tag: str, rel: str) -> str:
@@ -347,11 +371,16 @@ def parse_runes(tag: str, cats: list[Category]) -> list[Rune]:
             r'register\("(\w+)",\s*RuneCategories\.(\w+),\s*RuneMechanic\.\w+,\s*(0x[0-9A-Fa-f]+),\s*[\d_]+L,\s*(\d+),(.*?\)\)\);)',
             re.S,
         )
+        # v0.3.1+ derives VIII-X from the seven authored rows via RuneTierCurve.extendToMax(), so the
+        # source only ever lists I-VII; honour the generator instead of under-counting the poster.
+        generated_max = 10 if "extendToMax(" in src else 7
         for m in pat.finditer(src):
             fam, cat_name, col, bidx = m.group(1), m.group(2), int(m.group(3), 16), int(m.group(4))
             spec_levels = [int(lv) for lv in re.findall(
                 r"(?:new RuneLevelSpec|\bspec)\(\s*(\d+)\s*,", m.group(5))]
-            n_levels = max(1, min(7, max(spec_levels, default=5)))
+            # When the catalog generates its tail, the authored row count is the floor, not the ceiling.
+            authored = max(spec_levels, default=5)
+            n_levels = generated_max if "extendToMax(" in src else max(1, min(7, authored))
             cid = cat_name.lower()
             for lvl in range(1, n_levels + 1):
                 rid = fam if lvl == 1 else f"{fam}_{lvl}"
@@ -405,16 +434,17 @@ def signed_noise(key: str, salt: int) -> float:
 
 
 def build_graph_v030(cats: list[Category], runes: list[Rune]) -> tuple[list[Node], list[Edge]]:
-    """Exact port of OrganicTreeLayout + SkillTreeGraph v0.3.0 (265 nodes, V/VI/VII webs)."""
+    """Exact port of OrganicTreeLayout + SkillTreeGraph (v0.3.0 265 nodes, v0.3.1 373 nodes)."""
     tau = math.pi * 2.0
     golden = math.pi * (3.0 - math.sqrt(5.0))
     nexus_r, cat_r, hub_r = 34, 24, 360.0
-    first_r, step_r, gap, max_world_r = 580.0, 245.0, 40.0, 6600.0
+    first_r, step_r, gap, max_world_r = 580.0, 245.0, 40.0, 7600.0
     active_cats = [c for c in cats if any(r.category == c.id for r in runes)]
     cat_count = len(active_cats)
     sector_w = tau / cat_count if cat_count > 1 else tau
     max_lvl = max((r.level for r in runes), default=5)
-    rad_table = {1: 18, 2: 19, 3: 21, 4: 23, 5: 26, 6: 29, 7: 32} if max_lvl > 5 else {1: 17, 2: 18, 3: 20, 4: 22, 5: 25}
+    rad_table = {1: 18, 2: 19, 3: 21, 4: 23, 5: 26, 6: 29, 7: 32, 8: 35, 9: 37, 10: 39} \
+        if max_lvl > 5 else {1: 17, 2: 18, 3: 20, 4: 22, 5: 25}
 
     pos: dict[str, Node] = {"tree/nexus": Node("tree/nexus", "NEXUS", 0.0, 0.0, nexus_r, NEXUS_COLOR, 0.0)}
     angle_by_cat: dict[str, float] = {}
@@ -577,7 +607,7 @@ def build_graph_v030(cats: list[Category], runes: list[Rune]) -> tuple[list[Node
 
 
 def build_graph(tag: str, cats: list[Category], runes: list[Rune]) -> tuple[list[Node], list[Edge]]:
-    if RELEASES[tag]["era"] == "tree_v030":
+    if RELEASES[tag]["era"] in ("tree_v030", "tree_v031"):
         return build_graph_v030(cats, runes)
     v21 = tag not in ("v0.0.1", "v0.0.2", "v0.0.3", "v0.1.0", "v0.1.1", "v0.2.0")
     pre_tree = tag in ("v0.0.1", "v0.0.2", "v0.0.3", "v0.1.0", "v0.1.1")
@@ -1198,7 +1228,9 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
     base = Image.fromarray((arr * 255).astype(np.uint8), "RGB").convert("RGBA")
     base.alpha_composite(core_lines)
 
-    # Keystone coronae: Mythical V spikes (v0.2.2+), Relic VI & Transcendent VII crowns + keystone rings (v0.3.0)
+    # Keystone coronae: Mythical V spikes (v0.2.2+), Relic VI / Transcendent VII crowns (v0.3.0),
+    # and the v0.3.1 apex corona for VIII Ascendant / IX Sovereign / X Eternal.
+    apex_col = {8: 0xFFC94D, 9: 0xC77DFF, 10: 0x7DFFD4}
     if era in ABYSSAL_FX_ERAS and bank.raw("gui/tree/corona_spikes.png") is not None:
         cor_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         for idx, n in enumerate(nodes):
@@ -1209,7 +1241,24 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
                 if spr is not None:
                     spr.putalpha(spr.getchannel("A").point(lambda p: int(p * 0.85)))
                     paste_center(cor_layer, spr, sx(n.x), sy(n.y))
-            elif era == "tree_v030" and n.kind == "RUNE" and n.rune and n.rune.rarity >= 6:
+            elif era == "tree_v031" and n.kind == "RUNE" and n.rune and n.rune.rarity >= 8:
+                # Apex metal: the 16-lance corona plus a keystone ring, brightest at X.
+                sr = n.radius * zoom * node_boost
+                lvl = min(10, n.rune.rarity)
+                col = apex_col[lvl]
+                cname = "gui/tree/corona_apex.png"
+                if bank.raw(cname) is None:
+                    cname = "gui/tree/corona_transcendent.png"
+                # Apex rings are the outermost, most crowded part of the poster: keep the corona as a
+                # faint halo so 108 new nodes read as depth, not noise.
+                spr = bank.tinted(cname, col, max(16, int(sr * 2.5)),
+                                  angle=(idx * (37 if lvl == 10 else 19)) % 360)
+                if spr is not None:
+                    spr.putalpha(spr.getchannel("A").point(
+                        lambda p: int(p * (0.24 if lvl == 10 else 0.18))))
+                    paste_center(cor_layer, spr, sx(n.x), sy(n.y))
+            elif era in ("tree_v030", "tree_v031") and n.kind == "RUNE" and n.rune \
+                    and 6 <= n.rune.rarity <= 7:
                 sr = n.radius * zoom * node_boost
                 is_vii = n.rune.rarity >= 7
                 col = 0x9BF6FF if is_vii else 0xFF8A5C
@@ -1371,6 +1420,9 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
     if tag == "v0.3.0":
         assert len(runes) == 252 and len(nodes) == 265 and len(active_cats) == 12, (
             f"v0.3.0 poster roster mismatch: {len(runes)} runes / {len(nodes)} nodes / {len(active_cats)} cats")
+    if tag == "v0.3.1":
+        assert len(runes) == 360 and len(nodes) == 373 and len(active_cats) == 12, (
+            f"v0.3.1 poster roster mismatch: {len(runes)} runes / {len(nodes)} nodes / {len(active_cats)} cats")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     base.convert("RGB").save(out_path, "PNG", optimize=True)
     print(f"Rendered {tag}: {out_path} ({out_path.stat().st_size / 1024:.0f} KiB, "
@@ -1681,13 +1733,14 @@ def draw_detail_panel(
     fsmall = fonts.get("sans", 19)
 
     if v21:
-        # Tier I-V (v0.2.x) or I-VII (v0.3.0) rarity key
-        max_tier = 7 if meta["era"] == "tree_v030" else 5
-        gap_t = 6 if max_tier > 5 else 13
+        # Tier I-V (v0.2.x), I-VII (v0.3.0), or I-X (v0.3.1) rarity key
+        max_tier = 10 if meta["era"] == "tree_v031" else (7 if meta["era"] == "tree_v030" else 5)
+        gap_t = 4 if max_tier > 7 else (6 if max_tier > 5 else 13)
         chip_w = (838 - 44 - (max_tier - 1) * gap_t) / max_tier
         ftier = fonts.get("sans", 19)
         froman = fonts.get("serif", 15)
-        fname_t = fonts.get("sans", 13)
+        # 10 chips leave ~75px each, so the rarity word needs to step down to stay inside its chip.
+        fname_t = fonts.get("sans", 10 if max_tier > 7 else 13)
         chamfer_rect(d, (int(x0), int(y), int(x0 + 838), int(y + 118)), 6,
                      fill=(22, 18, 34, panel_a), outline=(106, 88, 144, 170), width=1)
         d.text((x0 + 22, y + 14), "LINEAGE TIERS & RARITY", font=fhead, fill=(239, 234, 247, 250))
@@ -1769,6 +1822,12 @@ def draw_detail_panel(
             "ScissorMath: 4-corner affine AABB + window clamp",
             "finally-unwind on Screen & throttled HUD error guard",
             "Includes v0.2.4 caches & depth fix · protocol 7 / schema 2",
+        ]),
+        "v0.3.1": ("TENFOLD ASCENSION · 85/85 GAMETESTS", [
+            "360 runes · 36 families × I–X · VIII Ascendant / IX Sovereign / X Eternal",
+            "X averages +82% power over VII with −12–29% cooldowns",
+            "Five-step Ascension V→X · 40/120/450/1500/5000 Resonance",
+            "373 nodes · VIII+/IX+ tier lens · protocol 9 / schema 3",
         ]),
         "v0.3.0": ("CONSTELLATION ASCENSION · 84/84 GAMETESTS", [
             "252 runes · 36 families × I–VII · 121 legacy icons untouched",

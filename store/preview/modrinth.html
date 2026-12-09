@@ -38,7 +38,98 @@ strong { color: #f4f6ff; }
 .version > summary { cursor: pointer; font-size: 15px; color: #cdd6f4; padding: 12px 0; }
 .version > summary::marker { color: #4a5680; }
 .meta { color: #6f7a96; font-size: 12px; }
-</style></head><body><header class="bar"><b>SKYLLA</b><span>store copy preview · modrinth</span><nav><a href="curseforge.html">CurseForge</a><a href="modrinth.html" class="on">Modrinth</a><a href="https://github.com/thehardysaint/SKYLLA/releases">GitHub</a></nav></header><div class="wrap"><div class="panel"><h1>SKYLLA — modrinth changelogs</h1><p class="meta">Rendered from <code>store/modrinth/&lt;version&gt;-changelog.md</code>. Copy the Markdown, not this page.</p></div><div class="chips"><a href="#v0.3.0">0.3.0</a><a href="#v0.2.5">0.2.5</a><a href="#v0.2.4">0.2.4</a><a href="#v0.2.3">0.2.3</a><a href="#v0.2.2">0.2.2</a><a href="#v0.2.1">0.2.1</a><a href="#v0.2.0">0.2.0</a><a href="#v0.1.1">0.1.1</a><a href="#v0.1.0">0.1.0</a><a href="#v0.0.3">0.0.3</a><a href="#v0.0.2">0.0.2</a><a href="#v0.0.1">0.0.1</a></div><div class="version" id="v0.3.0"><div class="panel"><p><strong>SKYLLA 0.3.0</strong> · Minecraft 1.20.1 · Forge 47.4.27+ · Java 17 · Client &amp; Server · 2026-12-08</p>
+</style></head><body><header class="bar"><b>SKYLLA</b><span>store copy preview · modrinth</span><nav><a href="curseforge.html">CurseForge</a><a href="modrinth.html" class="on">Modrinth</a><a href="https://github.com/thehardysaint/SKYLLA/releases">GitHub</a></nav></header><div class="wrap"><div class="panel"><h1>SKYLLA — modrinth changelogs</h1><p class="meta">Rendered from <code>store/modrinth/&lt;version&gt;-changelog.md</code>. Copy the Markdown, not this page.</p></div><div class="chips"><a href="#v0.3.1">0.3.1</a><a href="#v0.3.0">0.3.0</a><a href="#v0.2.5">0.2.5</a><a href="#v0.2.4">0.2.4</a><a href="#v0.2.3">0.2.3</a><a href="#v0.2.2">0.2.2</a><a href="#v0.2.1">0.2.1</a><a href="#v0.2.0">0.2.0</a><a href="#v0.1.1">0.1.1</a><a href="#v0.1.0">0.1.0</a><a href="#v0.0.3">0.0.3</a><a href="#v0.0.2">0.0.2</a><a href="#v0.0.1">0.0.1</a></div><div class="version" id="v0.3.1"><div class="panel"><p><strong>SKYLLA 0.3.1</strong> · Minecraft 1.20.1 · Forge 47.4.27+ · Java 17 · Client &amp; Server · 2026-12-06</p>
+<p><em>Discover. Collect. Empower. Transcend. <strong>Ascend again.</strong></em></p>
+<p>SKYLLA's lineages no longer stop at VII. Every one of the <strong>36 families</strong> now runs the full <strong>I → X</strong> ladder, adding <strong>VIII Ascendant</strong>, <strong>IX Sovereign</strong>, and <strong>X Eternal</strong> — three tiers that are not a footnote on Transcendent VII but a different league entirely. That is <strong>360 runes</strong>, 108 of them new, all reachable only by climbing.</p>
+<p><strong>✦ Highlights</strong></p>
+<ul>
+<li><strong>360 runes: 12 categories × 36 families × 10 tiers (I–X).</strong> I–VII are untouched to the digit; VIII–X are new apex metal.</li>
+<li><strong>VIII Ascendant</strong> (<code>#FFC94D</code>), <strong>IX Sovereign</strong> (<code>#C77DFF</code>), and <strong>X Eternal</strong> (<code>#7DFFD4</code>) — three new rarities sorted above Transcendent, each inheriting keystone + ascended semantics automatically.</li>
+<li><strong>Ascension becomes a five-step ladder:</strong> <code>V→VI→VII→VIII→IX→X</code>, priced at <strong>40 / 120 / 450 / 1,500 / 5,000 Resonance</strong> plus a family-price share, and coin floors of <strong>1,500 / 1,500 / 60,000 / 250,000 / 1,000,000</strong>.</li>
+<li><strong>"Much better" is measurable, not marketing.</strong> X averages <strong>+82% power</strong> over VII (e.g. Lifesteal <strong>8.5 → 15.5 HP</strong>, Colossus <strong>18 → 33 HP</strong>, Bloodrush <strong>220 → 418 ticks</strong>), while cooldowns fall <strong>~12–29%</strong> (Aegis <strong>12s → 9.35s</strong>, Phoenix <strong>27s → 20.9s</strong>).</li>
+<li><strong>Three apex caches</strong> — Ascendant Reliquary (20,000), Sovereign Sanctum (55,000), Eternal Apex (150,000) — each with only a <strong>~1.0%</strong> own-tier jackpot, because VIII–X are meant to be <em>ascended</em>, not bought.</li>
+<li><strong>Constellation grows to 373 nodes</strong> and its tier lens now cycles <code>All → V+ → VI+ → VII → VIII+ → IX+</code>, and a new 16-lance apex corona for VIII–X.</li>
+<li><strong>GameTest coverage rises to 85</strong>, including a new suite that proves every one of the 36 families is strictly stronger at X than at VII.</li>
+</ul>
+<p><strong>Rune catalog</strong></p>
+<p>Levels I–VII keep their exact v0.3.0 numbers, IDs, prices, and datapack behaviour. VIII–X are generated from VII by a single auditable curve (<code>RuneTierCurve</code>) of <strong>+25% / +22% / +20% power</strong>, <strong>−10% / −8% / −6% cooldown</strong>, and <strong>+26% / +24% / +22% duration</strong>, then clamped to what each mechanic can actually consume.</p>
+<ul>
+<li><strong>VII</strong> — Rarity: Transcendent · Accent: <code>#9BF6FF</code> · Power vs VII: 1.00× · Cooldown vs VII: 1.00× · Store price share: 200,000‰</li>
+<li><strong>VIII</strong> — Rarity: <strong>Ascendant</strong> · Accent: <code>#FFC94D</code> · Power vs VII: <strong>1.25×</strong> · Cooldown vs VII: <strong>0.90×</strong> · Store price share: <strong>500,000‰</strong></li>
+<li><strong>IX</strong> — Rarity: <strong>Sovereign</strong> · Accent: <code>#C77DFF</code> · Power vs VII: <strong>1.53×</strong> · Cooldown vs VII: <strong>0.83×</strong> · Store price share: <strong>1,200,000‰</strong></li>
+<li><strong>X</strong> — Rarity: <strong>Eternal</strong> · Accent: <code>#7DFFD4</code> · Power vs VII: <strong>1.83×</strong> · Cooldown vs VII: <strong>0.78×</strong> · Store price share: <strong>3,000,000‰</strong></li>
+</ul>
+<p>Representative families — VII → VIII · IX · X:</p>
+<ul>
+<li><strong>Lifesteal</strong> — Reads: HP healed per hit · VII · VIII · IX · X: <strong>8.5 · 10.6 · 12.9 · 15.5</strong></li>
+<li><strong>Aegis</strong> — Reads: Damage absorbed / cooldown · VII · VIII · IX · X: <strong>82% · 100% · 100% · 100%</strong> / <strong>12s · 10.7s · 9.9s · 9.35s</strong></li>
+<li><strong>Colossus</strong> — Reads: Bonus max HP · VII · VIII · IX · X: <strong>18 · 22.5 · 27.5 · 33</strong></li>
+<li><strong>Phoenix</strong> — Reads: Trigger threshold / absorption · VII · VIII · IX · X: <strong>40% · 50% · 61% · 73%</strong> / <strong>16 · 20 · 24 · 29</strong></li>
+<li><strong>Renewal</strong> — Reads: HP healed / lockout · VII · VIII · IX · X: <strong>3.5 · 4.4 · 5.3 · 6.5</strong> / <strong>3.5s · 2.8s · 2.3s · 1.9s</strong></li>
+<li><strong>Bloodrush</strong> — Reads: Effect duration / amplifiers · VII · VIII · IX · X: <strong>220t · 277t · 344t · 418t</strong> / <strong>III · IV · V · V</strong></li>
+<li><strong>Shura</strong> — Reads: Execute chance / damage · VII · VIII · IX · X: <strong>3.5% · 4.4% · 5.3% · 6.5%</strong> / <strong>100% (capped)</strong></li>
+</ul>
+<p>Where a stat is already at its engine ceiling (Shura's 100% damage, Stoneguard/Nullveil's 60% mitigation), the apex tiers improve the <em>other</em> axes — proc chance, cooldown, duration, amplifier — and never regress. The curve also knows that <strong>Aegis, Rewind, and Renewal want smaller <code>secondary</code> values</strong>: a lower heavy-hit threshold and a shorter lockout are the upgrade, so those three descend instead of climbing.</p>
+<p><strong>Ascension ladder</strong></p>
+<ul>
+<li><strong><code>V→VI</code> and <code>VI→VII</code> keep their v0.3.0 defaults</strong> (40 + price/100 and 120 + price/100 Resonance, 35% of the prerequisite price in coins, 1,500 floor).</li>
+<li><strong>New steps:</strong> <code>VII→VIII</code> <strong>450</strong> Resonance / 60% coins / 60,000 floor; <code>VIII→IX</code> <strong>1,500</strong> / 90% / 250,000; <code>IX→X</code> <strong>5,000</strong> / 150% / 1,000,000. The apex share exceeds 100% on purpose: X Eternal should cost more than the VIII you feed it.</li>
+<li><strong>New config keys</strong> in <code>[ascension]</code>: <code>ascendantResonanceBase</code> (<code>450</code>), <code>sovereignResonanceBase</code> (<code>1500</code>), <code>eternalResonanceBase</code> (<code>5000</code>). Existing TOMLs are upgraded in place; the three older keys keep their meaning.</li>
+<li><strong>Keystone rebates extend:</strong> first-time unlocks pay <strong>+150 / +375 / +900</strong> Resonance at VIII / IX / X, and duplicate tome salvage now yields <strong>240 / 650 / 1,750</strong> base (before the salvage-percent scale) — 90 → 1,750 across the full ladder.</li>
+<li>Every quote is still one server-validated, atomic transaction that keeps your previous tier and refunds the coins if anything fails.</li>
+</ul>
+<p><strong>Constellation</strong></p>
+<ul>
+<li>The tree is now <strong>373 nodes</strong> (360 runes + 12 category sigils + 1 nexus), with X Eternal sitting roughly <strong>3,780 world units</strong> from the centre.</li>
+<li><strong>Tier lens gains two stops:</strong> <code>VIII+</code> and <code>IX+</code>, so endgame players can hide the early game entirely.</li>
+<li><strong>New <code>corona_apex.png</code> sprite:</strong> 16 lances, a triple orbital band, and a 16-point prism star, tinted gold / violet / jade for VIII / IX / X. Apex nodes are also declared visible from a further zoom so the new rings read at a glance.</li>
+<li>Camera soft-pull and hard bounds widened (<code>4,600</code> / <code>7,200</code>) so the extra rings have room to breathe, and the graph's world clamp moved to <code>7,400</code> / <code>7,600</code>.</li>
+</ul>
+<p><strong>Chests</strong></p>
+<p>Three new datapack tiers, all priced for the endgame and all deliberately stingy on their own tier:</p>
+<ul>
+<li><strong>Ascendant Reliquary</strong> — Price: 20,000 · Pool: VI/Relic-weighted with VII support · Own-tier jackpot: <strong>~1.04%</strong> VIII</li>
+<li><strong>Sovereign Sanctum</strong> — Price: 55,000 · Pool: VII-weighted with VIII support · Own-tier jackpot: <strong>~1.03%</strong> IX</li>
+<li><strong>Eternal Apex</strong> — Price: 150,000 · Pool: VIII-weighted with IX support · Own-tier jackpot: <strong>~1.02%</strong> X</li>
+</ul>
+<p>Duplicate cashback climbs to <strong>70% / 75% / 80%</strong>, so a maxed account feels compensated rather than punished. For comparison, the Transcendent Vault's VII jackpot is <strong>~1.40%</strong> — the new caches are <em>rarer</em> per coin spent, not more generous.</p>
+<p><strong>Icons, language &amp; tooling</strong></p>
+<ul>
+<li><strong>108 new rune icons</strong> (VIII–X × 36 families) built on the existing medallion metalwork: sun-gold, regal-violet, and jade-nova rims with a glowing inner accent ring, double prong ring, tier pips, and tier-unique crown hardware.</li>
+<li><strong>Three new chest emblems</strong> and a rebuilt atlas — now <strong>383 slots</strong> in a 576×864, 16-column sheet (was 272 / 576×612).</li>
+<li><strong>Language file grows to 2,064 keys</strong>, including <code>rarity.skylla.ascendant|sovereign|eternal</code>, the two new lens labels, per-rune <code>VIII–X</code> hints, and new chest descriptions.</li>
+<li>New generators: <code>tools/generate_v031_apex_icons.py</code>, <code>tools/generate_v031_chest_icons.py</code>, plus <code>gen_corona_apex()</code> in <code>tools/generate_tree_textures.py</code>. Existing v0.3.0 icon PNGs are byte-identical.</li>
+</ul>
+<hr>
+<p><strong>✦ ⚠️ BREAKING CHANGES</strong></p>
+<ul>
+<li><strong>Network protocol is now <code>9</code>.</strong> v0.3.1 clients and servers must match; v0.3.0 uses <code>8</code>. Mixed versions cannot connect.</li>
+<li><strong><code>AscensionRules</code> gained three fields</strong> (<code>ascendantResonanceBase</code>, <code>sovereignResonanceBase</code>, <code>eternalResonanceBase</code>) and <code>coinCost</code> is now <code>coinCost(targetLevel, prereqPrice)</code>. Any third-party code constructing these records directly must be updated; datapack authors are unaffected.</li>
+<li><strong><code>RuneLevelSpec.MAX_LEVEL</code> is <code>10</code>.</strong> APIs that assumed seven levels will now see <code>_8</code>, <code>_9</code>, and <code>_10</code> IDs. Profiles, sealed runes, and datapacks built against v0.3.0 keep working unchanged — nothing was renumbered.</li>
+<li><strong>Atlas consumers</strong> that hardcoded a 576×612 sheet must read the index header instead (the shipped client already does).</li>
+</ul>
+<hr>
+<p><strong>Installing &amp; upgrading</strong></p>
+<p>1. Fully close Minecraft, then <strong>delete every older SKYLLA jar</strong> from <code>mods/</code>.</p>
+<p>2. Install <strong><code>skylla-0.3.1-forge-1.20.1.jar</code></strong> on <strong>both client and server</strong>, and verify it against the attached <code>.sha256</code>.</p>
+<p>3. Requires <strong>Minecraft 1.20.1</strong>, <strong>Forge 47.4.27+</strong>, and <strong>Java 17</strong>. No library mods.</p>
+<p>4. Your <code>skylla-server.toml</code> gains the three new <code>[ascension]</code> keys automatically; existing values, rune profiles, discovery progress, coins, Resonance, and Attunement Sets carry over untouched.</p>
+<hr>
+<p><strong>How this build was tested</strong></p>
+<ul>
+<li><strong><code>tools/check_static.py</code>:</strong> <strong>140 Java classes</strong> — JSON/lang arity, package/import and client-leak audits, pure-math checks (now including <code>RuneTierCurve</code>), 383-slot 576×864 atlas validation, 360 rune icons + 12 category + 10 chest sprites, 10 chest / 7 loot / 86 discovery JSONs, 11 rarity constants, and exact <code>@GameTest</code> ↔ CI <code>--expected</code> parity.</li>
+<li><strong>85 automated Forge GameTests</strong> (<code>--expected 85</code>): the 84 retained suites with 252 → 360 and tree 265 → 373 updated, plus <strong><code>v31_apex_tiers_are_strictly_stronger_than_vii</code></strong>, which walks all 36 families and asserts strict price growth across I–X, per-mechanic power/cooldown monotonicity, that X beats VII on at least one real axis, and that Aegis and Renewal (the ceiling-bound and descending-stat families) behave as designed.</li>
+<li><strong><code>tools/verify_release_jar.py</code></strong> audits manifest/<code>mods.toml</code> version <code>0.3.1</code>, 36 families / 360 runes / 12 categories / 10 chests / ≥1,600 lang keys, atlas and sprites, and datapack tables inside the published jar.</li>
+</ul>
+<hr>
+<p><strong>Links</strong></p>
+<ul>
+<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.1</li>
+<li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
+<li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
+<li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
+</ul>
+<p>Verify your download with <code>sha256sum -c skylla-0.3.1-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.3.1-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.3.0"><div class="panel"><p><strong>SKYLLA 0.3.0</strong> · Minecraft 1.20.1 · Forge 47.4.27+ · Java 17 · Client &amp; Server · 2026-12-08</p>
 <p><em>Discover. Collect. Empower. Transcend.</em></p>
 <p>SKYLLA becomes a 252-rune endgame. Four new categories and twelve new mechanics land next to <strong>Relic VI</strong> and <strong>Transcendent VII</strong> rarities that are reached through a server-atomic <strong>Resonance</strong> economy, three <strong>Attunement Sets</strong> for swapping whole playstyles, and a regenerated <strong>265-node constellation</strong> that can be lensed down to only the tiers you still care about.</p>
 <p><strong>✦ Highlights</strong></p>

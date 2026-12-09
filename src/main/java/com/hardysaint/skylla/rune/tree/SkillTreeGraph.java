@@ -44,8 +44,8 @@ import java.util.function.Function;
 public final class SkillTreeGraph {
     public static final ResourceLocation NEXUS_ID = Skylla.id("tree/nexus");
     /** v0.3.0 giant constellation: ~5.4k world-unit span with ascended outer firmament shells. */
-    public static final int MAX_COORD = 6400;
-    public static final double MAX_WORLD_RADIUS = 6600.0D;
+    public static final int MAX_COORD = 7400;
+    public static final double MAX_WORLD_RADIUS = 7600.0D;
     public static final int NEXUS_RADIUS = 34;
     public static final int CATEGORY_RADIUS = 24;
     public static final double HUB_RADIUS = 360.0D;

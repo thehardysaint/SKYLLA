@@ -3,13 +3,13 @@ package com.hardysaint.skylla.rune;
 import net.minecraft.network.FriendlyByteBuf;
 
 /**
- * Immutable numeric tuning for one specific rune level (I–V) within a family.
+ * Immutable numeric tuning for one specific rune level (I–X) within a family.
  *
  * <p>Field roles are defined per {@link RuneMechanic}; keeping a single compact value object lets the
- * server scale any of the 120 built-in runes from config and mirror the exact effective numbers to
- * clients in one packet, without 120 hardcoded tuning fields.</p>
+ * server scale any of the 360 built-in runes from config and mirror the exact effective numbers to
+ * clients in one packet, without 360 hardcoded tuning fields.</p>
  *
- * @param level           1..5
+ * @param level           1..10
  * @param power           primary magnitude (HP healed, bonus damage %, mitigation %, magic damage, etc.)
  * @param secondary       secondary magnitude (proc chance %, HP threshold %, armor scale %, knockback)
  * @param durationTicks   potion / mark duration in ticks (0 if instantaneous)
@@ -31,11 +31,14 @@ public record RuneLevelSpec(
         int count
 ) {
     public static final int MIN_LEVEL = 1;
-    /** v0.3.0: lineages extend from I–V to I–VII (VI Relic, VII Transcendent); I–V keep legacy IDs/numbers. */
-    public static final int MAX_LEVEL = 7;
-    /** Levels I–IV remain the default Rune Store range (V–VII are world / chest / ascension keystones). */
+    /**
+     * v0.3.1: lineages extend from I–VII to I–X. VIII Ascendant, IX Sovereign, and X Eternal are generated
+     * from VII by {@link RuneTierCurve}; I–VII keep their exact v0.3.0 numbers and IDs.
+     */
+    public static final int MAX_LEVEL = RuneTierCurve.MAX_LEVEL;
+    /** Levels I–IV remain the default Rune Store range (V–X are world / chest / ascension keystones). */
     public static final int STORE_MAX_LEVEL = 4;
-    /** Relic VI & Transcendent VII can also be ascended from the preceding tier via Resonance + coins. */
+    /** Relic VI and every tier above it is ascended from the preceding tier via Resonance + coins. */
     public static final int ASCENSION_MIN_LEVEL = 6;
 
     public RuneLevelSpec {
@@ -50,7 +53,8 @@ public record RuneLevelSpec(
         count = Math.max(0, Math.min(64, count));
     }
 
-    /** Level I..VII maps to Uncommon, Rare, Epic, Legendary, Mythical, Relic, Transcendent. */
+    /** Level I..X maps to Uncommon, Rare, Epic, Legendary, Mythical, Relic, Transcendent, Ascendant,
+     *  Sovereign, Eternal. */
     public static RuneRarity runeRarityForLevel(final int level) {
         return switch (Math.max(1, Math.min(MAX_LEVEL, level))) {
             case 1 -> RuneRarity.UNCOMMON;
@@ -59,7 +63,10 @@ public record RuneLevelSpec(
             case 4 -> RuneRarity.LEGENDARY;
             case 5 -> RuneRarity.MYTHICAL;
             case 6 -> RuneRarity.RELIC;
-            default -> RuneRarity.TRANSCENDENT;
+            case 7 -> RuneRarity.TRANSCENDENT;
+            case 8 -> RuneRarity.ASCENDANT;
+            case 9 -> RuneRarity.SOVEREIGN;
+            default -> RuneRarity.ETERNAL;
         };
     }
 
@@ -80,11 +87,11 @@ public record RuneLevelSpec(
         double pMul = sanitize(powerMultiplier);
         double cMul = Math.max(0.1D, Math.min(10.0D, sanitize(cooldownMultiplier)));
         double scaledPower = switch (mechanic) {
-            case COLOSSUS -> Math.round(Math.min(200.0D, power * pMul));
-            case STONEGUARD, NULLVEIL -> Math.min(60.0D, power * pMul);
-            case AEGIS -> Math.min(85.0D, power * pMul);
-            case REWIND -> Math.min(50.0D, power * pMul);
-            case SHURA -> Math.min(100.0D, power * pMul);
+            case COLOSSUS -> Math.round(Math.min(RuneTierCurve.COLOSSUS_HP_CEILING, power * pMul));
+            case STONEGUARD, NULLVEIL -> Math.min(RuneTierCurve.MITIGATION_CEILING, power * pMul);
+            case AEGIS -> Math.min(RuneTierCurve.ABSORB_CEILING, power * pMul);
+            case REWIND -> Math.min(RuneTierCurve.REWIND_CEILING, power * pMul);
+            case SHURA -> Math.min(RuneTierCurve.SHURA_CEILING, power * pMul);
             default -> Math.min(10_000.0D, power * pMul);
         };
         long scaledCooldown = cooldownTicks <= 0L

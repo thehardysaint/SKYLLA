@@ -25,8 +25,8 @@ public final class AscensionPreview {
     }
 
     /**
-     * Returns the next ascension step when {@code selected} is Mythical V (→Relic VI) or Relic VI
-     * (→Transcendent VII); {@code null} for lower tiers, apex VII, or non-lineage synthetic runes.
+     * Returns the next ascension step for any ascendable tier (V→VI, VI→VII, VII→VIII, VIII→IX, IX→X);
+     * {@code null} for lower tiers, apex X, or non-lineage synthetic runes.
      */
     @Nullable
     public static Preview of(

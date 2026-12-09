@@ -12,8 +12,9 @@ package com.hardysaint.skylla.rune.tree;
 public final class TreeCamera {
     public static final double MIN_ZOOM = 0.06D;
     public static final double MAX_ZOOM = 2.40D;
-    public static final double SOFT_RADIUS = 3600.0D;
-    public static final double HARD_RADIUS = 6000.0D;
+    /** Soft pull starts outside the X Eternal ring (v0.3.1: nine rings reach ~3,780 units). */
+    public static final double SOFT_RADIUS = 4600.0D;
+    public static final double HARD_RADIUS = 7200.0D;
     public static final double WHEEL_ZOOM_FACTOR = 1.12D;
     public static final double BUTTON_ZOOM_FACTOR = 1.25D;
 
