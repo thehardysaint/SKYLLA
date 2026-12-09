@@ -2994,7 +2994,7 @@ public final class SkyllaGameTests {
             S2CSyncEconomyPacket again = EconomyService.createEconomySyncPacket();
             helper.assertTrue(first == again,
                     "50 simultaneous logins must reuse one sync packet when config/datapacks are unchanged");
-            helper.assertTrue(first.storeListings().size() == RuneRegistry.size() && first.chestTiers().size() == 7,
+            helper.assertTrue(first.storeListings().size() == RuneRegistry.size() && first.chestTiers().size() == 10,
                     "Sync packet must carry all 360 rune listings and 10 chest tiers");
             long verBefore = SkyllaConfig.configVersion();
             helper.assertTrue(SkyllaConfig.configVersion() == verBefore,
@@ -3880,7 +3880,7 @@ public final class SkyllaGameTests {
         helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionMath.evaluate(
                 true, false, true, 6, false, false, true, 10_000L, 500L, 1500L, 55L).status()
                 == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.DISABLED, "DISABLED branch");
-        for (int bad : new int[]{1, 4, 5, 8}) {
+        for (int bad : new int[]{0, 1, 4, 5, 11}) {
             helper.assertTrue(com.hardysaint.skylla.rune.ascension.AscensionMath.evaluate(
                     true, true, true, bad, false, false, true, 10_000L, 500L, 1500L, 55L).status()
                     == com.hardysaint.skylla.rune.ascension.AscensionMath.Status.INVALID_TIER,
@@ -4802,9 +4802,9 @@ public final class SkyllaGameTests {
 
         var f = com.hardysaint.skylla.rune.tree.TreeViewFilter.ALL;
         java.util.Set<com.hardysaint.skylla.rune.tree.TreeViewFilter> seen = new java.util.LinkedHashSet<>();
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 6; i++) {
             seen.add(f);
-            for (int lvl = 1; lvl <= 7; lvl++) {
+            for (int lvl = 1; lvl <= 10; lvl++) {
                 helper.assertTrue(f.matchesLevel(lvl) == (lvl >= f.minLevel()),
                         f + " matchesLevel(" + lvl + ") mismatch");
             }
