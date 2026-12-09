@@ -42,8 +42,9 @@ def main() -> int:
         print("No job found for check-run log upload", file=sys.stderr)
         return 0
 
+    log_files = os.environ.get("LOG_FILES", "build-output.log,gametest-output.log")
     sections: list[str] = []
-    for log_name in ("build-output.log", "gametest-output.log"):
+    for log_name in [n.strip() for n in log_files.split(",") if n.strip()]:
         path = pathlib.Path(log_name)
         if path.exists():
             text = path.read_text(encoding="utf-8", errors="replace")

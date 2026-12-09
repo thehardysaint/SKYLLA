@@ -112,6 +112,13 @@ jobs:
             -Pforge_version=47.0.0 2>&1 | tee compat-gametest.log
           python3 .github/scripts/verify_gametest_log.py compat-gametest.log --expected 85
 
+      - name: Publish compat build report
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LOG_FILES: compat-build.log,compat-gametest.log
+        run: python3 .github/scripts/publish_check_log.py
+
       - name: Upload compat logs
         if: always()
         uses: actions/upload-artifact@v7
