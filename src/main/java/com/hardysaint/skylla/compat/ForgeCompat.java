@@ -2,7 +2,7 @@ package com.hardysaint.skylla.compat;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.fml.ModContainer;
-import net.minecraftforge.fml.ModLoadingContext;
+import net.minecraftforge.fml.ModList;
 
 /**
  * Single seam for the handful of vanilla/Forge helpers whose names changed during the 1.20.1 Forge
@@ -37,11 +37,14 @@ public final class ForgeCompat {
 
     /**
      * Backport-safe equivalent of {@code FMLJavaModLoadingContext#getContainer()} (added in 47.4.x).
-     * {@code ModLoadingContext#getActiveContainer()} is the 1.20.1-era accessor and is present across the
-     * whole 47.x line; during mod construction the active container is the mod being constructed.
+     *
+     * <p>Deliberately resolved through {@link ModList} instead of {@code ModLoadingContext}: the latter
+     * depends on which container happens to be "active" on the calling thread, and a config owning the
+     * wrong {@link ModContainer} would write to the wrong TOML. The registry lookup is unambiguous,
+     * needs no thread-local state, and exists in 47.0.0.</p>
      */
-    @SuppressWarnings("removal") // Forge 47.4 backports 1.21's deprecation; this is still the 1.20.1 API.
-    public static ModContainer modContainer() {
-        return ModLoadingContext.get().getActiveContainer();
+    public static ModContainer modContainer(final String modId) {
+        return ModList.get().getModContainerById(modId)
+                .orElseThrow(() -> new IllegalStateException("Mod container not found: " + modId));
     }
 }
