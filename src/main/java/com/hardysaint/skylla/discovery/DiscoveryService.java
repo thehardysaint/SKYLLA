@@ -297,7 +297,12 @@ public final class DiscoveryService {
 
     private static final int[] BOSS_TIER_WEIGHTS = {0, 0, 40, 25, 20, 6};
 
-    /** Weights II/III/IV/V as 40/25/20/6 so boss fallback upgrades stay tier-appropriate (VI–VII excluded). */
+    /**
+     * Weights II/III/IV/V as 40/25/20/6 so boss fallback upgrades stay tier-appropriate.
+     *
+     * <p>VI–X are deliberately excluded: they are only reachable through explicit discovery rules, chests,
+     * tomes, or Ascension, so a fallback roll can never hand out an apex tier.</p>
+     */
     static ResourceLocation pickWeightedByTier(
             final net.minecraft.util.RandomSource random, final java.util.List<ResourceLocation> pool) {
         long total = 0L;

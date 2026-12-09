@@ -113,8 +113,9 @@ public final class SkyllaConfig {
                 .defineInRange("maxTotalDamageReductionPercent", 80.0D, 50.0D, 90.0D);
         builder.pop();
 
-        builder.comment("Per-family rune tuning. Each family has levels I–VII (Uncommon -> Transcendent); "
-                + "powerMultiplier scales the primary effect magnitude of all seven levels.").push("families");
+        builder.comment("Per-family rune tuning. Each family has levels I–X (Uncommon -> Transcendent -> "
+                + "Ascendant -> Sovereign -> Eternal); powerMultiplier scales the primary effect magnitude of "
+                + "all ten levels.").push("families");
         for (RuneFamily family : RuneCatalog.families()) {
             builder.push(family.id().getPath());
             ForgeConfigSpec.BooleanValue enabled = builder
