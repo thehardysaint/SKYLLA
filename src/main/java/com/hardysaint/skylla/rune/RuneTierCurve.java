@@ -125,7 +125,7 @@ public final class RuneTierCurve {
         // Duration is the primary axis for amplification families (Bloodrush, Wither, Timewarp, ...).
         int duration = below.durationTicks() <= 0
                 ? 0
-                : Math.min(7_200, Math.round(below.durationTicks() * durationMul));
+                : (int) Math.min(7_200L, Math.round(below.durationTicks() * durationMul));
 
         int amplifier = below.amplifier() < 0
                 ? below.amplifier()
