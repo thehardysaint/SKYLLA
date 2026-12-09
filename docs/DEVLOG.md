@@ -1408,6 +1408,10 @@ silently breaking old servers.
 
 ### 4. Guards and copy
 
+- `tools/verify_release_jar.py` now asserts the *published* `mods.toml` really contains
+  `versionRange="[47,)"` and pins no specific 47.x build — the release notes had claimed this audit
+  existed when it did not, so the claim was made true rather than deleted. Both failure modes verified by
+  feeding it pinned variants.
 - `tools/check_static.py` fails if `forge_version_range` ≠ `[47,)`, if `forge_version` leaves the 47.x line, if
   `minecraft_version_range` widens past the tested `[1.20.1,1.21)`, if `mods.toml` stops interpolating
   `${forge_version_range}`, or if `fromNamespaceAndPath` / `ResourceLocation.parse` / `getContainer()` reappear in

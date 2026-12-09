@@ -45,6 +45,14 @@ def main() -> None:
         lang = json.loads(z.read("assets/skylla/lang/en_us.json").decode("utf-8"))
         assert f"Implementation-Version: {version}" in manifest, "MANIFEST Implementation-Version mismatch"
         assert f'version="{version}"' in mods, "mods.toml version mismatch"
+        # The published jar must promise the whole 1.20.1 Forge line, not just the build it was compiled on.
+        # This guards against the interpolation silently collapsing to a pinned `${forge_version}`.
+        assert 'versionRange="[47,)"' in mods, (
+            "mods.toml forge dependency must be versionRange=\"[47,)\" for full 1.20.1 Forge support"
+        )
+        assert "47.4.29" not in mods.split("[[dependencies")[1], (
+            "mods.toml pins a specific 47.x build in the Forge dependency"
+        )
         assert len(lang) >= 1600, f"Expected >=1600 lang keys, got {len(lang)}"
         assert "item.skylla.sealed_rune" in lang, "Missing sealed_rune item lang key"
         assert "gui.skylla.tree.nexus" in lang, "Missing constellation tree lang key"
