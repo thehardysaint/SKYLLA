@@ -527,6 +527,13 @@ python3 tools/check_static.py  # JSON/PNG/atlas/package/import/client-leak/clien
   backfill or republish existing releases via the **Release Constellation Art** workflow
   (`.github/workflows/release-art-backfill.yml`).
 
+- **Store publishing** ([`store/`](store), `tools/sync_release_platforms.py`): `releases/<tag>/release-notes.md`
+  is the single source of truth. One sync derives the CurseForge and Modrinth paste-in changelogs, a frozen
+  copy of the GitHub body, upload sheets with every compatibility dropdown, and a styled local preview at
+  [`store/preview/index.html`](store/preview/index.html). Run
+  `python3 tools/sync_release_platforms.py --all` after editing a changelog (the Release workflow fails on stale
+  store copy). See [`docs/RELEASING.md`](docs/RELEASING.md) for the end-to-end checklist.
+
 See [`docs/DEVLOG.md`](docs/DEVLOG.md) for the development log and architectural decisions.
 
 ## License

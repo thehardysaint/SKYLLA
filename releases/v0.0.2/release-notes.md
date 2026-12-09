@@ -1,42 +1,48 @@
-# SKYLLA v0.0.2 — Rune Store & Item Selling (Milestone 4)
+## [0.0.2 · Rune Store & Item Selling](https://github.com/thehardysaint/SKYLLA/compare/v0.0.1...v0.0.2) (2026-12-06)
 
 ![SKYLLA v0.0.2 — Rune Constellation & Skill Tree](https://github.com/thehardysaint/SKYLLA/releases/download/v0.0.2/skylla-v0.0.2-constellation.png)
 
 *Discover. Collect. Empower. Transcend.*
 
-SKYLLA is a vanilla+ Rune Collection & Ability System for **Minecraft 1.20.1 (Forge 47.4.27+, Java 17)**.
-Version **0.0.2** completes the Runic Coin gameplay loop: earn coins by selling spare loot, then spend them in the Rune Store — all server-authoritative and multiplayer-safe.
+The Runic Coin loop closes: sell spare loot for coins, then spend them in the Rune Store. Every price, payout, and purchase stays server-authoritative, so singleplayer, SMP, and modpacks all see the same economy.
 
-## Installation
+### Highlights
+
+- **Rune Store view (`L` → Rune Store)** sells Lifesteal for **500** and Shura for **1,500** coins with exact server-synced prices, live affordability, and projected balances.
+- **Item Selling view (`L` → Sell)** turns a 9×4 inventory grid into a one-click economy with unit, stack, and durability quotes.
+- **Protections are on by default:** enchanted gear, high-value blacklist items, and containers with contents are never sold, and Creative or Spectator selling is blocked so infinite items cannot mint coins.
+- **Every number is configurable** through `skylla-server.toml` and `data/<namespace>/skylla/sell_values/*.json`, and remote clients always display the server's real prices.
+
+### Changes
+
+- **Atomic purchases:** buying a rune deducts coins and grants discovery + ownership in one server transaction, then syncs once. The Store shows owned and disabled states alongside missing-coin amounts.
+- **Selling controls:** **left-click** inspects, **right-click** sells one, **Shift+Left-click** sells a stack, and **Sell All Valuables** handles bulk sales.
+- **Curated vanilla+ prices** for ores, gems, mob drops, crops, and food; junk blocks such as cobblestone carry no value.
+- **Durability-aware payouts** scale damaged tools and weapons proportionally by remaining durability, with a minimum of 1 coin per valued item.
+- **Config surface:** new `economy.storeEnabled` and `economy.selling.*` keys — `enabled`, `payoutMultiplier`, `allowEnchantedItems`, `allowDamagedItems`, `scaleByDurability`, `allowCreativeSelling`, `blacklist`, and `itemValueOverrides` entries such as `"minecraft:diamond=30"` or `"#minecraft:logs=2"`.
+- **Datapack sale tables** at `data/<namespace>/skylla/sell_values/*.json` with `values` and `blacklist` maps.
+- **Live sync:** store prices, discovery hints, enabled flags, and item values push to clients on login, `/reload`, and config reload.
+- **New commands:** `/skylla rune buy <rune>`, `/skylla sell hand`, `/skylla sell all`, and `/skylla value` for the held item's quote.
+- **Fixed:** `runes.lifesteal.enabled` and `runes.shura.enabled` are now honored by unlock, activation, and store checks — previously only combat triggers respected them.
+
+### Verification
+
+- Built and reobfuscated on GitHub Actions (Forge 1.20.1 / 47.4.27 / Java 17) with zero compiler annotations.
+- Static checks: **57 Java classes** verified for package/import integrity, client/LWJGL class leaks, translation-key presence, and translation placeholder argument counts.
+- Headless Forge dedicated server: **15/15 automated GameTests passed**, including atomic store purchases, enchanted/container/blacklist protections, durability and saturation math, real-inventory sell transactions, rate limiting, the Creative-mode guard, and packet wire round-trips.
+- The release pipeline verifies the jar manifest, `mods.toml`, lang JSON, icons, and core classes before publishing.
+- Headless CI cannot render an OpenGL window, so interactive GUI visuals and multiplayer playtesting remained scheduled for M6.
+
+### Upgrading
+
 1. Install **Minecraft 1.20.1** with **Minecraft Forge 47.4.27** (or newer 47.x) and **Java 17**.
 2. Download **`skylla-0.0.2-forge-1.20.1.jar`** below.
-3. Place it in `mods/` on **both client and server** (network protocol bumped to `2`; v0.0.1 clients/servers are not cross-compatible with v0.0.2).
+3. Place it in `mods/` on **both client and server**.
 
-## What's New in v0.0.2
-- **Rune Store view (`L` → Rune Store):**
-  - Buy **Lifesteal** (500 Runic Coins) and **Shura** (1,500 Runic Coins) with exact server-synced prices.
-  - Shows live affordability, missing coins, projected balance after purchase, and owned/disabled states.
-  - Purchases deduct coins and grant discovery + ownership **atomically** on the server in a single sync.
-- **Item Selling view (`L` → Sell):**
-  - 9×4 main-inventory + hotbar grid with full vanilla item tooltips plus SKYLLA unit/stack values.
-  - **Left-click** to inspect · **Right-click** to sell 1 · **Shift+Left-click** to sell a stack · **Sell All Valuables** for bulk selling.
-  - Curated vanilla+ baseline prices (ores, gems, mob drops, crops, food) — junk blocks like cobblestone have no value.
-  - **Protections enabled by default:** enchanted gear, blacklisted items (nether stars, dragon eggs, elytras, shulker boxes, etc.), and containers holding contents (bundles, chests, modded backpacks) are never sold. Creative/spectator selling is blocked by default so infinite items cannot mint coins.
-  - Damaged tools/weapons scale proportionally by remaining durability (minimum 1 coin per item when valued).
-- **Full server configurability & datapack support:**
-  - New `economy.storeEnabled` and `economy.selling.*` settings in `skylla-server.toml` (`enabled`, `payoutMultiplier`, `allowEnchantedItems`, `allowDamagedItems`, `scaleByDurability`, `allowCreativeSelling`, `blacklist`, `itemValueOverrides` such as `"minecraft:diamond=30"` or `"#minecraft:logs=2"`).
-  - Datapack sale tables at `data/<namespace>/skylla/sell_values/*.json` (`"values"` + `"blacklist"`).
-  - Store prices, discovery hints, enabled flags, and item values sync to clients on login, `/reload`, and config reload — remote clients always display exact server prices.
-- **New commands:**
-  - `/skylla rune buy <rune>` · `/skylla sell hand` · `/skylla sell all` · `/skylla value` (inspect held item's sale quote).
-- **Bug fix:** `runes.lifesteal.enabled` / `runes.shura.enabled` in server config are now respected by unlock, activation, and store checks (previously only combat triggers checked them).
+> **⚠ Breaking:** network protocol is now `2`, so v0.0.1 clients and servers cannot cross-connect with v0.0.2.
 
-## Verification
-- Built and reobfuscated on GitHub Actions (Forge 1.20.1 / 47.4.27 / Java 17) with 0 compiler annotations.
-- Static checks: 57 Java classes verified (package/import integrity, client/LWJGL class-leak checks, translation-key presence, and translation placeholder argument counts).
-- Headless Forge dedicated server: **15/15 automated GameTests passed**, including atomic store purchases, enchanted/container/blacklist protections, durability & saturation math, real-inventory sell transactions, rate limiting, creative-mode guard, and packet wire round-trips.
-- Release pipeline verifies jar manifest, `mods.toml`, lang JSON, icons, and core classes before publishing.
-- Note: headless CI cannot render an OpenGL window; interactive GUI visuals and multiplayer manual playtesting remain scheduled for M6.
+### Not Yet Included
 
-## Not Yet Included (Planned)
 - **Milestone 5:** five-tier Rune Chests with server-resolved rune or 0% / 20% / 50% cashback rolls.
+
+**Full changelog:** [`v0.0.1...v0.0.2`](https://github.com/thehardysaint/SKYLLA/compare/v0.0.1...v0.0.2)
