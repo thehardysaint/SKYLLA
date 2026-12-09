@@ -48,8 +48,9 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 W, H = 3200, 1800
 
-RARITY_NAMES = ["", "Uncommon", "Rare", "Epic", "Legendary", "Mythical", "Relic", "Transcendent"]
-RARITY_ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII"]
+RARITY_NAMES = ["", "Uncommon", "Rare", "Epic", "Legendary", "Mythical", "Relic", "Transcendent",
+                "Ascendant", "Sovereign", "Eternal"]
+RARITY_ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
 RARITY_COLORS = {
     1: 0x6EE787,
     2: 0x58A6FF,
@@ -58,10 +59,14 @@ RARITY_COLORS = {
     5: 0xF45B9A,
     6: 0xFF8A5C,
     7: 0x9BF6FF,
+    8: 0xFFC94D,   # v0.3.1 VIII Ascendant
+    9: 0xC77DFF,   # v0.3.1 IX Sovereign
+    10: 0x7DFFD4,  # v0.3.1 X Eternal
 }
 RARITY_SORT = {
     "UNCOMMON": 1, "RARE": 2, "EPIC": 3, "LEGENDARY": 4,
     "MYTHICAL": 5, "RELIC": 6, "TRANSCENDENT": 7,
+    "ASCENDANT": 8, "SOVEREIGN": 9, "ETERNAL": 10,
 }
 NEXUS_COLOR = 0xA97BFF
 
@@ -222,10 +227,23 @@ RELEASES = {
             "3 loadout presets, /skylla, 16-chip HUD & tier-lens star canopy",
         ],
     ),
+    "v0.3.1": dict(
+        title="Tenfold Ascension",
+        tagline="36 Families · 10 Tiers · 373 Organic Nodes",
+        accent=0xFFC94D,
+        secondary=0x7DFFD4,
+        era="tree_v031",
+        protocol="9",
+        bullets=[
+            "VIII Ascendant, IX Sovereign & X Eternal — 108 new apex runes, I–X",
+            "Five-step Ascension V→VI→VII→VIII→IX→X with 40/120/450/1500/5000 Resonance",
+            "373-node constellation, VIII+/IX+ tier lens & apex coronae",
+        ],
+    ),
 }
 
-MODERN_TREE_ERAS = ("tree_v021", "tree_v022", "tree_v023", "tree_v030")
-ABYSSAL_FX_ERAS = ("tree_v022", "tree_v023", "tree_v030")
+MODERN_TREE_ERAS = ("tree_v021", "tree_v022", "tree_v023", "tree_v030", "tree_v031")
+ABYSSAL_FX_ERAS = ("tree_v022", "tree_v023", "tree_v030", "tree_v031")
 
 
 # --------------------------------------------------------------------------- Git data extraction
@@ -351,7 +369,7 @@ def parse_runes(tag: str, cats: list[Category]) -> list[Rune]:
             fam, cat_name, col, bidx = m.group(1), m.group(2), int(m.group(3), 16), int(m.group(4))
             spec_levels = [int(lv) for lv in re.findall(
                 r"(?:new RuneLevelSpec|\bspec)\(\s*(\d+)\s*,", m.group(5))]
-            n_levels = max(1, min(7, max(spec_levels, default=5)))
+            n_levels = max(1, min(10, max(spec_levels, default=5)))
             cid = cat_name.lower()
             for lvl in range(1, n_levels + 1):
                 rid = fam if lvl == 1 else f"{fam}_{lvl}"
@@ -405,16 +423,17 @@ def signed_noise(key: str, salt: int) -> float:
 
 
 def build_graph_v030(cats: list[Category], runes: list[Rune]) -> tuple[list[Node], list[Edge]]:
-    """Exact port of OrganicTreeLayout + SkillTreeGraph v0.3.0 (265 nodes, V/VI/VII webs)."""
+    """Exact port of OrganicTreeLayout + SkillTreeGraph (v0.3.0 265 nodes, v0.3.1 373 nodes)."""
     tau = math.pi * 2.0
     golden = math.pi * (3.0 - math.sqrt(5.0))
     nexus_r, cat_r, hub_r = 34, 24, 360.0
-    first_r, step_r, gap, max_world_r = 580.0, 245.0, 40.0, 6600.0
+    first_r, step_r, gap, max_world_r = 580.0, 245.0, 40.0, 7600.0
     active_cats = [c for c in cats if any(r.category == c.id for r in runes)]
     cat_count = len(active_cats)
     sector_w = tau / cat_count if cat_count > 1 else tau
     max_lvl = max((r.level for r in runes), default=5)
-    rad_table = {1: 18, 2: 19, 3: 21, 4: 23, 5: 26, 6: 29, 7: 32} if max_lvl > 5 else {1: 17, 2: 18, 3: 20, 4: 22, 5: 25}
+    rad_table = {1: 18, 2: 19, 3: 21, 4: 23, 5: 26, 6: 29, 7: 32, 8: 35, 9: 37, 10: 39} \
+        if max_lvl > 5 else {1: 17, 2: 18, 3: 20, 4: 22, 5: 25}
 
     pos: dict[str, Node] = {"tree/nexus": Node("tree/nexus", "NEXUS", 0.0, 0.0, nexus_r, NEXUS_COLOR, 0.0)}
     angle_by_cat: dict[str, float] = {}
@@ -577,7 +596,7 @@ def build_graph_v030(cats: list[Category], runes: list[Rune]) -> tuple[list[Node
 
 
 def build_graph(tag: str, cats: list[Category], runes: list[Rune]) -> tuple[list[Node], list[Edge]]:
-    if RELEASES[tag]["era"] == "tree_v030":
+    if RELEASES[tag]["era"] in ("tree_v030", "tree_v031"):
         return build_graph_v030(cats, runes)
     v21 = tag not in ("v0.0.1", "v0.0.2", "v0.0.3", "v0.1.0", "v0.1.1", "v0.2.0")
     pre_tree = tag in ("v0.0.1", "v0.0.2", "v0.0.3", "v0.1.0", "v0.1.1")

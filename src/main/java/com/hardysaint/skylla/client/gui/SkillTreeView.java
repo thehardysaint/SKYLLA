@@ -54,14 +54,14 @@ import java.util.Set;
  * <ul>
  *   <li><b>Split derived keys:</b> expensive search/sort/filter work keys only on
  *       (query, category, sort, profile revision, economy, graph epoch, list mode). Hover/selection
- *       updates ONLY ancestor-path booleans &amp; edge alphas — hovering never re-sorts 252 runes.</li>
+ *       updates ONLY ancestor-path booleans &amp; edge alphas — hovering never re-sorts 360 runes.</li>
  *   <li><b>Render-dt camera:</b> pan, inertia, zoom, WASD glide, and per-node hover/selection springs
  *       step on the render clock ({@link UiClock}) at native refresh rate instead of 20 Hz ticks.</li>
  *   <li><b>Painter's-order batching:</b> {@code GuiGraphics} shares ONE {@code BufferBuilder} across all
  *       non-fixed render types in 1.20.1, so switching render types draws immediately. Every canvas layer
  *       is therefore emitted grouped by render type in strict back-to-front order — zero per-node flushes
  *       and ~14 draw calls total for all 129 nodes, edges, nebulas, halos, coronae, and labels.</li>
- *   <li><b>Single-bind atlas:</b> all 252 rune icons + 12 category emblems render in ONE quad batch.</li>
+ *   <li><b>Single-bind atlas:</b> all 360 rune icons + 12 category emblems render in ONE quad batch.</li>
  * </ul>
  */
 public final class SkillTreeView implements MenuView {
@@ -87,7 +87,12 @@ public final class SkillTreeView implements MenuView {
     private static final int F_MYTHICAL = 1 << 8;
     private static final int F_RELIC = 1 << 9;
     private static final int F_TRANSCENDENT = 1 << 10;
+    private static final int F_ASCENDANT = 1 << 11;
+    private static final int F_SOVEREIGN = 1 << 12;
+    private static final int F_ETERNAL_TIER = 1 << 13;
     private static final int F_ASCENDED = F_RELIC | F_TRANSCENDENT;
+    private static final int F_APEX = F_ASCENDANT | F_SOVEREIGN | F_ETERNAL_TIER;
+    private static final int F_ASCENDED_OR_APEX = F_ASCENDED | F_APEX;
     /** Below this on-screen radius runes render as crisp star points instead of sub-pixel sprites. */
     private static final float SPRITE_LOD_MIN_RADIUS = 3.0F;
 
@@ -693,6 +698,8 @@ public final class SkillTreeView implements MenuView {
             case KEYSTONES -> Component.translatable("gui.skylla.tree.tier.keystones");
             case ASCENDED -> Component.translatable("gui.skylla.tree.tier.ascended");
             case TRANSCENDENT -> Component.translatable("gui.skylla.tree.tier.transcendent");
+            case ASCENDANT -> Component.translatable("gui.skylla.tree.tier.ascendant");
+            case ETERNAL -> Component.translatable("gui.skylla.tree.tier.eternal");
         };
     }
 
@@ -1206,6 +1213,9 @@ public final class SkillTreeView implements MenuView {
                     if (def.rarity() == RuneRarity.MYTHICAL) flags |= F_MYTHICAL;
                     else if (def.rarity() == RuneRarity.RELIC) flags |= F_RELIC;
                     else if (def.rarity() == RuneRarity.TRANSCENDENT) flags |= F_TRANSCENDENT;
+                    else if (def.rarity() == RuneRarity.ASCENDANT) flags |= F_ASCENDANT;
+                    else if (def.rarity() == RuneRarity.SOVEREIGN) flags |= F_SOVEREIGN;
+                    else if (def.rarity() == RuneRarity.ETERNAL) flags |= F_ETERNAL_TIER;
                     accent = vis.disabled() ? RuneTheme.STATUS_LOCKED
                             : vis.active() ? RuneTheme.STATUS_ACTIVE
                             : vis.owned() ? RuneTheme.opaque(def.accentColor())
@@ -1414,11 +1424,15 @@ public final class SkillTreeView implements MenuView {
                 int rgb = matchedFilter && !active ? RuneTheme.ACCENT_PURPLE : visAccent[i];
                 GuiDraw.softGlowAdditive(g, sx, sy, sr * 3.5F * visScale[i], RuneTheme.withAlpha(rgb, glowAlpha));
             } else if (owned) {
-                float mult = (flags & F_TRANSCENDENT) != 0 ? 3.6F : (flags & F_RELIC) != 0 ? 3.2F : 2.8F;
-                int a = (flags & F_TRANSCENDENT) != 0 ? 62 : (flags & F_RELIC) != 0 ? 50 : 38;
+                float mult = (flags & F_APEX) != 0 ? 3.9F
+                        : (flags & F_TRANSCENDENT) != 0 ? 3.6F : (flags & F_RELIC) != 0 ? 3.2F : 2.8F;
+                int a = (flags & F_APEX) != 0 ? 70 : (flags & F_TRANSCENDENT) != 0 ? 62 : (flags & F_RELIC) != 0 ? 50 : 38;
                 GuiDraw.softGlowAdditive(g, sx, sy, sr * mult, RuneTheme.withAlpha(visAccent[i], a));
-            } else if ((flags & F_ASCENDED) != 0 && (flags & F_REVEALED) != 0 && sr >= 1.6F) {
-                int rgb = (flags & F_TRANSCENDENT) != 0 ? RuneTheme.ACCENT_TRANSCENDENT : RuneTheme.ACCENT_RELIC;
+            } else if ((flags & F_ASCENDED_OR_APEX) != 0 && (flags & F_REVEALED) != 0 && sr >= 1.6F) {
+                int rgb = (flags & F_ETERNAL_TIER) != 0 ? RuneTheme.ACCENT_ETERNAL
+                        : (flags & F_SOVEREIGN) != 0 ? RuneTheme.ACCENT_SOVEREIGN
+                        : (flags & F_ASCENDANT) != 0 ? RuneTheme.ACCENT_ASCENDANT
+                        : (flags & F_TRANSCENDENT) != 0 ? RuneTheme.ACCENT_TRANSCENDENT : RuneTheme.ACCENT_RELIC;
                 GuiDraw.softGlowAdditive(g, sx, sy, sr * 3.2F, RuneTheme.withAlpha(rgb, 26 + Math.round(14 * pulse)));
             }
         }
@@ -1727,12 +1741,13 @@ public final class SkillTreeView implements MenuView {
                 }
                 continue;
             }
-            int crownMask = flags & (F_MYTHICAL | F_ASCENDED);
+            int crownMask = flags & (F_MYTHICAL | F_ASCENDED_OR_APEX);
             // Coronae belong to REVEALED keystones (matching J2 & icon reveal); undiscovered ??? nodes stay veiled.
             if (crownMask == 0 || (flags & F_DIMMED) != 0 || (flags & F_REVEALED) == 0) {
                 continue;
             }
-            float minSr = (flags & F_TRANSCENDENT) != 0 ? 3.0F : (flags & F_RELIC) != 0 ? 4.0F : 6.5F;
+            float minSr = (flags & F_APEX) != 0 ? 1.9F
+                    : (flags & F_TRANSCENDENT) != 0 ? 3.0F : (flags & F_RELIC) != 0 ? 4.0F : 6.5F;
             if (sr < minSr) {
                 continue;
             }
@@ -1743,7 +1758,14 @@ public final class SkillTreeView implements MenuView {
             int restColor;
             int restAlpha;
             float scale;
-            if ((flags & F_TRANSCENDENT) != 0) {
+            if ((flags & F_APEX) != 0) {
+                tex = RuneTheme.TEX_CORONA_APEX;
+                speed = (flags & F_ETERNAL_TIER) != 0 ? -0.09D : (flags & F_SOVEREIGN) != 0 ? 0.11D : 0.15D;
+                restColor = (flags & F_ETERNAL_TIER) != 0 ? RuneTheme.ACCENT_ETERNAL
+                        : (flags & F_SOVEREIGN) != 0 ? RuneTheme.ACCENT_SOVEREIGN : RuneTheme.ACCENT_ASCENDANT;
+                restAlpha = 120;
+                scale = 2.95F;
+            } else if ((flags & F_TRANSCENDENT) != 0) {
                 tex = RuneTheme.TEX_CORONA_TRANSCENDENT;
                 speed = -0.12D;
                 restColor = RuneTheme.ACCENT_TRANSCENDENT;
@@ -1770,7 +1792,7 @@ public final class SkillTreeView implements MenuView {
                     sr * (scale + 0.10F * pulse), ang, RuneTheme.withAlpha(tint, Math.min(245, alpha)));
         }
 
-        // J2: halo_rune bands around energized Mythical/Relic/Transcendent keystones & focused hubs.
+        // J2: halo_rune bands around energized keystones (V Mythical … X Eternal) & focused hubs.
         for (int i = 0; i < visCount; i++) {
             int flags = visFlags[i];
             if ((flags & F_DIMMED) != 0) {
@@ -1778,7 +1800,7 @@ public final class SkillTreeView implements MenuView {
             }
             float sr = visSr[i] * visScale[i];
             SkillTreeNode.Kind kind = visNodes[i].kind();
-            int crownMask = flags & (F_MYTHICAL | F_ASCENDED);
+            int crownMask = flags & (F_MYTHICAL | F_ASCENDED_OR_APEX);
             boolean mythFocus = kind == SkillTreeNode.Kind.RUNE && crownMask != 0
                     && (flags & (F_ACTIVE | F_HOVERED | F_SELECTED)) != 0 && (flags & F_REVEALED) != 0 && sr >= 6.0F;
             boolean catFocus = kind == SkillTreeNode.Kind.CATEGORY && (flags & (F_HOVERED | F_SELECTED)) != 0 && sr >= 8.0F;
@@ -1786,7 +1808,10 @@ public final class SkillTreeView implements MenuView {
                 continue;
             }
             double ang = reduced ? visPhase[i] : AtmosphereMath.wrappedAngle(timeSec, -0.14D, visPhase[i]);
-            int crownColor = (flags & F_TRANSCENDENT) != 0 ? RuneTheme.ACCENT_TRANSCENDENT
+            int crownColor = (flags & F_ETERNAL_TIER) != 0 ? RuneTheme.ACCENT_ETERNAL
+                    : (flags & F_SOVEREIGN) != 0 ? RuneTheme.ACCENT_SOVEREIGN
+                    : (flags & F_ASCENDANT) != 0 ? RuneTheme.ACCENT_ASCENDANT
+                    : (flags & F_TRANSCENDENT) != 0 ? RuneTheme.ACCENT_TRANSCENDENT
                     : (flags & F_RELIC) != 0 ? RuneTheme.ACCENT_RELIC : RuneTheme.ACCENT_MYTHICAL;
             int col = RuneTheme.withAlpha(mythFocus ? crownColor : visAccent[i],
                     mythFocus ? ((flags & F_ASCENDED) != 0 ? 165 : 150) : 120);
@@ -1859,9 +1884,12 @@ public final class SkillTreeView implements MenuView {
             if (node.kind() == SkillTreeNode.Kind.RUNE && sr < SPRITE_LOD_MIN_RADIUS
                     && (flags & (F_HOVERED | F_SELECTED)) == 0) {
                 if (!dimmed) {
-                    int starMask = flags & (F_MYTHICAL | F_ASCENDED | F_OWNED | F_ACTIVE);
-                    float sz = (flags & (F_ASCENDED | F_ACTIVE)) != 0 ? 3.0F : starMask != 0 ? 2.5F : 2.0F;
+                    int starMask = flags & (F_MYTHICAL | F_ASCENDED | F_APEX | F_OWNED | F_ACTIVE);
+                    float sz = (flags & (F_ASCENDED_OR_APEX | F_ACTIVE)) != 0 ? 3.0F : starMask != 0 ? 2.5F : 2.0F;
                     int col = (flags & (F_ACTIVE | F_OWNED)) != 0 ? visAccent[i]
+                            : (flags & F_ETERNAL_TIER) != 0 ? RuneTheme.withAlpha(RuneTheme.ACCENT_ETERNAL, 230)
+                            : (flags & F_SOVEREIGN) != 0 ? RuneTheme.withAlpha(RuneTheme.ACCENT_SOVEREIGN, 225)
+                            : (flags & F_ASCENDANT) != 0 ? RuneTheme.withAlpha(RuneTheme.ACCENT_ASCENDANT, 220)
                             : (flags & F_TRANSCENDENT) != 0 ? RuneTheme.withAlpha(RuneTheme.ACCENT_TRANSCENDENT, 220)
                             : (flags & F_RELIC) != 0 ? RuneTheme.withAlpha(RuneTheme.ACCENT_RELIC, 205)
                             : (flags & F_MYTHICAL) != 0 ? RuneTheme.withAlpha(RuneTheme.ACCENT_MYTHICAL, 190)
@@ -2185,7 +2213,10 @@ public final class SkillTreeView implements MenuView {
                 if (vis != null && !vis.owned() && !vis.active()) {
                     RuneDefinition def = RuneRegistry.get(node.id()).orElse(null);
                     if (def != null) {
-                        if (def.rarity() == RuneRarity.TRANSCENDENT) col = RuneTheme.ACCENT_TRANSCENDENT;
+                        if (def.rarity() == RuneRarity.ETERNAL) col = RuneTheme.ACCENT_ETERNAL;
+                        else if (def.rarity() == RuneRarity.SOVEREIGN) col = RuneTheme.ACCENT_SOVEREIGN;
+                        else if (def.rarity() == RuneRarity.ASCENDANT) col = RuneTheme.ACCENT_ASCENDANT;
+                        else if (def.rarity() == RuneRarity.TRANSCENDENT) col = RuneTheme.ACCENT_TRANSCENDENT;
                         else if (def.rarity() == RuneRarity.RELIC) col = RuneTheme.ACCENT_RELIC;
                         else if (def.rarity() == RuneRarity.MYTHICAL) col = RuneTheme.ACCENT_MYTHICAL;
                     }

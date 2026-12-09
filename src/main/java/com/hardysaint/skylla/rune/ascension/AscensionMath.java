@@ -84,7 +84,7 @@ public final class AscensionMath {
         AscensionRules safeRules = rules == null ? AscensionRules.DEFAULT : rules;
         int level = targetDef != null && targetDef.level() > 0 ? targetDef.level() : 0;
         long resCost = safeRules.resonanceCost(level, baseFamilyPrice);
-        long coinCost = safeRules.coinCost(prereqEffectivePrice);
+        long coinCost = safeRules.coinCost(level, prereqEffectivePrice);
         return evaluate(
                 targetDef != null,
                 safeRules.enabled(),

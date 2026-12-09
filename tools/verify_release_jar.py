@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the staged SKYLLA release jar (manifest, mods.toml, 252 runes, 86 rules, sprites, classes)."""
+"""Verify the staged SKYLLA release jar (manifest, mods.toml, 360 runes, 86 rules, sprites, classes)."""
 
 import json
 import pathlib
@@ -30,9 +30,9 @@ def main() -> None:
     assert len(families) == 36, f"Expected 36 built-in families, found {len(families)}"
     rune_ids = {f"skylla:{fam}" for fam in families}
     for fam in families:
-        for lvl in range(2, 8):
+        for lvl in range(2, 11):
             rune_ids.add(f"skylla:{fam}_{lvl}")
-    assert len(rune_ids) == 252, f"Expected 252 built-in rune IDs, got {len(rune_ids)}"
+    assert len(rune_ids) == 360, f"Expected 360 built-in rune IDs (I-X), got {len(rune_ids)}"
 
     cats_src = pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneCategories.java")
     categories = sorted(set(re.findall(r'Skylla\.id\("([\w/]+)"\)', cats_src.read_text(encoding="utf-8"))))
@@ -177,7 +177,7 @@ def main() -> None:
             assert cat_png in names, f"Missing category emblem: {cat}"
             assert png_size(z.read(cat_png)) == (32, 32), f"{cat} emblem must be 32x32"
 
-        # v0.3.0: single-bind rune icon atlas must match its index header & cover all 272 GUI icons.
+        # v0.3.1: single-bind rune icon atlas must match its index header & cover all 383 GUI icons.
         atlas_dims = png_size(z.read("assets/skylla/textures/gui/runes_atlas.png"))
         index_lines = z.read("assets/skylla/textures/gui/runes_atlas.index").decode("utf-8").splitlines()
         header: dict[str, int] = {}
@@ -247,7 +247,7 @@ def main() -> None:
             for rune_ref in rune_weights:
                 assert rune_ref in rune_ids, f"Unknown rune {rune_ref} in {tier}"
 
-    print(f"Verified jar contents of {jar_path} ({len(names)} entries; 252 runes, 12 categories, 7 chests, 86 rules)")
+    print(f"Verified jar contents of {jar_path} ({len(names)} entries; 360 runes, 12 categories, 10 chests, 86 rules)")
 
 
 if __name__ == "__main__":

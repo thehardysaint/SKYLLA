@@ -1267,5 +1267,78 @@ in-jar author string now matches the lowercase handle used everywhere else (repo
 - Store copy sizes today: 4.4k characters for v0.0.2 up to **19.8k** for v0.3.0 — both stores scroll, and the
   flagship expansion is expected to be long.
 - `tools/sync_release_platforms.py --check` is the fast local equivalent of the release guard.
-- `mod_version` stays `0.3.0`; this milestone changes documentation, store copy, and the author string only, so
-  it needs no re-tag and no re-release of `v0.3.0`.
+- `mod_version` stayed `0.3.0` during this milestone; it changed documentation, store copy, and the author
+  string only, so it needed no re-tag and no re-release of `v0.3.0`.
+
+## Milestone 15 — v0.3.1: Tenfold Ascension, I–X Lineages (2026-12-06)
+
+**Goal:** answer "runes have about 6 levels, right? rise them to 10 and make them much better" — while correcting
+the premise (the catalog was at **I–VII / 252 runes**, not six) and keeping every published v0.3.0 number intact.
+
+### 1. One curve instead of 108 hand-authored rows
+
+Adding VIII–X by hand would have meant 108 new `RuneLevelSpec` rows across 36 families, each easy to get
+inconsistent with its neighbours. Instead `rune/RuneTierCurve.java` derives them from VII under one rule set:
+
+- **Power** × `1.25 / 1.22 / 1.20`, clamped per mechanic to what the ability code can actually consume
+  (`ABSORB_CEILING` 100, `MITIGATION_CEILING` 60, `SHURA_CEILING` 100, `REWIND_CEILING` 50,
+  `COLOSSUS_HP_CEILING` 60).
+- **Cooldown** × `0.90 / 0.92 / 0.94`, floored per mechanic family (defensive 6s, sustain 1.8s, reactive 3s,
+  everything else 1s) so no lineage can reach a free cooldown.
+- **Duration** × `1.26 / 1.24 / 1.22` — the primary upgrade axis for Bloodrush, Wither, Timewarp, Frenzy, Blight.
+- **Amplifiers** +1 per tier to a cap of 5; radius/count +1 per tier to 12.
+
+`RuneCatalog.register()` now calls `extendToMax(mechanic, levels)` and `RuneFamily` validates ten levels, so
+levels I–VII keep the exact v0.3.0 values and IDs with zero copy-paste risk.
+
+### 2. The bug the simulation caught
+
+A Python mirror of the curve (run against the real `RuneCatalog` source before committing) surfaced three
+problems that would have shipped:
+
+1. **Direction-blind `secondary`.** Aegis, Rewind, and Renewal use `secondary` as a *lower-is-better* stat
+   (heavy-hit threshold, heal lockout). Multiplying it upward would have made Aegis VIII absorb **only on hits
+   above 22.5% max HP** — a strict downgrade. `secondaryFallsWithTier()` now inverts those three and
+   `secondaryFloor()` keeps them sane (Aegis 6%, Rewind 22%, Renewal 0.6s).
+2. **Floor-equals-ceiling inversion.** The first descending implementation used `secondaryCeiling()` as the
+   lower bound, which would have pushed Renewal's 3.5s lockout up to **100s**. Separate floor/ceiling tables fix it.
+3. **Ceiling-bound no-ops.** Shura is already at its 100% cap at VII, and Renewal/Frenzy sat exactly on a 60/30
+   tick floor, so X would have been identical to VII. Amplifier and duration now carry those families
+   (Shura X gains +3% proc chance, Frenzy X reaches amplifier V + IV and a 24-tick cooldown).
+
+### 3. Everything that hardcoded 7 / 252 / VII
+
+- **Rarities:** `ASCENDANT(8)`, `SOVEREIGN(9)`, `ETERNAL(10)`; `fromSortOrder` clamps to `ETERNAL`; `isAscended()`
+  and `isKeystone()` use `>=`, so the new tiers inherited both semantics with no extra branching.
+- **Ascension:** `AscensionRules` carries five Resonance bases (`relic/transcendent/ascendant/sovereign/eternal`),
+  `coinCost(targetLevel, price)` applies escalating `35/35/60/90/150%` shares and `1500/1500/60k/250k/1M` floors,
+  and `keystoneUnlockBonus`/`tomeSalvageResonance` gained explicit VIII–X cases (they previously **silently paid
+  nothing** for unknown levels — a hard classic-default trap).
+- **UI:** three new accents (`ACCENT_ASCENDANT/SOVEREIGN/ETERNAL`), `F_ASCENDANT/F_SOVEREIGN/F_ETERNAL_TIER`
+  node flags plus `F_APEX`, a new `corona_apex.png` (16 lances, triple orbital band, 16-point prism star) tinted
+  gold/violet/jade, and a six-stop tier lens (`TreeViewFilter.ASCENDANT` VIII+, `ETERNAL` IX+).
+- **Tree:** 373 nodes, `MAX_COORD` 7400/trailing world radius 7600, `TreeCamera` soft 4600 / hard 7200 so the new
+  rings sit inside the pan bounds.
+- **Assets:** 108 new rune icons (`tools/generate_v031_apex_icons.py`), 3 new chest emblems
+  (`tools/generate_v031_chest_icons.py`), atlas rebuilt to **383 slots / 576×864**, lang regenerated to
+  **2,064 keys** with `ROMAN`/`TIER_WORD` through X.
+- **Datapacks:** Ascendant Reliquary (20k), Sovereign Sanctum (55k), Eternal Apex (150k). Own-tier jackpots are
+  deliberately **~1.0%** vs VII's ~1.40% — VIII–X stay Ascension-primary.
+- **Guards:** `check_static.py` (360 runes, 11 rarities, 576×864, `RuneTierCurve` in the pure-math allowlist),
+  `verify_release_jar.py` (360 IDs, 10 chests), `render_release_trees.py` (rarity tables and `min(10, …)`
+  catalog parse, `tree_v031` era), and `--expected 84` → **85**.
+
+### 4. Proof, not vibes
+
+New GameTest `v31_apex_tiers_are_strictly_stronger_than_vii` walks all 36 families and asserts: ten levels each,
+strictly rising prices I–X, X never losing power vs VII, X beating VII on at least one real axis, per-mechanic
+cooldown floors respected, and monotonicity across VIII→IX→X. Flagship spot checks cover Lifesteal (+82%),
+Aegis (absorb up *and* cooldown down), and Renewal (descending lockout).
+
+### Notes
+
+- `mod_version=0.3.1`, protocol **`9`**. `v0.3.0` was **not** re-tagged or re-released.
+- I–VII numbers, IDs, prices, `LEGACY_V1_UPGRADES`, and all legacy icon PNGs are unchanged, so v0.3.0 profiles,
+  sealed runes, and datapacks keep working without migration.
+- Store copy regenerated for both CurseForge and Modrinth (`sync_release_platforms.py --all`), distinct from the
+  GitHub release body by construction.

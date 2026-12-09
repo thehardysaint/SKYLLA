@@ -12,8 +12,15 @@ import json
 import pathlib
 
 LANG_PATH = pathlib.Path("src/main/resources/assets/skylla/lang/en_us.json")
-ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII"]
-TIER_WORD = ["", "faint", "keen", "potent", "mighty", "mythical", "relic", "transcendent"]
+ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"]
+TIER_WORD = ["", "faint", "keen", "potent", "mighty", "mythical", "relic", "transcendent",
+             "ascendant", "sovereign", "eternal"]
+# v0.3.1 apex ladder: VIII Ascendant -> IX Sovereign -> X Eternal, ascended from the tier below.
+APEX_HINTS = {
+    10: "Eternal X apex: own {name} IX and Ascend with Resonance + Runic Coins (previous tier kept).",
+    9: "Sovereign IX: own {name} VIII and Ascend with Resonance + Runic Coins, or find Eternal Vault caches.",
+    8: "Ascendant VIII: own {name} VII and Ascend with Resonance + Runic Coins (farming Resonance from keystones, tomes, and chests).",
+}
 
 # path -> (display base name, category, mechanic summary, lore line, discovery hint, proc actionbar)
 FAMILIES: dict[str, tuple[str, str, str, str, str, str]] = {
@@ -380,7 +387,13 @@ V030_LANG: dict[str, str] = {
     "chest.skylla.relic": "Relic Cache",
     "chest.skylla.relic.desc": "Star-forged reliquary weighted toward Mythical V keystones with a chance at Relic VI runes; grants +96 Resonance on rune unlocks.",
     "chest.skylla.transcendent": "Transcendent Vault",
-    "chest.skylla.transcendent.desc": "Apex firmament vault of Mythical V & Relic VI runes with a ~1.4% combined Transcendent VII jackpot; grants +225 Resonance on rune unlocks.",
+    "chest.skylla.transcendent.desc": "Firmament vault of Relic VI & Transcendent VII runes with a ~1.4% Transcendent VII jackpot; grants +225 Resonance on rune unlocks.",
+    "chest.skylla.ascendant": "Ascendant Reliquary",
+    "chest.skylla.ascendant.desc": "Sun-gold reliquary weighted toward Relic VI & Transcendent VII with a ~1% Ascendant VIII jackpot; grants Resonance on every rune unlock. VIII\u2013X are Ascension-first.",
+    "chest.skylla.sovereign": "Sovereign Sanctum",
+    "chest.skylla.sovereign.desc": "Violet sanctum of Transcendent VII & Ascendant VIII runes with a ~1% Sovereign IX jackpot. The ladder, not the lock, is the real path to IX.",
+    "chest.skylla.eternal": "Eternal Apex",
+    "chest.skylla.eternal.desc": "Jade-nova apex cache of Ascendant VIII & Sovereign IX runes with a ~1% Eternal X jackpot. X is earned by Ascension; the lock only dreams of it.",
     "gui.skylla.chest.resonance_rule": "Rune unlock: +%s Resonance",
     "gui.skylla.chest.reveal_resonance": "+%s Resonance",
     "message.skylla.chest.resonance_bar": "+%s Resonance",
@@ -501,6 +514,19 @@ def main() -> None:
     lang.pop("gui.skylla.settings.hud_ready_aegis", None)
     lang.update(STAT_AND_UI_OVERRIDES)
     lang.update(V030_LANG)
+    # v0.3.1 apex ladder (VIII-X) rarity names, tier lens, and ascension ladder copy.
+    lang.update({
+        "rarity.skylla.ascendant": "Ascendant",
+        "rarity.skylla.sovereign": "Sovereign",
+        "rarity.skylla.eternal": "Eternal",
+        "gui.skylla.tree.tier.ascendant": "VIII+",
+        "gui.skylla.tree.tier.eternal": "IX+",
+        "gui.skylla.tree.tier.tip": "Cycle tier lens: All \u2192 Keystones V+ \u2192 Ascended VI+ \u2192 Transcendent VII "
+                                    "\u2192 Ascendant VIII+ \u2192 Sovereign IX+.",
+        "gui.skylla.ascend.apex": "Eternal X apex lineage (fully ascended)",
+        "gui.skylla.ascend.ladder": "V \u2192 VI \u2192 VII \u2192 VIII \u2192 IX \u2192 X",
+        "message.skylla.ascend.invalid_tier": "%s cannot be ascended (V\u2192VI through IX\u2192X are the ascendable steps).",
+    })
     if "gui.skylla.settings.tip.max_chips" in lang:
         lang["gui.skylla.settings.tip.max_chips"] = (
             "Maximum visible HUD chips (1..16); extras collapse into +N. At 1 chip a kind summary shows; "
@@ -522,7 +548,7 @@ def main() -> None:
     for path, (base_name, _cat, summary, lore, hint, proc) in FAMILIES.items():
         lang[f"rune_family.skylla.{path}"] = base_name
         lang[f"message.skylla.proc.{path}"] = proc or default_procs[path]
-        for level in range(1, 8):
+        for level in range(1, 11):
             rid = path if level == 1 else f"{path}_{level}"
             roman = ROMAN[level]
             lang[f"rune.skylla.{rid}"] = f"{base_name} {roman}"
@@ -531,10 +557,12 @@ def main() -> None:
                 else f"{summary} ({TIER_WORD[level].capitalize()} rank {roman} of the {base_name} lineage.)"
             )
             lang[f"rune.skylla.{rid}.lore"] = lore
-            if level == 7:
+            if level in APEX_HINTS:
+                lang[f"rune.skylla.{rid}.hint"] = APEX_HINTS[level].format(name=base_name)
+            elif level == 7:
                 lang[f"rune.skylla.{rid}.hint"] = (
-                    "Transcendent VII apex: own " + base_name
-                    + " VI and Ascend with Resonance + Runic Coins in the Inspector (previous tier kept)."
+                    "Transcendent VII: own " + base_name
+                    + " VI and Ascend with Resonance + Runic Coins (the lineage continues to IX and X)."
                 )
             elif level == 6:
                 lang[f"rune.skylla.{rid}.hint"] = (

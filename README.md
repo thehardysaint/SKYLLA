@@ -5,66 +5,52 @@
 SKYLLA is a vanilla+ Minecraft rune collection, ability, discovery, and runic economy mod built for
 **Minecraft 1.20.1 · Minecraft Forge 47.4.27 · Java 17**.
 
-Ancient inscriptions hold **252 collectible runes across 12 categories and 7 tiers (I–VII)** that grant
+Ancient inscriptions hold **360 collectible runes across 12 categories and 10 tiers (I–X)** that grant
 passive, reactive, and combat powers. Discover them through combat hunts, vanilla advancements, **Sealed
 Rune Tomes** hidden in 28 vanilla structure chest tables — or earn **Runic Coins** by selling spare loot
-and spend them in the Rune Store or on seven tiers of **Rune Chests**. Unlock Mythical keystones, earn
-**Resonance**, **Ascend** your favorite lineages into **Relic VI** and **Transcendent VII**, and swap
+and spend them in the Rune Store or on ten tiers of **Rune Chests**. Unlock Mythical keystones, earn
+**Resonance**, **Ascend** your favorite lineages all the way from **Relic VI** to **Eternal X**, and swap
 between **three Attunement Sets** on the fly. All progression is per-player, persistent, and
 server-authoritative for multiplayer and dedicated servers.
 
-## Current Release — v0.3.0 (Constellation Ascension)
+## Current Release — v0.3.1 (Tenfold Ascension)
 
-![SKYLLA v0.3.0 — Rune Constellation & Skill Tree](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.0/skylla-v0.3.0-constellation.png)
+![SKYLLA v0.3.1 — Tenfold Ascension](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.1/skylla-v0.3.1-constellation.png)
 
-Artifact: **[`skylla-0.3.0-forge-1.20.1.jar`](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.0)**
+Artifact: **[`skylla-0.3.1-forge-1.20.1.jar`](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.1)**
 (+ `.sha256` and 3200×1800 constellation poster; install on both client and server for multiplayer;
-network protocol **`8`**, profile schema **`3`**, Sealed Rune item schema **`2`**). v0.2.1–v0.2.5 use
-protocol `7` and v0.2.0 and older use protocol `6`, so clients and servers must both run v0.3.0 to connect.
-v0.2.x profiles migrate in place to schema `3` (preserving all runes, coins, and loadouts while adding
-Resonance, lifetime Resonance counters, keystone rebates, and 3 Attunement Sets); v0.2.0 profiles/tomes
-still migrate to their matching leveled tier first (Stoneguard → II, Execution → II, Bloodrush → III,
-Aegis → III, Shura → V, Lifesteal → I).
+network protocol **`9`**, profile schema **`3`**, Sealed Rune item schema **`2`**). v0.3.0 uses
+protocol `8` and v0.2.1–v0.2.5 use `7`, so clients and servers must both run v0.3.1 to connect.
+Existing profiles, coins, Resonance, discovery progress, and Attunement Sets carry over untouched;
+nothing was renumbered.
 
-> **Upgrading from v0.2.x:** fully close Minecraft, **delete every older SKYLLA jar** from `mods/`, drop in
-> `skylla-0.3.0-forge-1.20.1.jar` (verify against `.sha256`), and launch on client **and** server. Existing
-> `skylla-server.toml` / `skylla-client.toml` files keep your settings and gain `[ascension]`, the 12 new
-> `[families.<name>]` sections, and new `[hud]` keys (`skin`, `procFlashes`, `rarityRims`, `wallet`,
-> `maxChips` up to `16`) automatically. Full details: [`releases/v0.3.0/release-notes.md`](releases/v0.3.0/release-notes.md).
+> **Upgrading from v0.3.0 or earlier:** fully close Minecraft, **delete every older SKYLLA jar** from
+> `mods/`, drop in `skylla-0.3.1-forge-1.20.1.jar` (verify against `.sha256`), and launch on client **and**
+> server. Existing `skylla-server.toml` / `skylla-client.toml` files keep your settings and gain the three
+> new `[ascension]` keys (`ascendantResonanceBase`, `sovereignResonanceBase`, `eternalResonanceBase`)
+> automatically. Full details: [`releases/v0.3.1/release-notes.md`](releases/v0.3.1/release-notes.md).
 
-**What's new in v0.3.0:**
-- **252 runes — 12 categories × 36 families × 7 tiers (I–VII):** four new categories — **Ember**
-  (Cinderwake, Wildfire, Phoenix), **Chronos** (Timewarp, Rewind, Tempo), **Void** (Singularity, Nullveil,
-  Eclipse), and **Tide** (Leviathan, Undertow, Springtide) — plus **Relic VI** & **Transcendent VII**
-  tiers for every family. Original I–V values are unchanged and all **121 legacy rune icons are byte-identical**.
-- **Resonance & server-atomic Ascension:** earn Resonance from first-time **V (+10) / VI (+25) / VII (+60)**
-  keystone unlocks (once per rune across all unlock paths), duplicate/superseded tome salvage
-  (**4 / 6 / 10 / 16 / 30 / 50 / 90 Res** at 35% default), and rune-unlocking chest opens (**3%** of price,
-  min 1 — never on pure cashback or duplicate refunds). Ascend **V→VI** (`40 + basePrice/100` Res) and
-  **VI→VII** (`120 + basePrice/100` Res) plus **Runic Coins** (`max(1500, ceilTo25(35% × prereq ref price))`)
-  from the Inspector or `/skylla rune ascend`; previous tiers are kept.
-- **Attunement Sets (`P` · `Ctrl+1`–`Ctrl+3`):** save, preview (attuned / +added / −removed / unavailable),
-  apply, and clear **3 server-side loadout presets** from the header Active Runes ▾ button or
-  `/skylla loadout save|apply|clear <1..3>`, re-filtering ownership, enabled state, and active cap on apply.
-- **265-node organic constellation & tier lens:** `OrganicTreeLayout` + `SkillTreeGraph` grow 1 Nexus +
-  12 hubs + 252 runes with VI triad webs, a VII polar ring per category, and **`CONVERGENCE`** ley lines;
-  cycle **`All Tiers → V+ → VI+ → VII`** to spotlight ascended lineages; wheel zoom **`0.06x`–`2.40x`**;
-  `[-6400, 6400]` world/datapack bounds; VI/VII coronae; 7-pip Inspector with live Ascension quotes; live
-  **◆ Resonance** header pill.
-- **16-chip live Ability HUD:** Tempo **`×N/max`** stack chips & Rewind **`♥` bank** gauges (Bank before
-  Cooldown), per-rarity rims, event-driven **proc flashes** (`S2CRuneProcPacket`, zero per-tick polling),
-  **hold `Left Alt`** for HUD details (rebindable), on-screen **Resonance & Runic Coin wallet** pill
-  (`OFF` / `ON_CHANGE` / `ALWAYS`), and one-click **Ascend** HUD preset.
-- **7 Rune Chests, 86 discovery rules & 28 tome loot tables:** adds **Relic Cache** (3,200c · 91.55% rune ·
-  60% dup refund · +96 Res on unlock) and **Transcendent Vault** (7,500c · V–VII · ~1.4% VII jackpot · 65%
-  dup refund · +225 Res on unlock); widens all 5 original pools to 36 families; adds **Village Sanctuaries**
-  (6%, 4 tables) & **Ocean Depths** (12%, 4 tables) tome rules plus rare Relic VI tomes in End/Ancient
-  City loot; adds 12 family advancements, 12 family kill hunts, 6 new Mythical V boss keystones, and 4
-  Relic VI boss drops.
-- **84/84 GameTests & release hardening:** protocol `8` (`C2SAscendRunePacket` id 8, `C2SLoadoutPresetPacket`
-  id 9, `S2CRuneProcPacket` id 10), C2S rate limits & disconnect cleanup, 9-component `AbilityTuning`,
-  packed 3×21-bit gauges, `S2CChestOpenedPacket` Resonance field, 272-slot **576×612** single-bind atlas,
-  **1,620 lang keys**, and all v0.2.5 scissor/pose/render-state fail-safes retained.
+**What's new in v0.3.1:**
+- **360 runes — 12 categories × 36 families × 10 tiers (I–X):** three new apex rarities —
+  **VIII Ascendant** (`#FFC94D`), **IX Sovereign** (`#C77DFF`), **X Eternal** (`#7DFFD4`) — add **108 new
+  runes**. Levels I–VII are untouched to the digit; every legacy icon PNG is byte-identical.
+- **Markedly stronger, by design:** VIII–X follow one auditable curve (`RuneTierCurve`) of
+  **+25% / +22% / +20% power** and **−10% / −8% / −6% cooldown**, so X averages **+82% power** over VII —
+  Lifesteal **8.5 → 15.5 HP**, Colossus **18 → 33 HP**, Stoneguard **30% → 55%**, Aegis **12s → 9.35s**.
+  Ceiling-bound families (Shura at 100%) improve their proc chance, cooldown, or duration instead.
+- **Five-step Ascension ladder:** `V→VI→VII→VIII→IX→X` at **40 / 120 / 450 / 1,500 / 5,000 Resonance**
+  plus a family-price share, with coin floors of **1,500 / 1,500 / 60,000 / 250,000 / 1,000,000**. Keystone
+  rebates extend to **+150 / +375 / +900** and duplicate tome salvage to **240 / 650 / 1,750** base.
+- **373-node constellation & six-stop tier lens:** `All Tiers → V+ → VI+ → VII → VIII+ → IX+`, a new
+  16-lance **apex corona** for VIII–X (gold / violet / jade), and widened world bounds
+  (`[-7400, 7400]`) so the three new rings have room.
+- **10 Rune Chests:** **Ascendant Reliquary** (20,000c), **Sovereign Sanctum** (55,000c), and **Eternal
+  Apex** (150,000c) join the seven originals — each with only a **~1.0%** own-tier jackpot (VII's is
+  ~1.40%), because VIII–X are meant to be ascended, not bought. Duplicate cashback rises to
+  **70% / 75% / 80%**.
+- **85/85 GameTests & release hardening:** protocol `9`, `AscensionRules` carrying all five Resonance
+  bases, 383-slot **576×864** single-bind atlas, **2,064 lang keys**, and a new suite proving every family
+  is strictly stronger at X than at VII.
 
 **Previous releases (retained in full):**
 - **v0.2.5:** root-fix for the bottom-left / whole-screen freeze on opening `L` — nested minimap scissor
@@ -86,8 +72,8 @@ Aegis → III, Shura → V, Lifesteal → I).
 
 ## Roster, Tiers & Progression
 
-SKYLLA ships **252 collectible runes — 12 categories × 3 rune families × 7 tiers (I–VII)** — arranged in a
-full-window **265-node organic Astral Constellation** (`L`), **Sealed Rune Tomes** in **28 vanilla
+SKYLLA ships **360 collectible runes — 12 categories × 3 rune families × 10 tiers (I–X)** — arranged in a
+full-window **373-node organic Astral Constellation** (`L`), **Sealed Rune Tomes** in **28 vanilla
 structure loot tables** (7 loot rules), **86 combat/advancement discovery rules** plus tier-aware
 fallbacks, **3 Attunement Sets**, a customizable **live status HUD** with stack/bank gauges and proc
 pulses, redesigned **Rune Store**, **Rune Chests**, and **Runic Exchange (Sell)** views, and in-menu
@@ -95,14 +81,16 @@ pulses, redesigned **Rune Store**, **Rune Chests**, and **Runic Exchange (Sell)*
 server-validated.
 
 **Tier, lineage & Ascension rules:**
-- **Rarities:** I = Uncommon · II = Rare · III = Epic · IV = Legendary · V = Mythical · VI = Relic · VII = Transcendent.
-- **IDs:** level I uses `skylla:<family>` (e.g. `skylla:lifesteal`); II–VII use `skylla:<family>_2`..`_7`.
+- **Rarities:** I = Uncommon · II = Rare · III = Epic · IV = Legendary · V = Mythical · VI = Relic ·
+  VII = Transcendent · VIII = Ascendant · IX = Sovereign · X = Eternal.
+- **IDs:** level I uses `skylla:<family>` (e.g. `skylla:lifesteal`); II–X use `skylla:<family>_2`..`_10`.
 - **Store:** levels I–IV (**144 runes**) are purchasable (`×1 / ×2.2 / ×4.5 / ×9` of base price);
-  **levels V–VII are earned** through discovery, chests, tomes, and Ascension.
-- **Ascension (V→VI & VI→VII):** own the previous tier and pay **Resonance + Runic Coins** (defaults:
-  `40` / `120` Res + `basePrice/100`; coins `max(1500, ceilTo25(35% × prereq effective reference price))`).
-  Commits atomically on the server and **keeps your previous tier**. Earn Resonance from first-time V/VI/VII
-  unlocks (`+10 / +25 / +60`, once per rune), duplicate tome salvage, and rune-unlocking chest opens.
+  **levels V–X are earned** through discovery, chests, tomes, and Ascension.
+- **Ascension (V→VI through IX→X):** own the previous tier and pay **Resonance + Runic Coins** (Resonance
+  bases `40 / 120 / 450 / 1500 / 5000` + `basePrice/100`; coins at `35%` for VI–VII and an escalating
+  `60% / 90% / 150%` share for VIII–X, floors `1500 / 1500 / 60000 / 250000 / 1000000`). Commits atomically
+  on the server and **keeps your previous tier**. Earn Resonance from first-time keystone unlocks
+  (`+10 / +25 / +60 / +150 / +375 / +900`, once per rune), duplicate tome salvage, and chest opens.
 - **Attunement Sets:** save up to **3 active-loadout presets** (`P` or Active Runes ▾; `Ctrl+1..3` to apply;
   `/skylla loadout ...`). Applying resolves each saved family to your highest owned, enabled tier within
   the server active cap; `requireActivation = false` or a `0` cap never corrupts your loadout.
@@ -156,7 +144,7 @@ All values below are **defaults** (`I → V · VI · VII`) and scale via `[famil
 | **Undertow** | Tide | 950 | Melee attackers shoved (`0.6 → 1.0 · 1.1 · 1.2`) + slowed while you gain Dolphin's Grace & Speed **3s → 5s · 5.5s · 6s**; **2.0 → 2.5 · 3.5** magic thorns at V+ (**9s → 7s · 6.5s · 6s** CD) |
 | **Springtide** | Tide | 1,400 | When hurt while afflicted or ≤60% HP: purges **1 → 3 · 3 · 4** debuffs (strongest first), heals **1.5 → 5.0 · 6.5 · 8.0 HP** + Regeneration I–III **3s → 5s · 5.5s · 6s** (**15s → 11s · 10s · 9s** CD) |
 
-### Rune Menu (`L`) — Astral Constellation UI (v0.3.0)
+### Rune Menu (`L`) — Astral Constellation UI (v0.3.1)
 Press **L** in-game (rebindable under *Options → Controls → Key Binds → SKYLLA*) to open the full-window
 Rune Menu. Narrow windows and GUI scales adapt automatically (compact header, bottom nav bar, stacked
 panels) without overlapping controls. Every stat line, price, odd, Ascension cost, and activation rule
@@ -167,24 +155,25 @@ reads **server-synced** snapshots (`AbilityTuning` + `S2CSyncEconomyPacket`), ne
   **`P`** for **Attunement Sets** (Save / Apply / Clear Sets 1–3 with live attuned / +added / −removed /
   unavailable hover diffs); **`Ctrl+1` / `Ctrl+2` / `Ctrl+3`** quick-applies a set.
 - **Collection — Organic Astral Constellation (default):**
-  - **Infinite-feeling canvas (265 nodes):** two-plane parallax eldritch nebula veils, two-layer twinkling
+  - **Infinite-feeling canvas (373 nodes):** two-plane parallax eldritch nebula veils, two-layer twinkling
     starfield + foreground star-dust motes, smooth power-of-two LOD grid, twin counter-rotating Nexus rune
     halos with expanding ley-line pulse waves, and orbital rings around the central **Runic Nexus** →
-    **12 category sigil hubs** → 3 family spokes × 7 tiers per category grown by deterministic
+    **12 category sigil hubs** → 3 family spokes × 10 tiers per category grown by deterministic
     `OrganicTreeLayout` relaxation (`TRUNK`, `BRANCH`, `ASCENSION`, and **`CONVERGENCE`** edges linking
-    each category's VI triad web & VII polar ring). All **272 atlas slots** (252 runes + unknown + 12
-    sigils + 7 chests) draw from a single-bind **576×612** atlas.
+    each category's VI triad web & VII polar ring). All **383 atlas slots** (360 runes + unknown + 12
+    sigils + 10 chests) draw from a single-bind **576×864** atlas.
   - **Pan & zoom:** drag with left/right/middle mouse (release flings with decaying inertia); **mouse
     wheel** zooms around the cursor (`0.06x`–`2.40x`); `+`/`-`, zoom `%` pill, **Fit** (`F`, or focus the
     selected category), **Center Active**, and `Home` / `0` recentering. Frame-rate-independent exponential
-    smoothing plus soft and hard world boundaries (`[-6400, 6400]`) prevent getting lost.
-  - **Tier lens (`All Tiers` → `V+` → `VI+` → `VII`):** click the tier-lens button beside Fit/Center Active
-    to spotlight Mythical keystones, Relic ascensions, or only Transcendent VII apexes while dimming lower
-    tiers; combines with search and category filters and remembers your choice for the session.
+    smoothing plus soft and hard world boundaries (`[-7400, 7400]`) prevent getting lost.
+  - **Tier lens (`All Tiers` → `V+` → `VI+` → `VII` → `VIII+` → `IX+`):** click the tier-lens button beside
+    Fit/Center Active to spotlight Mythical keystones, Relic/Transcendent ascensions, or only the apex
+    Ascendant/Sovereign tiers while dimming lower tiers; combines with search and category filters and
+    remembers your choice for the session.
   - **Live node states:** active runes glow green with rotating orbital arcs and tapered comet streams along
     their branches; owned runes glow in their accent color; discovered/unowned runes show rarity frames and
-    store prices; revealed **Mythical V**, **Relic VI**, and **Transcendent VII** nodes wear rarity-scaled
-    spike coronae (static under Reduced Motion); hovered/selected nodes snap luminous targeting reticles
+    store prices; revealed **Mythical V** through **Eternal X** nodes wear rarity-scaled coronae
+    (including the 16-lance apex corona for VIII–X; static under Reduced Motion); hovered/selected nodes snap luminous targeting reticles
     into place with per-node springs; undiscovered runes stay spoiler-safe `???` silhouettes;
     server-disabled runes are muted.
   - **Search spotlight (`/` or `Ctrl+F`):** matching runes pulse while unrelated branches dim; `Enter`
@@ -209,16 +198,18 @@ reads **server-synced** snapshots (`AbilityTuning` + `S2CSyncEconomyPacket`), ne
     with affordability bars, owned/free/missing-coins states, category chips, and **5 sort modes**
     (Default · Status · Rarity · Name · Price).
 - **Rune Chests:**
-  - Seven tiers — **Worn** (100, I) · **Runic** (250, I–II) · **Arcane** (550, II–III) · **Exalted**
+  - Ten tiers — **Worn** (100, I) · **Runic** (250, I–II) · **Arcane** (550, II–III) · **Exalted**
     (1,000, III–V) · **Mythical** (1,800, IV–V) · **Relic Cache** (3,200, IV–VI) · **Transcendent Vault**
-    (7,500, V–VII) — with live effective rune-chance bars at default config (Worn **62.11%** · Runic
-    **73.17%** · Arcane **78.84%** · Exalted **95.19%** · Mythical **100%** · Relic **91.55%** ·
-    Transcendent **89.51%**, including a **~1.40% VII jackpot**; disabled/unknown runes are excluded from
-    the denominator).
+    (7,500, V–VII) · **Ascendant Reliquary** (20,000, VI–VIII) · **Sovereign Sanctum** (55,000, VII–IX) ·
+    **Eternal Apex** (150,000, VIII–X) — with live effective rune-chance bars at default config (Worn
+    **62.11%** · Runic **73.17%** · Arcane **78.84%** · Exalted **95.19%** · Mythical **100%** · Relic
+    **91.55%** · Transcendent **89.51%** · Ascendant **88.24%** · Sovereign **87.63%** · Eternal **86.44%**).
+    Own-tier jackpots stay rare: **~1.40%** VII, **~1.04%** VIII, **~1.03%** IX, **~1.02%** X.
   - One server-side roll grants a rune or **0% / 20% / 50% cashback**; owned or superseded lower-tier
-    runes refund **50%** on Worn–Mythical, **60%** on Relic Cache, and **65%** on Transcendent Vault.
+    runes refund **50%** on Worn–Mythical, **60%** on Relic Cache, **65%** on Transcendent Vault, and
+    **70% / 75% / 80%** on the three apex caches.
   - Rune-unlocking opens also grant **3% of chest price as Resonance** (min 1: `+3 / +7 / +16 / +30 / +54 /
-    +96 / +225`); pure cashback and duplicate refunds grant none.
+    +96 / +225 / +600 / +1650 / +4500`); pure cashback and duplicate refunds grant none.
   - Scissored, wheel-scrollable exact odds table (showing duplicate refund & `Rune unlock: +N Resonance`)
     plus an animated **reveal celebration** with a one-click **Inspect Rune →** jump onto the constellation.
 - **Runic Exchange (Sell):**
@@ -290,7 +281,7 @@ global loot modifier:
   (**4 / 6 / 10 / 16 / 30 / 50 / 90** for I–VII at default 35%).
 - Tomes for disabled runes, unbound/corrupt seals, disabled salvage, or a maxed-out Runic Coin balance
   **never consume** the tome. Undiscovered tomes show `Sealed: ???` until deciphered/discovered
-  (or `F3+H` advanced tooltips). All **252** bound variants appear in Creative *Tools & Utilities* / Search.
+  (or `F3+H` advanced tooltips). All **360** bound variants appear in Creative *Tools & Utilities* / Search.
 
 ### Other ways to obtain runes (86 discovery rules + fallbacks)
 - **Family kill hunts & advancements (base inscription):** every one of the 36 families has a vanilla
@@ -521,9 +512,9 @@ python3 tools/check_static.py  # JSON/PNG/atlas/package/import/client-leak/clien
   (`skylla-v<version>-constellation.png`, embedded at the top of the release notes) to the GitHub Release.
 - **Release constellation posters** (`tools/render_release_trees.py`, `tools/sync_release_art.py`): each poster
   reads that tag's actual Java rune/category catalog and datapack chest odds via `git show`, ports
-  `SkillTreeGraph` + `SkillTreeEdge` + `OrganicTreeLayout` (120-step relaxation for v0.3.0, 72-step for earlier eras), and composites that tag's own pixel-art
+  `SkillTreeGraph` + `SkillTreeEdge` + `OrganicTreeLayout` (120-step relaxation for v0.3.x, 72-step for earlier eras), and composites that tag's own pixel-art
   sprites with era-specific framing. Re-render with `pip install Pillow numpy` then
-  `python3 tools/render_release_trees.py --tags v0.3.0` (OFL Cinzel/Inter fonts bundled in `tools/fonts/`);
+  `python3 tools/render_release_trees.py --tags v0.3.1` (OFL Cinzel/Inter fonts bundled in `tools/fonts/`);
   backfill or republish existing releases via the **Release Constellation Art** workflow
   (`.github/workflows/release-art-backfill.yml`).
 

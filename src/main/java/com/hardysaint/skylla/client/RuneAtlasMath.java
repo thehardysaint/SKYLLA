@@ -65,7 +65,7 @@ public final class RuneAtlasMath {
         int width = 576, height = 324, cell = 36, pad = 2, icon = 32;
         boolean headerSeen = false;
         Map<ResourceLocation, ResourceLocation> ordered = new HashMap<>(288);
-        java.util.List<ResourceLocation> ids = new java.util.ArrayList<>(272);
+        java.util.List<ResourceLocation> ids = new java.util.ArrayList<>(380);
         String line;
         while ((line = reader.readLine()) != null) {
             String trimmed = line.trim();

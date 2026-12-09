@@ -24,10 +24,13 @@ import java.util.Optional;
  */
 public final class SkyllaNetwork {
     /**
-     * v8 (v0.3.0): 252-rune I–VII catalog, Resonance + loadout presets in profile sync, AscensionRules in
-     * AbilityTuning, C2S Rune Ascension / Loadout Preset intents, and S2C rate-limited HUD proc pulses.
+     * v9 (v0.3.1): 360-rune I–X catalog (VIII Ascendant / IX Sovereign / X Eternal), five-step Ascension
+     * ladder (V→VI through IX→X), and the three extra Resonance bases carried by AscensionRules.
+     *
+     * <p>v8 (v0.3.0): 252-rune I–VII catalog, Resonance + loadout presets in profile sync, AscensionRules in
+     * AbilityTuning, C2S Rune Ascension / Loadout Preset intents, and S2C rate-limited HUD proc pulses.</p>
      */
-    public static final String PROTOCOL_VERSION = "8";
+    public static final String PROTOCOL_VERSION = "9";
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.ChannelBuilder
             .named(Skylla.id("network"))

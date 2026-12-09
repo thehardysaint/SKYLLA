@@ -28,6 +28,9 @@ public final class RuneTheme {
     public static final ResourceLocation TEX_CORONA_RELIC = Skylla.id("textures/gui/tree/corona_relic.png");
     public static final ResourceLocation TEX_CORONA_TRANSCENDENT = Skylla.id(
             "textures/gui/tree/corona_transcendent.png");
+    /** v0.3.1 apex corona, per-tier tinted gold/violet/jade for VIII, IX, and X. */
+    public static final ResourceLocation TEX_CORONA_APEX = Skylla.id(
+            "textures/gui/tree/corona_apex.png");
     public static final ResourceLocation TEX_RING_KEYSTONE = Skylla.id("textures/gui/tree/ring_keystone.png");
     public static final ResourceLocation TEX_RUNE_RETICLE = Skylla.id("textures/gui/tree/rune_reticle.png");
     public static final ResourceLocation TEX_VIGNETTE = Skylla.id("textures/gui/tree/vignette.png");
@@ -61,6 +64,10 @@ public final class RuneTheme {
     public static final int ACCENT_MYTHICAL = 0xFFF45B9A;
     public static final int ACCENT_RELIC = 0xFFFF8A5C;
     public static final int ACCENT_TRANSCENDENT = 0xFF9BF6FF;
+    /** v0.3.1 apex ladder: VIII Ascendant (sun-gold), IX Sovereign (regal violet), X Eternal (jade nova). */
+    public static final int ACCENT_ASCENDANT = 0xFFFFC94D;
+    public static final int ACCENT_SOVEREIGN = 0xFFC77DFF;
+    public static final int ACCENT_ETERNAL = 0xFF7DFFD4;
     public static final int RESONANCE_AQUA = 0xFF7EE8FA;
     public static final int COIN_GOLD = 0xFFF0B35A;
     public static final int COIN_BRIGHT = 0xFFFFD98A;

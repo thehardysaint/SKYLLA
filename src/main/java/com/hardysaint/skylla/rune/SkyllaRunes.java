@@ -5,12 +5,13 @@ import com.hardysaint.skylla.rune.ability.LeveledRuneAbility;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * Registers all 252 built-in runes shipped with SKYLLA v0.3.0: 36 rune families across 12 categories,
- * each with levels I–VII (Uncommon, Rare, Epic, Legendary, Mythical, Relic, Transcendent).
+ * Registers all 360 built-in runes shipped with SKYLLA v0.3.1: 36 rune families across 12 categories, each
+ * with levels I–X (Uncommon, Rare, Epic, Legendary, Mythical, Relic, Transcendent, Ascendant, Sovereign,
+ * Eternal). VIII–X are derived from VII by {@link RuneTierCurve} and are proudly, markedly stronger.
  *
- * <p>Level I keeps the clean base ID ({@code skylla:lifesteal}); levels II–VII append {@code _2}..{@code _7}.
- * Levels I–IV are purchasable in the Rune Store by default; V Mythical, VI Relic, and VII Transcendent
- * keystones are earned through Rune Chests, world tomes, boss kills, advancements, and Rune Ascension
+ * <p>Level I keeps the clean base ID ({@code skylla:lifesteal}); levels II–X append {@code _2}..{@code _10}.
+ * Levels I–IV are purchasable in the Rune Store by default; V Mythical through X Eternal keystones are
+ * earned through Rune Chests, world tomes, boss kills, advancements, and Rune Ascension
  * (datapacks may override store availability).</p>
  */
 public final class SkyllaRunes {

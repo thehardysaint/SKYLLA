@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Universal server-authoritative ability implementation for all 252 built-in leveled runes (36 mechanics).
+ * Universal server-authoritative ability implementation for all 360 built-in leveled runes (36 mechanics x I–X).
  *
  * <p>Each instance binds one concrete rune ID (e.g. {@code skylla:lifesteal_4}) to its {@link RuneFamily}
  * lineage. Numeric values always come from {@link SkyllaConfig#effectiveSpec(ResourceLocation)} on the

@@ -676,8 +676,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             return;
         }
         Component targetName = Component.translatable(preview.target().translationKey());
-        int col = preview.target().rarity() == com.hardysaint.skylla.rune.RuneRarity.TRANSCENDENT
-                ? RuneTheme.ACCENT_TRANSCENDENT : RuneTheme.ACCENT_RELIC;
+        int col = com.hardysaint.skylla.client.gui.RuneTheme.opaque(preview.target().rarity().accentColor());
         if (!economy.synced()) {
             showToast(Component.translatable("gui.skylla.syncing"), RuneTheme.TEXT_MUTED);
             return;

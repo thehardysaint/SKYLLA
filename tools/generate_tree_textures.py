@@ -13,7 +13,8 @@ import math
 import pathlib
 from PIL import Image, ImageDraw
 
-TREE_DIR = pathlib.Path("src/main/resources/assets/skylla/textures/gui/tree")
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+TREE_DIR = ROOT / "src/main/resources/assets/skylla/textures/gui/tree"
 CAT_DIR = pathlib.Path("src/main/resources/assets/skylla/textures/gui/categories")
 SQRT1_2 = math.sqrt(0.5)
 
@@ -624,6 +625,49 @@ def gen_corona_transcendent() -> None:
     supersample_mask(128, 3, alpha).save(TREE_DIR / "corona_transcendent.png")
 
 
+def gen_corona_apex() -> None:
+    """128x128 v0.3.1 apex corona for VIII Ascendant / IX Sovereign / X Eternal.
+
+    Heavier than the Transcendent hexagram: 16 long lances (every other one doubled), a triple orbital
+    band, and a 16-point prism star — so the three apex tiers read as denser metal than VII at any zoom.
+    Tint is applied per-tier in SkillTreeView (gold / violet / jade).
+    """
+    lances = [(k * math.tau / 16.0, 40.0, 63.0 if k % 2 == 0 else 55.0,
+               3.8 if k % 2 == 0 else 2.6) for k in range(16)]
+    bands = (36.5, 40.0, 43.5)
+    star16 = [(math.cos(k * math.tau / 16.0) * (60.0 if k % 2 == 0 else 44.0),
+               math.sin(k * math.tau / 16.0) * (60.0 if k % 2 == 0 else 44.0)) for k in range(16)]
+
+    def alpha(dx: float, dy: float) -> float:
+        r = math.hypot(dx, dy)
+        if r < 33.0 or r > 63.8:
+            return 0.0
+        a = 0.0
+        for idx, band in enumerate(bands):
+            a = max(a, _stroke_alpha(abs(r - band), 0.62) * (0.92 - 0.14 * idx))
+        # 16-point prism star chords.
+        for k in range(16):
+            x0, y0 = star16[k]
+            x1, y1 = star16[(k + 1) % 16]
+            if abs(dx - (x0 + x1) * 0.5) > 26 or abs(dy - (y0 + y1) * 0.5) > 26:
+                continue
+            a = max(a, _stroke_alpha(_seg_dist(dx, dy, x0, y0, x1, y1), 0.5) * 0.62)
+        for rang, r0, r1, w0 in lances:
+            ca, sa = math.cos(rang), math.sin(rang)
+            along = dx * ca + dy * sa
+            if along < r0 or along > r1 + 0.5:
+                continue
+            perp = abs(-dx * sa + dy * ca)
+            t = (along - r0) / (r1 - r0)
+            prof = math.sin(math.pi * min(1.0, t * 0.8 + 0.2)) if t < 0.4 else (1.0 - t) / 0.6
+            width = w0 * max(0.0, prof)
+            if perp <= width + 0.5:
+                a = max(a, _stroke_alpha(perp - width * 0.35, max(0.25, width * 0.5)) * (1.0 - 0.15 * t))
+        return min(1.0, a)
+
+    supersample_mask(128, 3, alpha).save(TREE_DIR / "corona_apex.png")
+
+
 def gen_ring_keystone() -> None:
     """64x64 ascended double-octagon keystone rim with four cardinal lozenge studs."""
     def alpha(dx: float, dy: float) -> float:
@@ -716,10 +760,11 @@ def main() -> None:
     gen_corona_spikes()
     gen_corona_relic()
     gen_corona_transcendent()
+    gen_corona_apex()
     gen_ring_keystone()
     gen_rune_reticle()
     gen_vignette()
-    print("Generated 14 tree sprites + 12 category emblems.")
+    print("Generated 15 tree sprites + 12 category emblems.")
 
 
 if __name__ == "__main__":

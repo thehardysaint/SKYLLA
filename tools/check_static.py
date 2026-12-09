@@ -153,16 +153,17 @@ def main() -> int:
     runes_defined: set[str] = set()
     for fam in families_defined:
         runes_defined.add(fam)
-        for lvl in range(2, 8):
+        for lvl in range(2, 11):
             runes_defined.add(f"{fam}_{lvl}")
     if runes_src.exists():
         runes_defined |= set(re.findall(r'Skylla\.id\("([\w/]+)"\)', runes_src.read_text(encoding="utf-8")))
-    if len(runes_defined) != 252:
-        errors.append(f"Catalog expansion: expected 252 built-in runes, found {len(runes_defined)}")
+    if len(runes_defined) != 360:
+        errors.append(f"Catalog expansion: expected 360 built-in runes (36 families x I-X), found {len(runes_defined)}")
 
-    # v0.3.0 enum breadth: 8 rarities (incl. Relic & Transcendent), 36 mechanics, 12 categories.
+    # v0.3.1 enum breadth: 11 rarities (through Ascendant/Sovereign/Eternal), 36 mechanics, 12 categories.
     enum_expect = {
-        "src/main/java/com/hardysaint/skylla/rune/RuneRarity.java": (8, ["RELIC", "TRANSCENDENT"]),
+        "src/main/java/com/hardysaint/skylla/rune/RuneRarity.java":
+            (11, ["RELIC", "TRANSCENDENT", "ASCENDANT", "SOVEREIGN", "ETERNAL"]),
         "src/main/java/com/hardysaint/skylla/rune/RuneMechanic.java": (36, ["TEMPO", "REWIND", "ECLIPSE", "SPRINGTIDE"]),
         "src/main/java/com/hardysaint/skylla/rune/RuneCategories.java": (12, ["EMBER", "CHRONOS", "VOID", "TIDE"]),
     }
@@ -334,10 +335,11 @@ def main() -> int:
         "textures/gui/tree/corona_spikes.png": (128, 128),
         "textures/gui/tree/corona_relic.png": (128, 128),
         "textures/gui/tree/corona_transcendent.png": (128, 128),
+        "textures/gui/tree/corona_apex.png": (128, 128),
         "textures/gui/tree/ring_keystone.png": (64, 64),
         "textures/gui/tree/rune_reticle.png": (64, 64),
         "textures/gui/tree/vignette.png": (128, 128),
-        "textures/gui/runes_atlas.png": (576, 612),
+        "textures/gui/runes_atlas.png": (576, 864),
         "textures/gui/categories/vitality.png": (32, 32),
         "textures/gui/categories/soul.png": (32, 32),
         "textures/gui/categories/fury.png": (32, 32),
@@ -449,6 +451,7 @@ def main() -> int:
         pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneCatalog.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneFamily.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneLevelSpec.java"),
+        pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneTierCurve.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneMechanic.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneLoadout.java"),
         pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneRarity.java"),

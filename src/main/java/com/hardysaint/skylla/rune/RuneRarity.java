@@ -15,7 +15,10 @@ public enum RuneRarity {
     LEGENDARY(4, 0xF0B35A, ChatFormatting.GOLD),
     MYTHICAL(5, 0xF45B9A, ChatFormatting.LIGHT_PURPLE),
     RELIC(6, 0xFF8A5C, ChatFormatting.RED),
-    TRANSCENDENT(7, 0x9BF6FF, ChatFormatting.AQUA);
+    TRANSCENDENT(7, 0x9BF6FF, ChatFormatting.AQUA),
+    ASCENDANT(8, 0xFFC94D, ChatFormatting.GOLD),
+    SOVEREIGN(9, 0xC77DFF, ChatFormatting.LIGHT_PURPLE),
+    ETERNAL(10, 0x7DFFD4, ChatFormatting.AQUA);
 
     private final int sortOrder;
     private final int accentColor;
@@ -51,9 +54,19 @@ public enum RuneRarity {
         return sortOrder >= MYTHICAL.sortOrder;
     }
 
-    /** Relic VI and Transcendent VII are ascended tiers above Mythical. */
+    /** Relic VI and above are ascended tiers above Mythical. */
     public boolean isAscended() {
         return sortOrder >= RELIC.sortOrder;
+    }
+
+    /** v0.3.1: Ascendant VIII, Sovereign IX, and Eternal X crown the I–X lineage. */
+    public boolean isEternalTier() {
+        return sortOrder >= ASCENDANT.sortOrder;
+    }
+
+    /** The single highest rarity, used for apex ("maxed") display and clamp fallbacks. */
+    public static RuneRarity apex() {
+        return ETERNAL;
     }
 
     /** Resolves by explicit {@link #sortOrder()} (ordinal-independent), defaulting to COMMON. */
@@ -63,6 +76,6 @@ public enum RuneRarity {
                 return rarity;
             }
         }
-        return order >= TRANSCENDENT.sortOrder ? TRANSCENDENT : COMMON;
+        return order >= ETERNAL.sortOrder ? ETERNAL : COMMON;
     }
 }

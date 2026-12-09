@@ -78,6 +78,9 @@ public final class SkyllaConfig {
     private static final ForgeConfigSpec.BooleanValue ASCENSION_ENABLED;
     private static final ForgeConfigSpec.IntValue ASCENSION_RELIC_RESONANCE_BASE;
     private static final ForgeConfigSpec.IntValue ASCENSION_TRANSCENDENT_RESONANCE_BASE;
+    private static final ForgeConfigSpec.IntValue ASCENSION_ASCENDANT_RESONANCE_BASE;
+    private static final ForgeConfigSpec.IntValue ASCENSION_SOVEREIGN_RESONANCE_BASE;
+    private static final ForgeConfigSpec.IntValue ASCENSION_ETERNAL_RESONANCE_BASE;
     private static final ForgeConfigSpec.IntValue ASCENSION_FAMILY_PRICE_DIVISOR;
     private static final ForgeConfigSpec.IntValue ASCENSION_COIN_PERCENT_OF_PREREQ;
     private static final ForgeConfigSpec.LongValue ASCENSION_MIN_COINS;
@@ -230,11 +233,11 @@ public final class SkyllaConfig {
         builder.pop();
         builder.pop();
 
-        builder.comment("v0.3.0 Resonance currency & Rune Ascension (V Mythical -> VI Relic -> VII Transcendent)")
+        builder.comment("Resonance currency & Rune Ascension (V Mythical -> VI Relic -> ... -> X Eternal)")
                 .push("ascension");
         ASCENSION_ENABLED = builder
-                .comment("Allow players to ascend an owned Mythical V / Relic VI rune to VI Relic / VII Transcendent "
-                        + "using Resonance + Runic Coins in the Rune Inspector.")
+                .comment("Allow players to ascend an owned rune to the next tier (V->VI, VI->VII, VII->VIII, "
+                        + "VIII->IX, IX->X) using Resonance + Runic Coins in the Rune Inspector.")
                 .define("enabled", true);
         ASCENSION_RELIC_RESONANCE_BASE = builder
                 .comment("Base Resonance cost for V -> VI ascension (plus baseFamilyPrice / familyPriceDivisor).")
@@ -242,14 +245,25 @@ public final class SkyllaConfig {
         ASCENSION_TRANSCENDENT_RESONANCE_BASE = builder
                 .comment("Base Resonance cost for VI -> VII ascension (plus baseFamilyPrice / familyPriceDivisor).")
                 .defineInRange("transcendentResonanceBase", 120, 0, 1_000_000);
+        ASCENSION_ASCENDANT_RESONANCE_BASE = builder
+                .comment("Base Resonance cost for VII -> VIII Ascendant ascension (plus baseFamilyPrice / familyPriceDivisor).")
+                .defineInRange("ascendantResonanceBase", 450, 0, 5_000_000);
+        ASCENSION_SOVEREIGN_RESONANCE_BASE = builder
+                .comment("Base Resonance cost for VIII -> IX Sovereign ascension (plus baseFamilyPrice / familyPriceDivisor).")
+                .defineInRange("sovereignResonanceBase", 1500, 0, 20_000_000);
+        ASCENSION_ETERNAL_RESONANCE_BASE = builder
+                .comment("Base Resonance cost for IX -> X Eternal ascension (plus baseFamilyPrice / familyPriceDivisor).")
+                .defineInRange("eternalResonanceBase", 5000, 0, 50_000_000);
         ASCENSION_FAMILY_PRICE_DIVISOR = builder
                 .comment("Divisor converting a family's base store price into extra Resonance (100 -> +1 per 100 base coins).")
                 .defineInRange("familyPriceDivisor", 100, 1, 10_000);
         ASCENSION_COIN_PERCENT_OF_PREREQ = builder
-                .comment("Runic Coin cost as a percent of the prerequisite tier's effective reference price, rounded up to 25.")
+                .comment("Runic Coin cost as a percent of the prerequisite tier's effective reference price, rounded up to 25. "
+                        + "The apex steps (VIII/X) impose their own higher floor shares (60/90/150%).")
                 .defineInRange("coinPercentOfPrereq", 35, 0, 500);
         ASCENSION_MIN_COINS = builder
-                .comment("Minimum Runic Coin cost of any ascension before rounding to 25.")
+                .comment("Minimum Runic Coin cost of any ascension before rounding to 25 "
+                        + "(the apex steps also enforce 60k / 250k / 1M coin floors).")
                 .defineInRange("minCoins", 1500L, 0L, 1_000_000_000L);
         ASCENSION_CHEST_RESONANCE_PERCENT = builder
                 .comment("Resonance earned from rune-yielding Rune Chest opens as a percent of chest price (min 1; 0 disables).")
@@ -561,6 +575,9 @@ public final class SkyllaConfig {
                 Boolean.TRUE.equals(ASCENSION_ENABLED.get()),
                 ASCENSION_RELIC_RESONANCE_BASE.get(),
                 ASCENSION_TRANSCENDENT_RESONANCE_BASE.get(),
+                ASCENSION_ASCENDANT_RESONANCE_BASE.get(),
+                ASCENSION_SOVEREIGN_RESONANCE_BASE.get(),
+                ASCENSION_ETERNAL_RESONANCE_BASE.get(),
                 ASCENSION_FAMILY_PRICE_DIVISOR.get(),
                 ASCENSION_COIN_PERCENT_OF_PREREQ.get(),
                 ASCENSION_MIN_COINS.get(),

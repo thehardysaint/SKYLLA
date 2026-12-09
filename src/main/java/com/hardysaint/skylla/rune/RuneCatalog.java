@@ -12,12 +12,17 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Pure, config-free catalog of the 36 built-in rune families and all 252 leveled rune specifications
- * (36 families × 7 levels: I–V legacy-compatible, VI Relic, VII Transcendent). Shared by server
- * combat/config, client display fallbacks, tree layout, and headless GameTests.
+ * Pure, config-free catalog of the 36 built-in rune families and all 360 leveled rune specifications
+ * (36 families × 10 levels: I–V legacy-compatible, VI Relic, VII Transcendent, VIII Ascendant,
+ * IX Sovereign, X Eternal). Shared by server combat/config, client display fallbacks, tree layout, and
+ * headless GameTests.
  *
  * <p>ID convention: level I keeps the clean base ID ({@code skylla:lifesteal}) so v0.2.0 datapacks and
- * profiles resolve naturally; levels II–VII append {@code _2}..{@code _7} ({@code skylla:lifesteal_7}).</p>
+ * profiles resolve naturally; levels II–X append {@code _2}..{@code _10} ({@code skylla:lifesteal_10}).</p>
+ *
+ * <p>Only levels I–VII are authored here. VIII–X are generated per family by {@link RuneTierCurve}, so the
+ * published v0.3.0 numbers stay byte-identical while the new apex tiers stay consistent across all 36
+ * families.</p>
  */
 public final class RuneCatalog {
     private static final String[] ROMAN = {"", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"};
@@ -364,7 +369,8 @@ public final class RuneCatalog {
             final int branchIndex,
             final List<RuneLevelSpec> levels) {
         ResourceLocation familyId = Skylla.id(path);
-        RuneFamily family = new RuneFamily(familyId, category, mechanic, accent, basePrice, branchIndex, levels);
+        List<RuneLevelSpec> extended = RuneTierCurve.extendToMax(mechanic, levels);
+        RuneFamily family = new RuneFamily(familyId, category, mechanic, accent, basePrice, branchIndex, extended);
         FAMILIES.put(familyId, family);
         for (int lvl = 1; lvl <= RuneLevelSpec.MAX_LEVEL; lvl++) {
             ResourceLocation runeId = runeId(familyId, lvl);
