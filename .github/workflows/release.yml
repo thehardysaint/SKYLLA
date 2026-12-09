@@ -71,6 +71,15 @@ jobs:
       - name: Run static consistency checks
         run: python3 tools/check_static.py
 
+      - name: Verify store changelog copy is current
+        run: |
+          python3 tools/sync_release_platforms.py --all
+          if ! git diff --quiet -- store/ releases/; then
+            echo "::error::store/ copy was stale; regenerate with tools/sync_release_platforms.py and commit"
+            git --no-pager diff --stat -- store/ releases/
+            exit 1
+          fi
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 

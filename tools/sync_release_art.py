@@ -33,6 +33,18 @@ def asset_url(tag: str) -> str:
     return f"https://github.com/{REPO}/releases/download/{tag}/{asset_name(tag)}"
 
 
+RELEASE_HEADING_RE = re.compile(r"^##\s+\[")
+
+
+def _collapse_blanks(lines: list[str]) -> list[str]:
+    collapsed: list[str] = []
+    for line in lines:
+        if line == "" and len(collapsed) >= 2 and collapsed[-1] == "" and collapsed[-2] == "":
+            continue
+        collapsed.append(line)
+    return collapsed
+
+
 def embed_image_in_notes(body: str, tag: str) -> str:
     url = asset_url(tag)
     block = f"![SKYLLA {tag} — Rune Constellation & Skill Tree]({url})"
@@ -44,22 +56,24 @@ def embed_image_in_notes(body: str, tag: str) -> str:
         if url in line and line.lstrip().startswith("!["):
             continue
         cleaned.append(line)
-    # Collapse 3+ consecutive blank lines introduced near the top.
-    collapsed: list[str] = []
-    for line in cleaned:
-        if line == "" and len(collapsed) >= 2 and collapsed[-1] == "" and collapsed[-2] == "":
-            continue
-        collapsed.append(line)
+    cleaned = _collapse_blanks(cleaned)
 
-    insert_at = 1 if collapsed and collapsed[0].startswith("# ") else 0
-    if insert_at == 1:
-        while insert_at < len(collapsed) and collapsed[insert_at] == "":
-            insert_at += 1
-        new_lines = [collapsed[0], "", block, ""] + collapsed[insert_at:]
+    # Anchor the poster under the release heading: prefer a `## [x.y.z]` line, else `# SKYLLA ...`,
+    # else the very top. Only the first few lines are considered so body headings are never matched.
+    anchor = -1
+    for idx, line in enumerate(cleaned[:5]):
+        if line.startswith("# ") or RELEASE_HEADING_RE.match(line):
+            anchor = idx
+    if anchor >= 0:
+        head = cleaned[: anchor + 1]
+        tail = cleaned[anchor + 1 :]
+        while tail and tail[0] == "":
+            tail.pop(0)
+        new_lines = _collapse_blanks(head + ["", block, ""] + tail)
     else:
-        while collapsed and collapsed[0] == "":
-            collapsed.pop(0)
-        new_lines = [block, ""] + collapsed
+        while cleaned and cleaned[0] == "":
+            cleaned.pop(0)
+        new_lines = _collapse_blanks([block, ""] + cleaned)
     return "\n".join(new_lines).rstrip("\n") + "\n"
 
 

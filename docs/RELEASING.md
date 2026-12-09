@@ -1,0 +1,93 @@
+# Releasing SKYLLA
+
+One page, from a version bump to three live listings. The full upload copy lives in [`store/`](../store).
+
+## 0. Prerequisites
+
+- Local: **JDK 17** (Gradle wrapper handles the rest) and **Python 3.11+** for the repository tools.
+- Network: GitHub is published by the **Release** workflow, so the tag is all you need to push.
+- The store editors are manual steps: CurseForge and Modrinth have no API use in this repository.
+
+## 1. Prepare the release
+
+```bash
+# 1. bump the version (Build and Release both refuse a tag that disagrees)
+$EDITOR gradle.properties          # mod_version=X.Y.Z
+
+# 2. write the changelog
+$EDITOR releases/vX.Y.Z/release-notes.md   # start from store/templates/release-notes.md
+
+# 3. derive every store copy from it
+python3 tools/sync_release_platforms.py --all
+
+# 4. look at it the way a store page will
+xdg-open store/preview/index.html   # or just open the file in a browser
+
+# 5. run the same static gate CI runs
+python3 tools/check_static.py
+```
+
+The changelog format is fixed because two things depend on it:
+
+- `tools/sync_release_art.py` (also run by the Release workflow) expects the poster line directly under the
+  `## [version · codename](compare) (date)` heading.
+- `tools/sync_release_platforms.py` parses that heading for the version and date, and the `###`/`####` ladder
+  for the store copy.
+
+## 2. Let CI prove it
+
+```bash
+./gradlew build runGameTestServer     # or just push and watch the Build workflow
+python3 tools/sync_release_platforms.py --check   # fails if any store copy is stale
+```
+
+Both workflows assert an exact GameTest count (`--expected` in `.github/workflows/build.yml` and
+`release.yml`). If you add or remove a test, update both numbers in the same commit.
+
+## 3. Tag and publish
+
+```bash
+git tag -a vX.Y.Z -m "SKYLLA vX.Y.Z — <codename>"
+git push origin vX.Y.Z
+```
+
+The **Release** workflow then:
+
+1. runs the static checks,
+2. builds `skylla-X.Y.Z-forge-1.20.1.jar` and runs the GameTests,
+3. runs `tools/verify_release_jar.py` against the staged jar,
+4. writes `skylla-X.Y.Z-forge-1.20.1.jar.sha256`,
+5. stages `releases/vX.Y.Z/constellation.png` as `skylla-vX.Y.Z-constellation.png`,
+6. runs `tools/sync_release_art.py` so the poster is embedded in the release body,
+7. publishes the GitHub release using `releases/vX.Y.Z/release-notes.md` as the body.
+
+If the release lands as a draft or without assets, fix the workflow or the tag — never re-tag a published
+version.
+
+## 4. Publish to CurseForge and Modrinth
+
+For each platform:
+
+1. Open `store/curseforge/upload.md` or `store/modrinth/upload.md` — it already contains the file name,
+   download URL, title, version number, and every compatibility dropdown.
+2. Download the jar from the GitHub release page.
+3. Create the file/version, paste `store/<platform>/X.Y.Z-changelog.md` into the changelog field.
+4. Attach the poster as the preview image if you want per-file artwork.
+5. Publish, then tick through [`store/templates/upload-checklist.md`](../store/templates/upload-checklist.md).
+
+## 5. Record it
+
+- Update `store/links.md` if you want stable platform file IDs rather than the version-shaped shortcuts.
+- Add the run IDs, SHAs, and store publication to [`docs/DEVLOG.md`](DEVLOG.md).
+
+## Reference
+
+| Task | Command |
+| :--- | :--- |
+| Static checks | `python3 tools/check_static.py` |
+| Regenerate store copy | `python3 tools/sync_release_platforms.py --all` |
+| Verify store copy is current | `python3 tools/sync_release_platforms.py --check` |
+| Store copy sizes | `python3 tools/sync_release_platforms.py --stats` |
+| Embed posters in changelogs | `python3 tools/sync_release_art.py --update-notes-files` |
+| Audit a built jar | `python3 tools/verify_release_jar.py build/libs/<jar> <version>` |
+| Re-render a poster | `python3 tools/render_release_trees.py --out build/release-art --tags vX.Y.Z` |

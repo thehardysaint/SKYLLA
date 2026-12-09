@@ -1194,3 +1194,78 @@ works without weakening any server-authoritative gameplay/economy rule.
     `skylla-0.3.0-forge-1.20.1.jar.sha256` (**100 B**), and `skylla-v0.3.0-constellation.png` (**1,765,722 B**, matching
     `releases/v0.3.0/constellation.png`). (Sandbox SNI allowlist blocks `release-assets.githubusercontent.com`, so direct
     asset re-download runs on GitHub-hosted CI.)
+
+## Milestone 14 — Release Changelog Restyle & Store Publishing Hub
+
+**Goal:** make every SKYLLA changelog read like a modern release note, and turn the repository into a
+publishing station for CurseForge and Modrinth instead of a GitHub-only release pipeline.
+
+### 1. Changelog style (all 12 releases rewritten)
+
+Every `releases/<tag>/release-notes.md` was rewritten to one house style modelled on a Keep-a-Changelog +
+conventional-commits hybrid:
+
+- **Heading anchor:** `## [<version> · <codename>](compare/vPREV...vTHIS) (YYYY-MM-DD)` — the version is a
+  link to the diff against its predecessor, followed by the date. No `# SKYLLA vX — title` line anymore.
+- **Poster second:** the constellation poster image sits directly under the heading, then the tagline, then a
+  one-paragraph summary.
+- **Sections:** `### Highlights` (outcome-first bullets with bold lead-ins), `### Changes` (grouped under bold
+  `####` subsections), `### Fixed` (numbered audit findings where a release is a fix pass),
+  `### ⚠ BREAKING CHANGES` (only when something actually breaks), `### Upgrading`, `### Verification`
+  (static checks, GameTest count, jar audit, checksum), and a `**Full changelog:**` footer.
+- **Tables kept** on GitHub for rune rosters, chest odds, and the discovery mix — they are the densest way to
+  convey numbers.
+- **No facts dropped:** the rewrite is a restructure, not a summary. Every number, config key, command, test
+  count, and platform note from the previous notes survives, reorganised into the new ladder.
+
+`tools/sync_release_art.py` was extended for the new anchor: `embed_image_in_notes` now prefers the first
+`## [` release heading (falling back to `# SKYLLA ...`, then the top of the file) and only scans the first
+five lines, so body headings can never attract the poster. Verified idempotent across all 12 releases.
+
+### 2. Store publishing hub (`store/`, `tools/sync_release_platforms.py`)
+
+`releases/<tag>/release-notes.md` remains the single source of truth. New generator
+`tools/sync_release_platforms.py` (standard library only, `--all`, `--tags`, `--check`, `--stats`) derives:
+
+- `store/curseforge/<version>-changelog.md` and `store/modrinth/<version>-changelog.md` — paste-in changelogs
+  for the store editors. Deliberately **not** a copy of GitHub: the heading ladder collapses into bold
+  `**✦ Highlights**` / `**What changed**` lead-ins separated by `---`, markdown tables flatten into one bullet
+  per row (`**Worn Chest** — Price: 100 · Rune Chance: 62.11% …`, merging category+family and rune+category
+  identity columns while de-duplicating bold), the poster and compare links are stripped (the store page
+  provides its own chrome), and an **Installing & upgrading** block, a **Links** block, and a
+  verify-your-download line are appended.
+- `store/github/<version>-changelog.md` — frozen copy of what the GitHub release published.
+- `store/<platform>/upload.md` — upload sheets quoting the newest tag: exact jar name and download URL,
+  title/version fields, compatibility dropdowns (`1.20.1`, Forge, client+server, Java 17), dependency table,
+  and before/after-publish checklists.
+- `store/<platform>/project-description.md` / `project-body.md` — the long project page mirrored from
+  `docs/CURSEFORGE.md` (HTML comments stripped; Modrinth additionally gets a self-contained title, tagline,
+  and intro because its body is the page).
+- `store/links.md` — every release with download, checksum, notes, compare, and store shortcuts plus
+  copy-paste verification commands.
+- `store/preview/index.html`, `curseforge.html`, `modrinth.html` — self-contained styled HTML previews rendered
+  from the generated Markdown by a small built-in converter (escapes HTML, handles fences, nested bullets,
+  blockquotes, inline code/emphasis/links/images) so a changelog can be eyeballed in a browser before pasting.
+
+Supporting docs: `store/README.md` (hub map and the "one rule"), `store/templates/release-notes.md`,
+`store/templates/curseforge-changelog.md` (shape reference), `store/templates/upload-checklist.md`, and
+`docs/RELEASING.md` (end-to-end release → store checklist; README's build section links to it).
+
+**Guard:** `.github/workflows/release.yml` gained a *Verify store changelog copy is current* step after the
+static checks — it regenerates everything and fails the release if `store/` or `releases/` changed, so a tag can
+never publish with stale or un-synced store copy.
+
+### 3. Author handle
+
+`mod_authors=HardySaint` → `mod_authors=hardysaint` in `gradle.properties`. That value feeds
+`mods.toml` `authors`, the `pom.properties`, and the jar manifest vendor fields via `build.gradle`, so the
+in-jar author string now matches the lowercase handle used everywhere else (repository owner, package id
+`com.hardysaint.skylla`, issue tracker URLs). No class, package, or resource paths changed.
+
+### Notes
+
+- Store copy sizes today: 4.4k characters for v0.0.2 up to **19.8k** for v0.3.0 — both stores scroll, and the
+  flagship expansion is expected to be long.
+- `tools/sync_release_platforms.py --check` is the fast local equivalent of the release guard.
+- `mod_version` stays `0.3.0`; this milestone changes documentation, store copy, and the author string only, so
+  it needs no re-tag and no re-release of `v0.3.0`.
