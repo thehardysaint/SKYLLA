@@ -1,5 +1,7 @@
 ## [0.3.2 · Whole-Line Forge](https://github.com/thehardysaint/SKYLLA/compare/v0.3.1...v0.3.2) (2026-12-06)
 
+![SKYLLA v0.3.2 — Rune Constellation & Skill Tree](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.2/skylla-v0.3.2-constellation.png)
+
 *One jar. Every 1.20.1 Forge build.*
 
 SKYLLA no longer demands the newest Forge. The jar now declares **`forge_version_range=[47,)`**, so it loads on **every** Minecraft 1.20.1 Forge build — from the first release, **47.0.0**, all the way to **47.4.29** — instead of refusing to start on anything older than 47.4.27.
