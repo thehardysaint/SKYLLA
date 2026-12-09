@@ -65,6 +65,14 @@ strong { color: #f4f6ff; }
 <li><code>FMLJavaModLoadingContext#getContainer()</code> — Present since: later 47.4.x · Replacement (works on all 47.x): <code>ModLoadingContext.get().getContainer()</code></li>
 </ul>
 <p>All 19 call sites (15 in <code>main</code>, 4 in tests) now go through a single seam, <code>com.hardysaint.skylla.compat.ForgeCompat</code>. This is the compatibility bug the declaration change was hiding: a permissive range on code that could never have run there. <code>check_static.py</code> fails if any of the three spellings reappears in compiled code.</p>
+<p><strong>And one that only failed at runtime</strong></p>
+<p>Compiling clean on 47.0.0 was still not enough. Booting the dedicated server there failed with</p>
+<p><code>NoSuchMethodException: com.hardysaint.skylla.Skylla.&lt;init&gt;()</code> — FML 47.0.x constructs a mod with</p>
+<p><code>getDeclaredConstructor()</code> and had no constructor injection yet, so the <code>Skylla(FMLJavaModLoadingContext)</code></p>
+<p>signature added in later builds could not be satisfied. The mod entry point is now a no-arg constructor that</p>
+<p>resolves its context through <code>FMLJavaModLoadingContext.get()</code>, which every build in the 47.x line supports.</p>
+<p>The client config's <code>ModContainer</code> is likewise now resolved from <code>ModList.get()</code> by mod id instead of</p>
+<p><code>ModLoadingContext</code>'s thread-local "active" container, so the client TOML can never be bound to the wrong mod.</p>
 <p><strong>Compatibility is verified on the oldest supported build</strong></p>
 <p>The Build workflow gains a second job, <strong><code>Compat · oldest 1.20.1 Forge (47.0.0)</code></strong>, which:</p>
 <p>1. compiles the mod against <strong>Forge 47.0.0</strong> (<code>-Pforge_version=47.0.0</code>),</p>
@@ -99,7 +107,7 @@ strong { color: #f4f6ff; }
 <p><strong>How this build was tested</strong></p>
 <ul>
 <li><strong><code>tools/check_static.py</code>:</strong> <strong>141 Java classes</strong> — the new Forge-range and helper guards, 360 runes, 11 rarities, 383-slot atlas, and the existing JSON/lang, import, and pure-math audits.</li>
-<li><strong>85 automated Forge GameTests</strong> on <strong>both</strong> the newest (47.4.29) and the oldest (47.0.0) 1.20.1 Forge builds.</li>
+<li><strong>85/85 Forge GameTests</strong> on <strong>both</strong> the newest (47.4.29) and the oldest (47.0.0) 1.20.1 Forge builds — the 47.0.0 run ends with <code>All 85 required tests passed</code>.</li>
 <li><strong><code>tools/verify_release_jar.py</code></strong> audits manifest/<code>mods.toml</code> version <code>0.3.2</code>, the interpolated Forge range inside the published jar, 360 runes, 10 chests, and all assets.</li>
 </ul>
 <hr>

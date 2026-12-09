@@ -39,6 +39,17 @@ Widening the declaration alone was **not** enough. Compiling against 47.0.0 surf
 
 All 19 call sites (15 in `main`, 4 in tests) now go through a single seam, `com.hardysaint.skylla.compat.ForgeCompat`. This is the compatibility bug the declaration change was hiding: a permissive range on code that could never have run there. `check_static.py` fails if any of the three spellings reappears in compiled code.
 
+#### And one that only failed at runtime
+
+Compiling clean on 47.0.0 was still not enough. Booting the dedicated server there failed with
+`NoSuchMethodException: com.hardysaint.skylla.Skylla.<init>()` — FML 47.0.x constructs a mod with
+`getDeclaredConstructor()` and had no constructor injection yet, so the `Skylla(FMLJavaModLoadingContext)`
+signature added in later builds could not be satisfied. The mod entry point is now a no-arg constructor that
+resolves its context through `FMLJavaModLoadingContext.get()`, which every build in the 47.x line supports.
+
+The client config's `ModContainer` is likewise now resolved from `ModList.get()` by mod id instead of
+`ModLoadingContext`'s thread-local "active" container, so the client TOML can never be bound to the wrong mod.
+
 #### Compatibility is verified on the oldest supported build
 
 The Build workflow gains a second job, **`Compat · oldest 1.20.1 Forge (47.0.0)`**, which:
@@ -76,7 +87,7 @@ This runs on every push and PR, in parallel with the main build. "Supports all 4
 ### Verification
 
 - **`tools/check_static.py`:** **141 Java classes** — the new Forge-range and helper guards, 360 runes, 11 rarities, 383-slot atlas, and the existing JSON/lang, import, and pure-math audits.
-- **85 automated Forge GameTests** on **both** the newest (47.4.29) and the oldest (47.0.0) 1.20.1 Forge builds.
+- **85/85 Forge GameTests** on **both** the newest (47.4.29) and the oldest (47.0.0) 1.20.1 Forge builds — the 47.0.0 run ends with `All 85 required tests passed`.
 - **`tools/verify_release_jar.py`** audits manifest/`mods.toml` version `0.3.2`, the interpolated Forge range inside the published jar, 360 runes, 10 chests, and all assets.
 
 **Full changelog:** [`v0.3.1...v0.3.2`](https://github.com/thehardysaint/SKYLLA/compare/v0.3.1...v0.3.2)

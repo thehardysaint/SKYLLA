@@ -1374,6 +1374,13 @@ hiding a real bug, not just being conservative. All 19 call sites (15 main, 4 te
 `com.hardysaint.skylla.compat.ForgeCompat`. This is the argument for *testing* the claim instead of asserting it:
 a hand audit missed it and a compiler found it in 47 seconds.
 
+A second, runtime-only gap surfaced after the build went green: FML 47.0.0 constructs a mod with
+`getDeclaredConstructor()` and had no constructor injection, so `Skylla(FMLJavaModLoadingContext)` — the signature
+later builds accept — failed with `NoSuchMethodException` when the server booted. The entry point is now a no-arg
+constructor using `FMLJavaModLoadingContext.get()`, valid across the whole line. The client config similarly
+resolves its `ModContainer` from `ModList.get()` rather than the thread-local active container, which also removes
+a latent "wrong TOML" hazard. Compiling on the oldest build would never have caught this; only booting it did.
+
 ### 2. The change
 
 | Key | Before | After |
