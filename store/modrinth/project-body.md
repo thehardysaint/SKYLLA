@@ -4,7 +4,7 @@
 
 *A vanilla+ rune collection, ability, discovery and runic economy mod for Minecraft 1.20.1 (Forge). Required on both client and server.*
 
-**Minecraft `1.20.1` · Forge `47.4.27+` · Java `17` · Required on Client & Server · No Library Dependencies**
+**Minecraft `1.20.1` · Forge `47.x` (any 1.20.1 build) · Java `17` · Required on Client & Server · No Library Dependencies**
 
 Hunt bosses, earn advancements, open Rune Chests, and build a permanent arsenal of **252 collectible runes across 12 categories and 7 tiers (I–VII)** that bend combat in your favor — without cluttering your hotbar or adding a dozen new keybinds. **v0.3.0 — Constellation Ascension** adds four new categories, **Relic VI** & **Transcendent VII** rarities, **Resonance & Ascension**, and **three Attunement Sets**.
 
@@ -170,7 +170,7 @@ You don't have to spend a single coin to complete your collection — **86 built
 
 ## 📦 Installation & Upgrading
 
-1. Install **Minecraft 1.20.1**, **Minecraft Forge 47.4.27+**, and **Java 17**.
+1. Install **Minecraft 1.20.1**, **any Minecraft Forge 47.x build (47.0.0 – 47.4.29)**, and **Java 17**.
 2. Close Minecraft, **delete every older SKYLLA jar** from `mods/`, and drop **`skylla-0.3.0-forge-1.20.1.jar`** into your `mods/` folder (verify against the release `.sha256`).
 3. **Multiplayer:** install on **both the server and every client**. v0.3.0 uses network **protocol `8`** (v0.2.1–v0.2.5 use protocol `7`; v0.2.0 and older use protocol `6`), so clients and servers cannot cross-connect across protocol versions.
 4. **Upgrading from v0.2.1–v0.2.5:** your profiles automatically migrate from **schema `2` → `3`** (keeping all runes, coins, and active loadouts while adding Resonance, lifetime Resonance counters, keystone rebates, and 3 Attunement Set slots). Sealed Rune tomes (item schema `2`) carry over unchanged, and existing `skylla-server.toml` / `skylla-client.toml` files gain the new `[ascension]`, 12-family, and HUD keys automatically. Original I–V rune values are unchanged; the 5 original chest pools now include the 12 new families, raising their base rune-chance percentages.

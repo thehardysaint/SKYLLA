@@ -1,5 +1,6 @@
 package com.hardysaint.skylla.rune;
 
+import com.hardysaint.skylla.compat.ForgeCompat;
 import com.hardysaint.skylla.rune.ability.RuneAbility;
 import net.minecraft.resources.ResourceLocation;
 
@@ -32,7 +33,7 @@ public final class RuneDefinition {
         this.accentColor = builder.accentColor & 0xFFFFFF;
         this.icon = builder.icon != null
                 ? builder.icon
-                : ResourceLocation.fromNamespaceAndPath(id.getNamespace(), "textures/gui/runes/" + id.getPath() + ".png");
+                : ForgeCompat.id(id.getNamespace(), "textures/gui/runes/" + id.getPath() + ".png");
         this.storePurchasableByDefault = builder.storePurchasableByDefault;
         if (builder.defaultStorePrice < 0L) {
             throw new IllegalArgumentException("defaultStorePrice must be >= 0 for " + id);

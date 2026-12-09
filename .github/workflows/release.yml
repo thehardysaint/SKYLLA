@@ -66,7 +66,7 @@ jobs:
         id: fg-cache
         with:
           path: ~/.gradle/caches/forge_gradle
-          key: fg-${{ runner.os }}-1.20.1-47.4.27-${{ hashFiles('build.gradle', 'settings.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
+          key: fg-${{ runner.os }}-${{ hashFiles('gradle.properties') }}-${{ hashFiles('build.gradle', 'settings.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Run static consistency checks
         run: python3 tools/check_static.py

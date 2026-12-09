@@ -1,5 +1,6 @@
 package com.hardysaint.skylla.client.gui;
 
+import com.hardysaint.skylla.compat.ForgeCompat;
 import com.hardysaint.skylla.client.AscensionPreview;
 import com.hardysaint.skylla.client.ClientEconomyCache;
 import com.hardysaint.skylla.client.ClientEconomySnapshot;
@@ -364,7 +365,7 @@ public final class RuneInspectorPanel {
         } else if (selectionId != null && SkillTreeGraph.NEXUS_ID.equals(selectionId)) {
             buildNexusBlocks(next, font, profile, economy);
         } else if (selectionId != null && selectionId.getPath().startsWith("tree/category/")) {
-            ResourceLocation catId = ResourceLocation.fromNamespaceAndPath(
+            ResourceLocation catId = ForgeCompat.id(
                     selectionId.getNamespace(), selectionId.getPath().substring("tree/category/".length()));
             RuneCategories.get(catId).ifPresent(cat -> buildCategoryBlocks(next, font, cat, profile, economy, states));
         } else {

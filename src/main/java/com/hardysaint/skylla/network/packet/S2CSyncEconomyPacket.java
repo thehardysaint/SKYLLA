@@ -1,5 +1,6 @@
 package com.hardysaint.skylla.network.packet;
 
+import com.hardysaint.skylla.compat.ForgeCompat;
 import com.hardysaint.skylla.chest.ChestTier;
 import com.hardysaint.skylla.client.ClientPacketHandlers;
 import com.hardysaint.skylla.economy.ItemValueService;
@@ -165,7 +166,7 @@ public record S2CSyncEconomyPacket(
         }
 
         public ResourceLocation icon() {
-            return ResourceLocation.fromNamespaceAndPath(id.getNamespace(), "textures/gui/chests/" + id.getPath() + ".png");
+            return ForgeCompat.id(id.getNamespace(), "textures/gui/chests/" + id.getPath() + ".png");
         }
 
         public String translationKey() {

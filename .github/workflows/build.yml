@@ -35,7 +35,7 @@ jobs:
         id: fg-cache
         with:
           path: ~/.gradle/caches/forge_gradle
-          key: fg-${{ runner.os }}-1.20.1-47.4.27-${{ hashFiles('build.gradle', 'settings.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
+          key: fg-${{ runner.os }}-${{ hashFiles('gradle.properties') }}-${{ hashFiles('build.gradle', 'settings.gradle', 'gradle/wrapper/gradle-wrapper.properties') }}
 
       - name: Run static consistency checks
         run: python3 tools/check_static.py
@@ -75,4 +75,57 @@ jobs:
           name: skylla-${{ github.sha }}
           path: build/libs/*.jar
           if-no-files-found: error
+          retention-days: 14
+
+  # SKYLLA declares `forge_version_range=[47,)`, i.e. every 1.20.1 Forge build. The main job compiles and
+  # tests against the newest one, which proves nothing about older launchers. This job builds against the
+  # OLDEST 1.20.1 Forge (47.0.0) and boots a dedicated server with the resulting jar, so "47.x" is a tested
+  # claim: if the mod touches a registry, network, or event API added after 47.0.0, this job fails here.
+  oldest-forge:
+    name: Compat · oldest 1.20.1 Forge (47.0.0)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build the jar against Forge 47.0.0
+        run: |
+          set -o pipefail
+          ./gradlew build --no-daemon --console=plain -Pforge_version=47.0.0 2>&1 | tee compat-build.log
+
+      - name: Boot a dedicated server on 47.0.0 with the built jar
+        run: |
+          set -o pipefail
+          ./gradlew runGameTestServer --no-daemon --console=plain \
+            -Pforge_version=47.0.0 2>&1 | tee compat-gametest.log
+          python3 .github/scripts/verify_gametest_log.py compat-gametest.log --expected 85
+
+      - name: Publish compat build report
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LOG_FILES: compat-build.log,compat-gametest.log
+        run: python3 .github/scripts/publish_check_log.py
+
+      - name: Upload compat logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: skylla-forge-4700-compat-${{ github.sha }}
+          path: |
+            compat-build.log
+            compat-gametest.log
+          if-no-files-found: warn
           retention-days: 14

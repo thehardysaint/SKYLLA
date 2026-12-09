@@ -1,5 +1,6 @@
 package com.hardysaint.skylla.rune.tree;
 
+import com.hardysaint.skylla.compat.ForgeCompat;
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.rune.RuneCategories;
 import com.hardysaint.skylla.rune.RuneCategory;
@@ -450,7 +451,7 @@ public final class SkillTreeGraph {
     }
 
     public static ResourceLocation hubId(final ResourceLocation categoryId) {
-        return ResourceLocation.fromNamespaceAndPath(
+        return ForgeCompat.id(
                 categoryId.getNamespace(), "tree/category/" + categoryId.getPath());
     }
 
@@ -459,7 +460,7 @@ public final class SkillTreeGraph {
         String path = id.getPath();
         String prefix = "tree/category/";
         return path.startsWith(prefix) && path.length() > prefix.length()
-                ? ResourceLocation.fromNamespaceAndPath(id.getNamespace(), path.substring(prefix.length()))
+                ? ForgeCompat.id(id.getNamespace(), path.substring(prefix.length()))
                 : null;
     }
 

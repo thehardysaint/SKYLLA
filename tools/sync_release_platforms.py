@@ -228,7 +228,7 @@ def convert_body(lines: list[str], platform: str) -> list[str]:
 def store_header(meta: dict, tag: str) -> list[str]:
     version = tag.lstrip("v")
     name = f"{MOD_NAME} {version}"
-    line = f"**{name}** · Minecraft 1.20.1 · Forge 47.4.27+ · Java 17 · Client & Server"
+    line = f"**{name}** · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client & Server"
     if meta.get("date"):
         line += f" · {meta['date']}"
     return [line, ""]
@@ -664,6 +664,7 @@ def render_upload_sheet(platform: str) -> str:
         "| :--- | :--- |",
         "| Game version | `1.20.1` |",
         "| Mod loader | Forge |",
+        "| Forge version | leave empty / \"all\" — the jar declares `forge_version_range=[47,)` |",
         "| Environment / side | Client and server (required on both) |",
         "| Java | 17 |",
         "",
@@ -672,7 +673,7 @@ def render_upload_sheet(platform: str) -> str:
         "| Dependency | Type | Version |",
         "| :--- | :--- | :--- |",
         "| Minecraft | required | `1.20.1` |",
-        "| Minecraft Forge | required | `>= 47.4.27` |",
+        "| Minecraft Forge | required | `>= 47` (built on `47.4.29`, tested on `47.0.0` through `47.4.29`) |",
         "",
         "No library mods, no Fabric/NeoForge variants, no optional dependencies.",
         "",

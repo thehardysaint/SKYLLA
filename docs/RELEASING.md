@@ -8,6 +8,26 @@ One page, from a version bump to three live listings. The full upload copy lives
 - Network: GitHub is published by the **Release** workflow, so the tag is all you need to push.
 - The store editors are manual steps: CurseForge and Modrinth have no API use in this repository.
 
+## 0b. Forge compatibility contract
+
+`gradle.properties` pins the **build** toolchain and declares the **supported** range separately:
+
+| Key | Value | Meaning |
+| :--- | :--- | :--- |
+| `forge_version` | `47.4.29` | The Forge build CI compiles and runs GameTests against. |
+| `forge_version_range` | `[47,)` | What the shipped jar accepts — every 1.20.1 Forge build. |
+| `minecraft_version_range` | `[1.20.1,1.21)` | Only 1.20.1 is tested; nothing else is claimed. |
+
+Rules:
+
+- **Never narrow `forge_version_range`** to fix a compile error — raise `forge_version` instead, or stop using
+  the newer API. The Build workflow's `Compat · oldest 1.20.1 Forge (47.0.0)` job builds against 47.0.0 and
+  boots a dedicated server with the jar; if it fails, the mod genuinely needs a newer Forge and the range must
+  be renegotiated deliberately (and documented in the release notes), not silently.
+- `tools/check_static.py` fails if the three values drift from the table above or if `mods.toml` stops
+  interpolating `${forge_version_range}`.
+- Override the build toolchain locally with `-Pforge_version=...` (e.g. to reproduce the compat job).
+
 ## 1. Prepare the release
 
 ```bash

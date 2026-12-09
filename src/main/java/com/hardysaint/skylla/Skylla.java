@@ -1,5 +1,6 @@
 package com.hardysaint.skylla;
 
+import com.hardysaint.skylla.compat.ForgeCompat;
 import com.hardysaint.skylla.chest.ChestReloadListener;
 import com.hardysaint.skylla.client.SkyllaClient;
 import com.hardysaint.skylla.config.SkyllaConfig;
@@ -40,7 +41,14 @@ public final class Skylla {
     public static final String MOD_ID = "skylla";
     public static final Logger LOGGER = LogUtils.getLogger();
 
-    public Skylla(final FMLJavaModLoadingContext modContext) {
+    /**
+     * No-arg by necessity: FML 47.0.x constructs a mod with {@code getDeclaredConstructor()} and has no
+     * support for injecting {@link FMLJavaModLoadingContext} (that arrived in later 47.x builds). The
+     * obsolete accessor below works on every build in the line, which is what {@code [47,)} promises.
+     */
+    @SuppressWarnings("removal") // FMLJavaModLoadingContext#get() is fine across 1.20.1; deleted only in 1.21+.
+    public Skylla() {
+        final FMLJavaModLoadingContext modContext = FMLJavaModLoadingContext.get();
         SkyllaConfig.register();
 
         // Built-in rune & category definitions contain no config reads and are safe to register now.
@@ -58,7 +66,7 @@ public final class Skylla {
         MinecraftForge.EVENT_BUS.addListener(this::onAddReloadListeners);
 
         // Double-lambda keeps SkyllaClient (and everything it touches) unloaded on dedicated servers.
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> SkyllaClient.init(modBus, modContext.getContainer()));
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> SkyllaClient.init(modBus, ForgeCompat.modContainer(MOD_ID)));
     }
 
     private void onCommonSetup(final FMLCommonSetupEvent event) {
@@ -99,6 +107,6 @@ public final class Skylla {
     }
 
     public static ResourceLocation id(final String path) {
-        return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
+        return ForgeCompat.id(MOD_ID, path);
     }
 }

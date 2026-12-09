@@ -243,6 +243,20 @@ RELEASES = {
         # falling back to an older tag's catalog.
         rev="HEAD",
     ),
+    "v0.3.2": dict(
+        title="Whole-Line Forge",
+        tagline="One Jar · Every 1.20.1 Forge Build",
+        accent=0xFFC94D,
+        secondary=0x9BF6FF,
+        era="tree_v031",
+        protocol="9",
+        bullets=[
+            "forge_version_range relaxed to [47,) — loads on 47.0.0 through 47.4.29",
+            "Built on 47.4.29; CI boots a dedicated server on 47.0.0 with 85/85 tests",
+            "Static guard keeps the range honest; no gameplay or data changes",
+        ],
+        rev="HEAD",
+    ),
 }
 
 MODERN_TREE_ERAS = ("tree_v021", "tree_v022", "tree_v023", "tree_v030", "tree_v031")
@@ -1420,9 +1434,9 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
     if tag == "v0.3.0":
         assert len(runes) == 252 and len(nodes) == 265 and len(active_cats) == 12, (
             f"v0.3.0 poster roster mismatch: {len(runes)} runes / {len(nodes)} nodes / {len(active_cats)} cats")
-    if tag == "v0.3.1":
+    if tag in ("v0.3.1", "v0.3.2"):
         assert len(runes) == 360 and len(nodes) == 373 and len(active_cats) == 12, (
-            f"v0.3.1 poster roster mismatch: {len(runes)} runes / {len(nodes)} nodes / {len(active_cats)} cats")
+            f"{tag} poster roster mismatch: {len(runes)} runes / {len(nodes)} nodes / {len(active_cats)} cats")
     out_path.parent.mkdir(parents=True, exist_ok=True)
     base.convert("RGB").save(out_path, "PNG", optimize=True)
     print(f"Rendered {tag}: {out_path} ({out_path.stat().st_size / 1024:.0f} KiB, "
@@ -1822,6 +1836,12 @@ def draw_detail_panel(
             "ScissorMath: 4-corner affine AABB + window clamp",
             "finally-unwind on Screen & throttled HUD error guard",
             "Includes v0.2.4 caches & depth fix · protocol 7 / schema 2",
+        ]),
+        "v0.3.2": ("WHOLE-LINE FORGE · 85/85 GAMETESTS ×2", [
+            "forge_version_range [47,) — 1.20.1 builds 47.0.0 → 47.4.29 all load",
+            "Built & tested on 47.4.29, then rebuilt & server-tested on 47.0.0",
+            "No gameplay, protocol, data, or config changes from 0.3.1",
+            "Static guard fails the build if the supported range is narrowed",
         ]),
         "v0.3.1": ("TENFOLD ASCENSION · 85/85 GAMETESTS", [
             "360 runes · 36 families × I–X · VIII Ascendant / IX Sovereign / X Eternal",

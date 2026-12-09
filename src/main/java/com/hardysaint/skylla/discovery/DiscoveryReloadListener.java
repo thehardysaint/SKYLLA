@@ -1,5 +1,6 @@
 package com.hardysaint.skylla.discovery;
 
+import com.hardysaint.skylla.compat.ForgeCompat;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -63,7 +64,7 @@ public final class DiscoveryReloadListener extends SimpleJsonResourceReloadListe
                 if (source != DiscoverySource.ENTITY_KILL && source != DiscoverySource.ADVANCEMENT) {
                     throw new IllegalArgumentException("Unsupported JSON discovery source: " + source);
                 }
-                ResourceLocation runeId = ResourceLocation.parse(GsonHelper.getAsString(obj, "rune"));
+                ResourceLocation runeId = ForgeCompat.parse(GsonHelper.getAsString(obj, "rune"));
                 if (!RuneRegistry.contains(runeId)) {
                     throw new IllegalArgumentException("Unknown or unimplemented rune: " + runeId);
                 }
@@ -79,10 +80,10 @@ public final class DiscoveryReloadListener extends SimpleJsonResourceReloadListe
                     }
                 }
                 ResourceLocation tag = obj.has("entity_tag")
-                        ? ResourceLocation.parse(GsonHelper.getAsString(obj, "entity_tag"))
+                        ? ForgeCompat.parse(GsonHelper.getAsString(obj, "entity_tag"))
                         : null;
                 ResourceLocation advancement = obj.has("advancement")
-                        ? ResourceLocation.parse(GsonHelper.getAsString(obj, "advancement"))
+                        ? ForgeCompat.parse(GsonHelper.getAsString(obj, "advancement"))
                         : null;
 
                 if (source == DiscoverySource.ENTITY_KILL && entities.isEmpty() && tag == null) {
@@ -116,7 +117,7 @@ public final class DiscoveryReloadListener extends SimpleJsonResourceReloadListe
     }
 
     private static ResourceLocation parseEntityType(final String raw) {
-        ResourceLocation id = ResourceLocation.parse(raw);
+        ResourceLocation id = ForgeCompat.parse(raw);
         if (!ForgeRegistries.ENTITY_TYPES.containsKey(id)) {
             throw new IllegalArgumentException("Unknown entity type: " + id);
         }
