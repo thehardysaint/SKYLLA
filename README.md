@@ -15,7 +15,7 @@ server-authoritative for multiplayer and dedicated servers.
 
 ## Current Release — v0.3.2 (Whole-Line Forge)
 
-![SKYLLA v0.3.2 — Tenfold Ascension](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.2/skylla-v0.3.2-constellation.png)
+![SKYLLA v0.3.2 — Whole-Line Forge](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.2/skylla-v0.3.2-constellation.png)
 
 Artifact: **[`skylla-0.3.2-forge-1.20.1.jar`](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.2)**
 (+ `.sha256` and 3200×1800 constellation poster; install on both client and server for multiplayer;
@@ -26,7 +26,9 @@ protocol `8` and v0.2.1–v0.2.5 use `7`, so clients and servers must both run v
 > Minecraft 1.20.1 Forge build — **47.0.0 through 47.4.29** — instead of refusing anything older than
 > 47.4.27. It is compiled against **47.4.29**, and CI boots a dedicated server on **47.0.0** with 85/85
 > GameTests on every push, so the range is tested rather than assumed. Keep your current Forge build; no
-> upgrade is required.
+> upgrade is required. Widening the range also uncovered three post-47.0.0 helpers (and a constructor
+> signature) the mod had been compiled against; those are gone, so the promise holds at runtime, not just
+> at load time.
 
 > **Upgrading from v0.3.1 or earlier:** fully close Minecraft, **delete every older SKYLLA jar** from
 > `mods/`, drop in `skylla-0.3.2-forge-1.20.1.jar` (verify against `.sha256`), and launch on client **and**
