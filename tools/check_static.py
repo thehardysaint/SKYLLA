@@ -538,6 +538,26 @@ def main() -> int:
             elif total_tests > 0 and int(m.group(1)) != total_tests:
                 errors.append(f"{wf}: --expected {m.group(1)} != {total_tests} @GameTest methods")
 
+    # Forge line compatibility: these helpers only exist in newer 47.x builds (Forge backported them from
+    # 1.21). forge_version_range is [47,), so any use in compiled code breaks the 47.0.0 compat job.
+    backported_only = (
+        ("ResourceLocation.fromNamespaceAndPath(", "ForgeCompat.id("),
+        ("ResourceLocation.parse(", "ForgeCompat.parse("),
+        ("FMLJavaModLoadingContext#getContainer", "ForgeCompat.modContainer()"),
+    )
+    for java in sorted(pathlib.Path("src/main/java").rglob("*.java")):
+        if java.name == "ForgeCompat.java":
+            continue
+        text = java.read_text(encoding="utf-8")
+        for needle, replacement in backported_only:
+            if needle in text:
+                errors.append(f"{java}: '{needle}' is absent from early 47.x builds; use {replacement}")
+    for java in sorted(pathlib.Path("src/test/java").rglob("*.java")):
+        text = java.read_text(encoding="utf-8")
+        for needle, replacement in backported_only:
+            if needle in text:
+                errors.append(f"{java}: '{needle}' is absent from early 47.x builds; use {replacement}")
+
     if errors:
         print("\n".join(errors))
         return 1

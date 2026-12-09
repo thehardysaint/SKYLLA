@@ -1,5 +1,6 @@
 package com.hardysaint.skylla;
 
+import com.hardysaint.skylla.compat.ForgeCompat;
 import com.hardysaint.skylla.chest.ChestReloadListener;
 import com.hardysaint.skylla.client.SkyllaClient;
 import com.hardysaint.skylla.config.SkyllaConfig;
@@ -58,7 +59,7 @@ public final class Skylla {
         MinecraftForge.EVENT_BUS.addListener(this::onAddReloadListeners);
 
         // Double-lambda keeps SkyllaClient (and everything it touches) unloaded on dedicated servers.
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> SkyllaClient.init(modBus, modContext.getContainer()));
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> SkyllaClient.init(modBus, ForgeCompat.modContainer()));
     }
 
     private void onCommonSetup(final FMLCommonSetupEvent event) {
@@ -99,6 +100,6 @@ public final class Skylla {
     }
 
     public static ResourceLocation id(final String path) {
-        return ResourceLocation.fromNamespaceAndPath(MOD_ID, path);
+        return ForgeCompat.id(MOD_ID, path);
     }
 }

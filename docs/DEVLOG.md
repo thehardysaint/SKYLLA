@@ -1354,11 +1354,25 @@ Forge dependency's `versionRange`. Everything at or above 47.4.27 loaded; every 
 47.4.26) was refused by Forge at dependency resolution. The **loader** range (`loaderVersion="[47,)"`) was
 already permissive, and the Minecraft range (`[1.20.1,1.21)`) was already correct.
 
-An API audit of `net.minecraftforge.*` usage confirmed the mod touches nothing newer than 47.0.0 ships: FML
+An API audit of `net.minecraftforge.*` usage suggested the mod touched nothing newer than 47.0.0 ships: FML
 lifecycle, `NetworkRegistry.ChannelBuilder` / `SimpleChannel`, the event bus (`TickEvent`, `LivingDamageEvent`,
 `AttachCapabilitiesEvent`, `RegisterCommandsEvent`, `OnDatapackSyncEvent`, `BuildCreativeModeTabContentsEvent`),
-registries, capabilities, `ForgeConfigSpec`, global loot modifiers, and the client overlay/keymapping events. So
-the fix is a declaration change, not a refactor.
+registries, capabilities, `ForgeConfigSpec`, global loot modifiers, and the client overlay/keymapping events.
+
+**That audit was incomplete, and CI proved it.** The first run of the new compat job failed to compile against
+47.0.0 with 18 errors across 3 helpers — not Forge event APIs at all, but three *vanilla/Forge conveniences
+backported from 1.21 into later 47.x builds*:
+
+| Helper | Present since | Replacement |
+| :--- | :--- | :--- |
+| `ResourceLocation.fromNamespaceAndPath(ns, path)` | later 47.4.x | `new ResourceLocation(ns, path)` |
+| `ResourceLocation.parse(String)` | later 47.4.x | `new ResourceLocation(String)` |
+| `FMLJavaModLoadingContext#getContainer()` | later 47.4.x | `ModLoadingContext.get().getContainer()` |
+
+So 0.3.1 was compiled against APIs the oldest 1.20.1 builds never had — which means the old narrow range was
+hiding a real bug, not just being conservative. All 19 call sites (15 main, 4 test) were routed through one seam,
+`com.hardysaint.skylla.compat.ForgeCompat`. This is the argument for *testing* the claim instead of asserting it:
+a hand audit missed it and a compiler found it in 47 seconds.
 
 ### 2. The change
 
@@ -1367,6 +1381,7 @@ the fix is a declaration change, not a refactor.
 | `forge_version` (build/test toolchain) | `47.4.27` | `47.4.29` (newest 1.20.1 release) |
 | `forge_version_range` (shipped dependency) | `[47.4.27,)` | **`[47,)`** |
 | `minecraft_version_range` | `[1.20.1,1.21)` | unchanged |
+| Java call sites using post-47.0.0 helpers | 19 | **0** (via `ForgeCompat`) |
 
 Building on the newest build while declaring the widest range is deliberate: the compiler checks the newest API
 surface, and the runtime promise covers the line. The `-Pforge_version=` override makes any build reproducible.
@@ -1387,8 +1402,9 @@ silently breaking old servers.
 ### 4. Guards and copy
 
 - `tools/check_static.py` fails if `forge_version_range` ≠ `[47,)`, if `forge_version` leaves the 47.x line, if
-  `minecraft_version_range` widens past the tested `[1.20.1,1.21)`, or if `mods.toml` stops interpolating
-  `${forge_version_range}`. Verified by temporarily reverting to `[47.4.27,)` — caught and exited non-zero.
+  `minecraft_version_range` widens past the tested `[1.20.1,1.21)`, if `mods.toml` stops interpolating
+  `${forge_version_range}`, or if `fromNamespaceAndPath` / `ResourceLocation.parse` / `getContainer()` reappear in
+  compiled code. Each rule verified by temporary reversion — caught, reported, exited non-zero.
 - ForgeGradle CI cache keys now hash `gradle.properties`, so a toolchain bump can't reuse a stale cache.
 - 37 generated store files, `README.md`, `docs/RELEASING.md` (new "Forge compatibility contract" section),
   `docs/CURSEFORGE.md`, and `store/README.md` updated. Store upload sheets now instruct leaving the Forge
@@ -1399,6 +1415,7 @@ silently breaking old servers.
 - **No protocol bump.** No packet, field, or payload changed, so protocol stays **`9`** and 0.3.1 ↔ 0.3.2 remain
   wire-compatible. Bumping to `10` purely because the version string changed would have needlessly broken
   mixed-version servers — the release notes were corrected mid-draft for this reason.
-- No gameplay, data, or config changes; profiles (schema 3), sealed runes (schema 2), and both TOMLs carry over.
+- No behavioural, data, or config changes; profiles (schema 3), sealed runes (schema 2), and both TOMLs carry
+  over. The Java diff is 19 mechanical call-site swaps to `ForgeCompat` — identical semantics.
 - Historical release notes and store changelogs keep their original `47.4.27+` wording — only the *current*
   requirement was rewritten. Rewriting published changelogs would have been revisionist.
