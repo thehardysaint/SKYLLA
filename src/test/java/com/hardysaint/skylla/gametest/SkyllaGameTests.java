@@ -47,6 +47,7 @@ import com.hardysaint.skylla.rune.RuneCatalog;
 import com.hardysaint.skylla.rune.RuneCategories;
 import com.hardysaint.skylla.rune.RuneFamily;
 import com.hardysaint.skylla.rune.RuneLevelSpec;
+import com.hardysaint.skylla.rune.RuneTierCurve;
 import com.hardysaint.skylla.rune.RuneLoadout;
 import com.hardysaint.skylla.rune.RuneMechanic;
 import com.hardysaint.skylla.rune.RuneDefinition;
@@ -3851,13 +3852,17 @@ public final class SkyllaGameTests {
                 "Zero salvage% yields 0 Resonance; tiny positive salvage% floors to 1");
 
         var clamped = com.hardysaint.skylla.rune.ascension.AscensionRules.clamped(
-                true, -5, 9_999_999, 0, 999, -10L, 400);
+                true, -5, 9_999_999, 99_999_999, -7, 0, 0, 999, -10L, 400);
         FriendlyByteBuf buf = new FriendlyByteBuf(Unpooled.buffer());
         try {
             clamped.encode(buf);
             var wire = com.hardysaint.skylla.rune.ascension.AscensionRules.decode(buf);
             helper.assertTrue(wire.equals(clamped) && wire.relicResonanceBase() == 0
-                            && wire.transcendentResonanceBase() == 1_000_000 && wire.familyPriceDivisor() == 1
+                            && wire.transcendentResonanceBase() == 1_000_000
+                            && wire.ascendantResonanceBase() == 5_000_000
+                            && wire.sovereignResonanceBase() == 0
+                            && wire.eternalResonanceBase() == 0
+                            && wire.familyPriceDivisor() == 1
                             && wire.coinPercentOfPrereq() == 500 && wire.minCoins() == 0L
                             && wire.chestResonancePercent() == 100,
                     "AscensionRules clamping / wire roundtrip mismatch: " + wire);
