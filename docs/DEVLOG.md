@@ -1342,3 +1342,63 @@ Aegis (absorb up *and* cooldown down), and Renewal (descending lockout).
   sealed runes, and datapacks keep working without migration.
 - Store copy regenerated for both CurseForge and Modrinth (`sync_release_platforms.py --all`), distinct from the
   GitHub release body by construction.
+
+## Milestone 16 — v0.3.2: Whole-Line Forge Support (47.x) (2026-12-06)
+
+**Goal:** "make mod support all forge 1.20.1 versions, not only 47.4.27 but also all other."
+
+### 1. What actually restricted loading
+
+Only one thing: `forge_version_range=[47.4.27,)` in `gradle.properties`, which `mods.toml` interpolates into the
+Forge dependency's `versionRange`. Everything at or above 47.4.27 loaded; every earlier 1.20.1 build (47.0.0 …
+47.4.26) was refused by Forge at dependency resolution. The **loader** range (`loaderVersion="[47,)"`) was
+already permissive, and the Minecraft range (`[1.20.1,1.21)`) was already correct.
+
+An API audit of `net.minecraftforge.*` usage confirmed the mod touches nothing newer than 47.0.0 ships: FML
+lifecycle, `NetworkRegistry.ChannelBuilder` / `SimpleChannel`, the event bus (`TickEvent`, `LivingDamageEvent`,
+`AttachCapabilitiesEvent`, `RegisterCommandsEvent`, `OnDatapackSyncEvent`, `BuildCreativeModeTabContentsEvent`),
+registries, capabilities, `ForgeConfigSpec`, global loot modifiers, and the client overlay/keymapping events. So
+the fix is a declaration change, not a refactor.
+
+### 2. The change
+
+| Key | Before | After |
+| :--- | :--- | :--- |
+| `forge_version` (build/test toolchain) | `47.4.27` | `47.4.29` (newest 1.20.1 release) |
+| `forge_version_range` (shipped dependency) | `[47.4.27,)` | **`[47,)`** |
+| `minecraft_version_range` | `[1.20.1,1.21)` | unchanged |
+
+Building on the newest build while declaring the widest range is deliberate: the compiler checks the newest API
+surface, and the runtime promise covers the line. The `-Pforge_version=` override makes any build reproducible.
+
+### 3. Making "supports all 47.x" a tested claim
+
+A declaration alone is a promise. `build.yml` gains a second job,
+**`Compat · oldest 1.20.1 Forge (47.0.0)`**, that:
+
+1. runs `./gradlew build -Pforge_version=47.0.0`,
+2. boots a **dedicated server** on 47.0.0 with that jar and runs the full **85-test** GameTest suite,
+3. uploads `compat-build.log` / `compat-gametest.log` as an artifact on failure.
+
+It runs in parallel with the main job on every push and PR. If a future change reaches for an API added after
+47.0.0, this job fails before a jar is published — the range then gets renegotiated deliberately instead of
+silently breaking old servers.
+
+### 4. Guards and copy
+
+- `tools/check_static.py` fails if `forge_version_range` ≠ `[47,)`, if `forge_version` leaves the 47.x line, if
+  `minecraft_version_range` widens past the tested `[1.20.1,1.21)`, or if `mods.toml` stops interpolating
+  `${forge_version_range}`. Verified by temporarily reverting to `[47.4.27,)` — caught and exited non-zero.
+- ForgeGradle CI cache keys now hash `gradle.properties`, so a toolchain bump can't reuse a stale cache.
+- 37 generated store files, `README.md`, `docs/RELEASING.md` (new "Forge compatibility contract" section),
+  `docs/CURSEFORGE.md`, and `store/README.md` updated. Store upload sheets now instruct leaving the Forge
+  version dropdown empty ("all") and list the dependency as `>= 47` with built/tested builds spelled out.
+
+### Notes
+
+- **No protocol bump.** No packet, field, or payload changed, so protocol stays **`9`** and 0.3.1 ↔ 0.3.2 remain
+  wire-compatible. Bumping to `10` purely because the version string changed would have needlessly broken
+  mixed-version servers — the release notes were corrected mid-draft for this reason.
+- No gameplay, data, or config changes; profiles (schema 3), sealed runes (schema 2), and both TOMLs carry over.
+- Historical release notes and store changelogs keep their original `47.4.27+` wording — only the *current*
+  requirement was rewritten. Rewriting published changelogs would have been revisionist.

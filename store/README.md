@@ -3,7 +3,7 @@
 Everything needed to publish SKYLLA, kept in one place so a release never means hunting through folders.
 
 **Latest release:** [`v0.3.0` — Constellation Ascension](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.0) ·
-Minecraft `1.20.1` · Forge `47.4.27+` · Java `17` · required on client **and** server.
+Minecraft `1.20.1` · Forge `47.x` — any 1.20.1 build, 47.0.0 through 47.4.29 · Java `17` · required on client **and** server.
 
 | I want to… | Go here |
 | :--- | :--- |

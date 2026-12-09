@@ -115,6 +115,32 @@ def main() -> int:
                 if imp.startswith("com.hardysaint.skylla.") and imp not in internal:
                     errors.append(f"{path}: unresolved internal import {imp}")
 
+    # v0.3.2: the jar must load on every 1.20.1 Forge build (47.x). Guard the declaration and the build
+    # toolchain together, so a future bump cannot silently narrow the supported range again.
+    props_path = pathlib.Path("gradle.properties")
+    if props_path.exists():
+        props = {}
+        for raw in props_path.read_text(encoding="utf-8").splitlines():
+            line = raw.strip()
+            if line and not line.startswith("#") and "=" in line:
+                key, _, value = line.partition("=")
+                props[key.strip()] = value.strip()
+        declared = props.get("forge_version_range", "")
+        if declared != "[47,)":
+            errors.append(
+                f"gradle.properties: forge_version_range must be [47,) so every 1.20.1 Forge build loads "
+                f"the jar, found {declared!r}")
+        toolchain = props.get("forge_version", "")
+        if not toolchain.startswith("47."):
+            errors.append(f"gradle.properties: forge_version must stay on the 47.x line for 1.20.1, got {toolchain!r}")
+        if props.get("minecraft_version_range") != "[1.20.1,1.21)":
+            errors.append(
+                "gradle.properties: minecraft_version_range must be [1.20.1,1.21); nothing is tested on other "
+                f"Minecraft versions, found {props.get('minecraft_version_range')!r}")
+    mods_toml = pathlib.Path("src/main/resources/META-INF/mods.toml")
+    if mods_toml.exists() and "${forge_version_range}" not in mods_toml.read_text(encoding="utf-8"):
+        errors.append("mods.toml: forge dependency must use ${forge_version_range} (do not hardcode a build)")
+
     lang_path = pathlib.Path("src/main/resources/assets/skylla/lang/en_us.json")
     if lang_path.exists():
         lang = json.loads(lang_path.read_text(encoding="utf-8"))
