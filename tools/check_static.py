@@ -133,6 +133,33 @@ def main() -> int:
         toolchain = props.get("forge_version", "")
         if not toolchain.startswith("47."):
             errors.append(f"gradle.properties: forge_version must stay on the 47.x line for 1.20.1, got {toolchain!r}")
+        # Second loader target: NeoForge's 1.20.1 line stopped at 47.1.106, so the NeoForge jar must be
+        # built against exactly that and its declared range must be capped where NeoForge stopped.
+        neoforge = props.get("neoforge_version", "")
+        if neoforge != "47.1.106":
+            errors.append(
+                "gradle.properties: neoforge_version must be 47.1.106 — the last NeoForge build for 1.20.1; "
+                f"a newer value cannot be tested against a real NeoForge server, found {neoforge!r}")
+        range_map = {"forge": "[47,)", "neoforge": "[47.1,47.2)"}
+        build_gradle = pathlib.Path("build.gradle")
+        if build_gradle.exists():
+            bg = build_gradle.read_text(encoding="utf-8")
+            # Parse the actual assignment rather than looking for the string, otherwise widening
+            # '[47.1,47.2)' to '[47,)' still passes because the text merely contains it elsewhere.
+            neoforge_literal = re.search(r"neoforge\s*\?\s*'(\[[^']*?\))'", bg)
+            found_range = neoforge_literal.group(1) if neoforge_literal else None
+            if found_range != range_map["neoforge"]:
+                errors.append(
+                    f"build.gradle: the neoforge target must declare the Forge range {range_map['neoforge']}, "
+                    f"found {found_range!r} (NeoForge stopped at 47.1, so its jar cannot promise 47.4 APIs)")
+            if "project.forge_version_range" not in bg:
+                errors.append(
+                    "build.gradle: the forge target must use project.forge_version_range so the whole-line "
+                    "promise stays in gradle.properties")
+            if "net.neoforged:forge:" not in bg:
+                errors.append("build.gradle: missing the net.neoforged:forge dependency for the NeoForge target")
+            if "-Ploader=neoforge" not in bg:
+                errors.append("build.gradle: the NeoForge target must be selectable with -Ploader=neoforge")
         if props.get("minecraft_version_range") != "[1.20.1,1.21)":
             errors.append(
                 "gradle.properties: minecraft_version_range must be [1.20.1,1.21); nothing is tested on other "
@@ -140,6 +167,20 @@ def main() -> int:
     mods_toml = pathlib.Path("src/main/resources/META-INF/mods.toml")
     if mods_toml.exists() and "${forge_version_range}" not in mods_toml.read_text(encoding="utf-8"):
         errors.append("mods.toml: forge dependency must use ${forge_version_range} (do not hardcode a build)")
+
+    # Both loader jars must be built and boot-tested by CI, or the release would ship an unverified file.
+    build_wf = pathlib.Path(".github/workflows/build.yml")
+    if build_wf.exists():
+        wf_text = build_wf.read_text(encoding="utf-8")
+        if "-Ploader=neoforge" not in wf_text:
+            errors.append(".github/workflows/build.yml: no CI job builds the NeoForge jar (-Ploader=neoforge)")
+    release_wf = pathlib.Path(".github/workflows/release.yml")
+    if release_wf.exists():
+        rel_text = release_wf.read_text(encoding="utf-8")
+        for loader_name in ("forge", "neoforge"):
+            if f"verify_release_jar.py" not in rel_text or loader_name not in rel_text:
+                errors.append(
+                    f".github/workflows/release.yml: the {loader_name} jar is not verified/staged at release time")
 
     lang_path = pathlib.Path("src/main/resources/assets/skylla/lang/en_us.json")
     if lang_path.exists():

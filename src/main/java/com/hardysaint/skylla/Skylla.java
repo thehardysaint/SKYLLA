@@ -66,7 +66,7 @@ public final class Skylla {
         MinecraftForge.EVENT_BUS.addListener(this::onAddReloadListeners);
 
         // Double-lambda keeps SkyllaClient (and everything it touches) unloaded on dedicated servers.
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> SkyllaClient.init(modBus, ForgeCompat.modContainer(MOD_ID)));
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> SkyllaClient.init(modBus, ForgeCompat.modContainer()));
     }
 
     private void onCommonSetup(final FMLCommonSetupEvent event) {

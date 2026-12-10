@@ -18,10 +18,39 @@ def png_size(data: bytes) -> tuple[int, int]:
 CHEST_TIERS = ("worn", "runic", "arcane", "exalted", "mythical", "relic", "transcendent")
 
 
+# Each loader jar may promise a different Forge range, and neither may pin a single build.
+# NeoForge's 1.20.1 line stopped at 47.1.106, so its jar is honestly capped at [47.1,47.2).
+EXPECTED_RANGES = {
+    "forge": "[47,)",
+    "neoforge": "[47.1,47.2)",
+}
+# Builds a jar legitimately targets; none may leak into the declared dependency range.
+KNOWN_BUILD_PINS = ("47.0.", "47.1.5", "47.1.10", "47.4.2", "47.4.27", "47.4.28", "47.4.29")
+
+
+def parse_args(argv: list[str]) -> tuple[str, str, str]:
+    loader = "forge"
+    rest = []
+    i = 0
+    while i < len(argv):
+        if argv[i] == "--loader":
+            i += 1
+            if i >= len(argv):
+                raise SystemExit("--loader needs a value (forge|neoforge)")
+            loader = argv[i].lower()
+        else:
+            rest.append(argv[i])
+        i += 1
+    if len(rest) != 2:
+        raise SystemExit("Usage: verify_release_jar.py <jar_path> <version> [--loader forge|neoforge]")
+    if loader not in EXPECTED_RANGES:
+        raise SystemExit(f"Unknown loader '{loader}'; expected one of {sorted(EXPECTED_RANGES)}")
+    return rest[0], rest[1], loader
+
+
 def main() -> None:
-    if len(sys.argv) != 3:
-        raise SystemExit("Usage: verify_release_jar.py <jar_path> <version>")
-    jar_path, version = sys.argv[1], sys.argv[2]
+    jar_path, version, loader = parse_args(sys.argv[1:])
+    expected_range = EXPECTED_RANGES[loader]
 
     catalog_src = pathlib.Path("src/main/java/com/hardysaint/skylla/rune/RuneCatalog.java")
     families = sorted(set(re.findall(
@@ -45,14 +74,17 @@ def main() -> None:
         lang = json.loads(z.read("assets/skylla/lang/en_us.json").decode("utf-8"))
         assert f"Implementation-Version: {version}" in manifest, "MANIFEST Implementation-Version mismatch"
         assert f'version="{version}"' in mods, "mods.toml version mismatch"
-        # The published jar must promise the whole 1.20.1 Forge line, not just the build it was compiled on.
+        # Each jar must promise the loader line it was built for, not just the build it was compiled on.
         # This guards against the interpolation silently collapsing to a pinned `${forge_version}`.
-        assert 'versionRange="[47,)"' in mods, (
-            "mods.toml forge dependency must be versionRange=\"[47,)\" for full 1.20.1 Forge support"
+        assert f'versionRange="{expected_range}"' in mods, (
+            f"{loader} jar must declare the Forge dependency as versionRange=\"{expected_range}\", "
+            f"found something else in mods.toml"
         )
-        assert "47.4.29" not in mods.split("[[dependencies")[1], (
-            "mods.toml pins a specific 47.x build in the Forge dependency"
-        )
+        deps_block = mods.split("[[dependencies")[1]
+        for pin in KNOWN_BUILD_PINS:
+            assert pin not in deps_block, (
+                f"{loader} jar pins a specific build ('{pin}') in the declared Forge dependency range"
+            )
         assert len(lang) >= 1600, f"Expected >=1600 lang keys, got {len(lang)}"
         assert "item.skylla.sealed_rune" in lang, "Missing sealed_rune item lang key"
         assert "gui.skylla.tree.nexus" in lang, "Missing constellation tree lang key"
@@ -255,7 +287,8 @@ def main() -> None:
             for rune_ref in rune_weights:
                 assert rune_ref in rune_ids, f"Unknown rune {rune_ref} in {tier}"
 
-    print(f"Verified jar contents of {jar_path} ({len(names)} entries; 360 runes, 12 categories, 10 chests, 86 rules)")
+    print(f"Verified {loader} jar {jar_path} ({len(names)} entries; 360 runes, 12 categories, 10 chests, "
+          f"86 rules; declared Forge range {expected_range})")
 
 
 if __name__ == "__main__":

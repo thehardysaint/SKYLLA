@@ -129,3 +129,56 @@ jobs:
             compat-gametest.log
           if-no-files-found: warn
           retention-days: 14
+
+  # SKYLLA ships a second jar for NeoForge. NeoForge's 1.20.1 line is Forge 47.1 forked under different
+  # coordinates (net.neoforged:forge), so the sources are shared but the dependency, the declared range
+  # and the runtime are not. Build and boot it separately: the 0.3.2 release proved that a green compile
+  # says nothing about whether a jar actually loads.
+  neoforge:
+    name: NeoForge 1.20.1 (47.1.106)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build the jar against NeoForge 47.1.106
+        run: |
+          set -o pipefail
+          ./gradlew build --no-daemon --console=plain -Ploader=neoforge 2>&1 | tee neoforge-build.log
+
+      - name: Boot a dedicated server on NeoForge with the built jar
+        run: |
+          set -o pipefail
+          ./gradlew runGameTestServer --no-daemon --console=plain \
+            -Ploader=neoforge 2>&1 | tee neoforge-gametest.log
+          python3 .github/scripts/verify_gametest_log.py neoforge-gametest.log --expected 85
+
+      - name: Publish NeoForge build report
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LOG_FILES: neoforge-build.log,neoforge-gametest.log
+        run: python3 .github/scripts/publish_check_log.py
+
+      - name: Upload NeoForge logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: skylla-neoforge-compat-${{ github.sha }}
+          path: |
+            neoforge-build.log
+            neoforge-gametest.log
+          if-no-files-found: warn
+          retention-days: 14
