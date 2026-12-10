@@ -1797,14 +1797,17 @@ release pages carry identical text.
 - **NeoForge range opened** from `[47.1,47.2)` to `[47.1,)`, moved from a literal in `build.gradle` to
   `neoforge_version_range` in `gradle.properties`. 47.1.106 stays the build (and the last NeoForge 1.20.1
   that exists); the cap only rejected the 47.1.0–47.1.105 builds that work fine.
-- **Fabric loader floor lowered** from the pinned 0.16.14 to `fabric_loader_min_version=0.15.0`, which is
-  the first loader that knows Fabric API's registry-sync packet keys. `fabric_loader_version` (0.16.14)
-  remains the CI toolchain. Fabric API stays `*`.
+- **Fabric loader floor lowered** from the pinned 0.16.14 to `fabric_loader_min_version=0.15.6` — the floor
+  Fabric API 0.92.3 itself enforces, so nothing below it can start the API the mod needs. The first attempt
+  used 0.15.0 and the new compat job booted it: Fabric API refused with `requires 0.15.6 or later`.
+  `fabric_loader_version` (0.16.14) remains the CI toolchain. Fabric API stays `*`.
 - **Audits and guards:** `verify_release_jar.py` fails a Fabric jar whose `fabricloader` names an exact
   build; `check_static.py` pins both declared ranges, the `build.gradle` interpolation and the
   `fabric.mod.json` floor key.
-- **Two boundary jobs** added to `build.yml`: NeoForge 47.1.0 and Fabric loader 0.15.0, each building and
-  booting a dedicated server, with their log names registered in `tools/gametest_counts.py`.
+- **Two boundary jobs** added to `build.yml`: NeoForge 47.1.5 and Fabric loader 0.15.6, each building and
+  booting a dedicated server, with their log names registered in `tools/gametest_counts.py`. 47.1.0 was the
+  first guess and failed on a dependency that does not exist — `maven-metadata.xml` shows 47.1.0–47.1.4 were
+  never published, so 47.1.5 is the oldest artifact the `[47.1,)` range can be tested on.
 - Release: `releases/v0.3.6/`, `CHANGELOG.md` entry, poster `docs/art/posters/v0.3.6.png` (rendered at
-  1411 KB, 360 runes / 12 categories / 373 nodes).
+  1382 KiB, 360 runes / 12 categories / 373 nodes).
 

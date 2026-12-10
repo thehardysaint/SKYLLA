@@ -319,8 +319,8 @@ RELEASES = {
         bullets=[
             "NeoForge range opens to [47.1,) — every 1.20.1 build",
             "47.1.106 stays the build, never the promise",
-            "Fabric loader floor lowered from 0.16.14 to 0.15.0",
-            "Fabric API still matched as *, no minimum build claimed",
+            "Fabric loader floor lowered from 0.16.14 to 0.15.6",
+            "Fabric API still *, matching its own 0.15.6 loader floor",
             "Jars audited against pinned builds, ranges guarded",
             "No gameplay, config or save changes; protocol 9",
         ],

@@ -180,10 +180,10 @@ def main() -> int:
         # Fabric declares a loader floor, never the build CI happens to use: pinning 0.16.14 would tell
         # every 0.15.x or 0.16.x user that the mod needs a loader they already exceed.
         fabric_min = props.get("fabric_loader_min_version", "")
-        if fabric_min != "0.15.0":
+        if fabric_min != "0.15.6":
             errors.append(
-                "gradle.properties: fabric_loader_min_version must be 0.15.0 (the first loader that knows "
-                f"Fabric API's registry-sync keys), found {fabric_min!r}")
+                "gradle.properties: fabric_loader_min_version must be 0.15.6 — the floor Fabric API 0.92.3 "
+                f"itself requires, found {fabric_min!r}")
         if props.get("fabric_loader_version") == fabric_min:
             errors.append(
                 "gradle.properties: fabric_loader_version is the CI toolchain; keep it above the declared "

@@ -82,11 +82,10 @@ jobs:
 
   # SKYLLA declares `forge_version_range=[47,)`, i.e. every 1.20.1 Forge build. The main job compiles and
   # Range declarations are only worth what is tested. v0.3.6 opened the NeoForge range to [47.1,) and
-  # lowered the Fabric loader floor to 0.15.0, so both are exercised here: the oldest NeoForge 1.20.1
-  # build, and the oldest Fabric loader the jar claims to run on. Until these jobs are green in a released
-  # run, the release notes say so instead of implying the boundary was booted.
+  # lowered the Fabric loader floor to 0.15.6 (Fabric API 0.92.3's own floor), so both are exercised here:
+  # 47.1.5 — the oldest NeoForge 1.20.1 artifact that exists on maven.neoforged.net — and loader 0.15.6.
   oldest-neoforge:
-    name: Compat · oldest NeoForge 1.20.1 (47.1.0)
+    name: Compat · oldest NeoForge 1.20.1 (47.1.5)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -104,28 +103,22 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: List published NeoForge 1.20.1 builds
-        # The declared floor must be a build that exists: 47.1.0 resolves to nothing on
-        # maven.neoforged.net, so probing the metadata is how the real oldest build is found.
+      - name: Build the jar against NeoForge 47.1.5
+        # 47.1.5 is the oldest 1.20.1 artifact on maven.neoforged.net (47.1.0–47.1.4 were never
+        # published), so it is the oldest build the declared [47.1,) range can actually be tested on.
         run: |
           set -o pipefail
-          curl -sSfL https://maven.neoforged.net/releases/net/neoforged/forge/maven-metadata.xml \
-            | grep -o '<version>1\.20\.1-[^<]*</version>' | tee neoforge-4710-build.log | head -8
+          ./gradlew build --no-daemon --console=plain -Ploader=neoforge -Pneoforge_version=47.1.5 \
+            2>&1 | tee neoforge-4710-build.log
 
-      - name: Build the jar against the oldest NeoForge 1.20.1 build
-        run: |
-          set -o pipefail
-          ./gradlew build --no-daemon --console=plain -Ploader=neoforge -Pneoforge_version=47.1.0 \
-            2>&1 | tee -a neoforge-4710-build.log
-
-      - name: Boot a dedicated NeoForge server on 47.1.0
+      - name: Boot a dedicated NeoForge server on 47.1.5
         run: |
           set -o pipefail
           ./gradlew runGameTestServer --no-daemon --console=plain \
-            -Ploader=neoforge -Pneoforge_version=47.1.0 2>&1 | tee neoforge-4710-gametest.log
+            -Ploader=neoforge -Pneoforge_version=47.1.5 2>&1 | tee neoforge-4710-gametest.log
           python3 .github/scripts/verify_gametest_log.py neoforge-4710-gametest.log --expected 85
 
-      - name: Publish NeoForge 47.1.0 report
+      - name: Publish NeoForge 47.1.5 report
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -133,7 +126,7 @@ jobs:
         run: python3 .github/scripts/publish_check_log.py
 
   oldest-fabric-loader:
-    name: Compat · oldest Fabric loader (0.15.0)
+    name: Compat · oldest Fabric loader (0.15.6)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -151,20 +144,22 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build the jar with Fabric loader 0.15.0
+      - name: Build the jar with Fabric loader 0.15.6
+        # 0.15.6 is Fabric API 0.92.3's own floor: a lower loader cannot start the API the mod depends on,
+        # so testing below it would test a combination that is not offered.
         run: |
           set -o pipefail
-          ./gradlew build --no-daemon --console=plain -Ploader=fabric -Pfabric_loader_version=0.15.0 \
+          ./gradlew build --no-daemon --console=plain -Ploader=fabric -Pfabric_loader_version=0.15.6 \
             2>&1 | tee fabric-0150-build.log
 
-      - name: Boot a dedicated Fabric server on loader 0.15.0
+      - name: Boot a dedicated Fabric server on loader 0.15.6
         run: |
           set -o pipefail
           ./gradlew runGametest --no-daemon --console=plain \
-            -Ploader=fabric -Pfabric_loader_version=0.15.0 2>&1 | tee fabric-0150-gametest.log
+            -Ploader=fabric -Pfabric_loader_version=0.15.6 2>&1 | tee fabric-0150-gametest.log
           python3 .github/scripts/verify_gametest_log.py fabric-0150-gametest.log --expected 75
 
-      - name: Publish Fabric 0.15.0 report
+      - name: Publish Fabric 0.15.6 report
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

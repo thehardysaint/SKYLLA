@@ -38,20 +38,22 @@ strong { color: #f4f6ff; }
 .version > summary { cursor: pointer; font-size: 15px; color: #cdd6f4; padding: 12px 0; }
 .version > summary::marker { color: #4a5680; }
 .meta { color: #6f7a96; font-size: 12px; }
-</style></head><body><header class="bar"><b>SKYLLA</b><span>store copy preview · curseforge</span><nav><a href="curseforge.html" class="on">CurseForge</a><a href="modrinth.html">Modrinth</a><a href="https://github.com/thehardysaint/SKYLLA/releases">GitHub</a></nav></header><div class="wrap"><div class="panel"><h1>SKYLLA — curseforge changelogs</h1><p class="meta">Rendered from <code>store/curseforge/&lt;version&gt;-changelog.md</code>. Copy the Markdown, not this page.</p></div><div class="chips"><a href="#v0.3.6">0.3.6</a><a href="#v0.3.5">0.3.5</a><a href="#v0.3.4">0.3.4</a><a href="#v0.3.3">0.3.3</a><a href="#v0.3.2">0.3.2</a><a href="#v0.3.1">0.3.1</a><a href="#v0.3.0">0.3.0</a><a href="#v0.2.5">0.2.5</a><a href="#v0.2.4">0.2.4</a><a href="#v0.2.3">0.2.3</a><a href="#v0.2.2">0.2.2</a><a href="#v0.2.1">0.2.1</a><a href="#v0.2.0">0.2.0</a><a href="#v0.1.1">0.1.1</a><a href="#v0.1.0">0.1.0</a><a href="#v0.0.3">0.0.3</a><a href="#v0.0.2">0.0.2</a><a href="#v0.0.1">0.0.1</a></div><div class="version" id="v0.3.6"><div class="panel"><p><strong>SKYLLA 0.3.6</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · NeoForge 47.1.x · Fabric 0.15.0+ + Fabric API · Java 17 · Client &amp; Server · 2026-12-10</p>
+</style></head><body><header class="bar"><b>SKYLLA</b><span>store copy preview · curseforge</span><nav><a href="curseforge.html" class="on">CurseForge</a><a href="modrinth.html">Modrinth</a><a href="https://github.com/thehardysaint/SKYLLA/releases">GitHub</a></nav></header><div class="wrap"><div class="panel"><h1>SKYLLA — curseforge changelogs</h1><p class="meta">Rendered from <code>store/curseforge/&lt;version&gt;-changelog.md</code>. Copy the Markdown, not this page.</p></div><div class="chips"><a href="#v0.3.6">0.3.6</a><a href="#v0.3.5">0.3.5</a><a href="#v0.3.4">0.3.4</a><a href="#v0.3.3">0.3.3</a><a href="#v0.3.2">0.3.2</a><a href="#v0.3.1">0.3.1</a><a href="#v0.3.0">0.3.0</a><a href="#v0.2.5">0.2.5</a><a href="#v0.2.4">0.2.4</a><a href="#v0.2.3">0.2.3</a><a href="#v0.2.2">0.2.2</a><a href="#v0.2.1">0.2.1</a><a href="#v0.2.0">0.2.0</a><a href="#v0.1.1">0.1.1</a><a href="#v0.1.0">0.1.0</a><a href="#v0.0.3">0.0.3</a><a href="#v0.0.2">0.0.2</a><a href="#v0.0.1">0.0.1</a></div><div class="version" id="v0.3.6"><div class="panel"><p><strong>SKYLLA 0.3.6</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · NeoForge 47.1.x · Fabric 0.15.6+ + Fabric API · Java 17 · Client &amp; Server · 2026-12-10</p>
 <p>A loader-range hotfix. The NeoForge jar rejected every 1.20.1 NeoForge build older than 47.1.106, and the Fabric jar advertised the exact loader build it was compiled on (0.16.14) as its minimum, so 0.15.x and early 0.16.x users were told their loader was too old. Neither was true — both were declarations narrower than the code.</p>
 <p><strong>✦ Fixed</strong></p>
 <ul>
 <li>Open the NeoForge Forge range from <code>[47.1,47.2)</code> to <strong><code>[47.1,)</code></strong>: every NeoForge 1.20.1 build loads the jar, and the 47.4 line NeoForge never shipped is still rejected. 47.1.106 stays the build CI compiles and boots against; it is no longer the floor. The range now lives in <code>neoforge_version_range</code> in <code>gradle.properties</code> instead of being hardcoded in <code>build.gradle</code>.</li>
-<li>Lower the Fabric loader floor from <strong>0.16.14</strong> to <strong><code>0.15.0</code></strong> in <code>fabric.mod.json</code>. The jar declares a floor, not the build CI uses; 0.15.0 is the first loader that knows Fabric API's registry-sync packet keys, which the port's networking depends on. Fabric API stays <code>*</code> — no minimum API build was ever claimed.</li>
+<li>Lower the Fabric loader floor from <strong>0.16.14</strong> to <strong><code>0.15.6</code></strong> in <code>fabric.mod.json</code>. The jar declares a floor, not the build CI uses, and 0.15.6 is the real boundary: Fabric API 0.92.3 (+1.20.1) itself requires loader 0.15.6 or newer, so a lower floor would promise a combination that cannot start. Fabric API stays <code>*</code> — no minimum API build was ever claimed.</li>
 <li>Audit the Fabric jar for a pinned loader instead of trusting the metadata: <code>verify_release_jar.py</code> now fails if <code>fabricloader</code> names 0.16.14 (or any exact build) rather than a floor.</li>
 <li>Add static guards for both ranges, so a future edit cannot quietly re-narrow either one: <code>neoforge_version_range</code> must stay <code>[47.1,)</code>, <code>build.gradle</code> must interpolate it, and <code>fabric.mod.json</code> must use the floor key rather than the toolchain key.</li>
+<li>Add two CI jobs that boot the new boundaries instead of assuming them: <strong>Compat · oldest NeoForge 1.20.1 (47.1.5)</strong> builds and runs the full Forge suite on the oldest NeoForge 1.20.1 artifact that exists on <code>maven.neoforged.net</code> (47.1.0–47.1.4 were never published), and <strong>Compat · oldest Fabric loader (0.15.6)</strong> builds and boots a Fabric server on Fabric API's own loader floor.</li>
 </ul>
 <hr>
 <p><strong>✦ Notes</strong></p>
 <ul>
 <li>No code, gameplay, config or save changes: same 360 runes, 373 tree nodes, 85 GameTests. Network protocol stays <strong><code>9</code></strong>, profile schema <code>3</code>, sealed rune schema <code>2</code>. Configs, worlds and datapacks carry over untouched.</li>
-<li>The Forge jar is unchanged. The NeoForge jar runs on any NeoForge 1.20.1 build it previously rejected for being too old.</li>
+<li>The Forge jar is unchanged. The NeoForge jar runs on any NeoForge 1.20.1 build it previously rejected for being too old, and the Fabric jar accepts any loader from 0.15.0 up.</li>
+<li><strong>Known limitation:</strong> NeoForge 47.1.5 and Fabric loader 0.15.6 are the oldest builds the new ranges can be tested on, exercised by the two compat jobs above. NeoForge 47.1.106 and Fabric 0.16.14 remain the builds every published jar has been booted on; if a compat job fails, the range is the thing to renegotiate, not the code.</li>
 <li>Install one jar for your loader, and delete any older SKYLLA jar from <code>mods/</code> first.</li>
 </ul>
 <hr>
@@ -59,7 +61,7 @@ strong { color: #f4f6ff; }
 <ul>
 <li><strong>Forge:</strong> <code>skylla-0.3.6-forge-1.20.1.jar</code> — <code>[47,)</code>, every 1.20.1 Forge build; built against 47.4.29.</li>
 <li><strong>NeoForge:</strong> <code>skylla-0.3.6-neoforge-1.20.1.jar</code> — <code>[47.1,)</code>, every NeoForge 1.20.1 build; built against 47.1.106.</li>
-<li><strong>Fabric:</strong> <code>skylla-0.3.6-fabric-1.20.1.jar</code> — Minecraft <code>~1.20.1</code>, Fabric Loader 0.15.0 or newer, Fabric API 0.92.3 on 1.20.1.</li>
+<li><strong>Fabric:</strong> <code>skylla-0.3.6-fabric-1.20.1.jar</code> — Minecraft <code>~1.20.1</code>, Fabric Loader 0.15.6 or newer, Fabric API 0.92.3 on 1.20.1.</li>
 </ul>
 <hr>
 <p><strong>Links</strong></p>
@@ -69,7 +71,7 @@ strong { color: #f4f6ff; }
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul></div></div><div class="version" id="v0.3.5"><div class="panel"><p><strong>SKYLLA 0.3.5</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · NeoForge 47.1.x · Fabric 0.15.0+ + Fabric API · Java 17 · Client &amp; Server · 2026-12-10</p>
+</ul></div></div><div class="version" id="v0.3.5"><div class="panel"><p><strong>SKYLLA 0.3.5</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · NeoForge 47.1.x · Fabric 0.15.6+ + Fabric API · Java 17 · Client &amp; Server · 2026-12-10</p>
 <p>A Fabric parity hotfix. In v0.3.4 the Fabric jar was not running the mod it claimed to: <code>/skylla</code> did not exist, and every config value written under a TOML table was parsed and then discarded, so a Fabric server ran on defaults regardless of its config. Both are fixed and now covered by tests, and the per-hit path lost a shared lock.</p>
 <p><strong>✦ Fixed</strong></p>
 <ul>
@@ -111,7 +113,7 @@ strong { color: #f4f6ff; }
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul></div></div><div class="version" id="v0.3.4"><div class="panel"><p><strong>SKYLLA 0.3.4</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · NeoForge 47.1.x · Fabric 0.15.0+ + Fabric API · Java 17 · Client &amp; Server · 2026-12-10</p>
+</ul></div></div><div class="version" id="v0.3.4"><div class="panel"><p><strong>SKYLLA 0.3.4</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · NeoForge 47.1.x · Fabric 0.15.6+ + Fabric API · Java 17 · Client &amp; Server · 2026-12-10</p>
 <p>SKYLLA now ships three jars — Forge, NeoForge and Fabric. Each is built and booted on a real dedicated server in its own CI job before it is published. Fabric is a genuine port, not a repackaged Forge jar.</p>
 <hr>
 <p><strong>✦ Fabric</strong></p>

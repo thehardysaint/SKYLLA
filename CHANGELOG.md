@@ -9,7 +9,7 @@ Each entry lists what changed in that release; the linked note has the full deta
 Loader-range hotfix. The NeoForge jar rejected every NeoForge 1.20.1 build older than 47.1.106, and the Fabric jar declared the build CI used as its loader minimum.
 
 - Open the NeoForge Forge range to `[47.1,)`, so every NeoForge 1.20.1 build loads the jar; 47.1.106 stays the build, not the floor.
-- Lower the Fabric loader floor from 0.16.14 to `0.15.0`, the first loader that knows the Fabric API packet keys the port uses.
+- Lower the Fabric loader floor from 0.16.14 to `0.15.6`, Fabric API 0.92.3's own minimum.
 - Fail the Fabric jar audit if `fabricloader` pins an exact build, and guard both ranges statically.
 - No code, gameplay, config or save changes; protocol stays `9`.
 
