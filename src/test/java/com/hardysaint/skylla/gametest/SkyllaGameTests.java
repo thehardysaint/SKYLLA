@@ -38,6 +38,7 @@ import com.hardysaint.skylla.economy.SaleResult;
 import com.hardysaint.skylla.economy.SaleSummary;
 import com.hardysaint.skylla.economy.SellConfirmationPolicy;
 import com.hardysaint.skylla.event.CombatEventHandler;
+import com.hardysaint.skylla.event.CombatRules;
 import com.hardysaint.skylla.network.packet.C2SOpenChestPacket;
 import com.hardysaint.skylla.network.packet.C2SPurchaseRunePacket;
 import com.hardysaint.skylla.network.packet.C2SSellItemsPacket;
