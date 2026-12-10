@@ -213,6 +213,25 @@ jobs:
           set -o pipefail
           ./gradlew build --no-daemon --console=plain -Ploader=fabric 2>&1 | tee fabric-build.log
 
+      - name: Verify the Fabric jar is actually a Fabric mod
+        run: |
+          # A jar with no fabric.mod.json is not a mod: Fabric ignores it and every entrypoint is dead.
+          # That exact bug shipped once, so it is now a build gate rather than something a log has to reveal.
+          jar=$(ls build/libs/skylla-*-fabric-*.jar | head -1)
+          echo "checking $jar"
+          unzip -l "$jar" | tee jar-contents.txt
+          for entry in fabric.mod.json skylla.accesswidener com/hardysaint/skylla/SkyllaFabric.class; do
+            grep -q " $entry$" jar-contents.txt || { echo "::error::$jar is missing $entry"; exit 1; }
+          done
+          unzip -p "$jar" fabric.mod.json | python3 -c "
+          import json, sys
+          mod = json.load(sys.stdin)
+          assert mod['schemaVersion'] == 1, 'schemaVersion'
+          assert 'com.hardysaint.skylla.SkyllaFabric' in mod['entrypoints']['main'], 'main entrypoint'
+          assert mod['entrypoints'].get('fabric-gametest'), 'gametest entrypoint'
+          print('fabric.mod.json ok:', mod['id'], mod['version'])
+          "
+
       - name: Boot a dedicated Fabric server with the built jar
         run: |
           set -o pipefail
@@ -237,5 +256,6 @@ jobs:
           path: |
             fabric-build.log
             fabric-gametest.log
+            jar-contents.txt
           if-no-files-found: warn
           retention-days: 14

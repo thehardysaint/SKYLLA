@@ -115,6 +115,10 @@ if (fabric) {
     // ---------------------------------------------------------------------------------------------
     // Fabric target (Fabric Loom)
     // ---------------------------------------------------------------------------------------------
+    // Loader metadata is a resource, not a source: without this the jar carries no fabric.mod.json and
+    // Fabric refuses to treat SKYLLA as a mod at all. The access widener must ship in the jar too.
+    sourceSets.main.resources.srcDir 'src/fabric/resources'
+
     loom {
         accessWidenerPath = file('src/fabric/resources/skylla.accesswidener')
 
