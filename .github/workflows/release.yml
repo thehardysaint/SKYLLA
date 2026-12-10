@@ -159,12 +159,20 @@ jobs:
               exit 1
             fi
             # Audits metadata/version and the declared loader range each jar actually ships.
-            python3 tools/verify_release_jar.py "build/libs/$JAR" "${{ steps.meta.outputs.version }}" --loader "$LOADER"
+            # The step's stdout is not part of the published build report, so a failure here is surfaced as
+            # a check-run annotation -- otherwise the only signal is "exit code 1".
+            if ! python3 tools/verify_release_jar.py "build/libs/$JAR" "${{ steps.meta.outputs.version }}" --loader "$LOADER" 2> verify.err; then
+              tail -5 verify.err | sed 's/^/::error::verify '"$LOADER"': /'
+              exit 1
+            fi
             cp "build/libs/$JAR" "out/$JAR"
             sha256sum "out/$JAR" > "out/$JAR.sha256"
           done
           TAG="${{ steps.meta.outputs.tag }}"
-          python3 tools/sync_release_art.py --tags "$TAG" --render-missing --update-notes-files
+          if ! python3 tools/sync_release_art.py --tags "$TAG" --render-missing --update-notes-files 2> art.err; then
+            tail -5 art.err | sed 's/^/::error::sync_release_art: /'
+            exit 1
+          fi
           cp "releases/${TAG}/constellation.png" "out/skylla-${TAG}-constellation.png"
 
       - name: Publish GitHub Release
