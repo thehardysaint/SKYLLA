@@ -45,21 +45,32 @@ MODRINTH_URL = f"https://modrinth.com/mod/skylla"
 CURSEFORGE_URL = f"https://www.curseforge.com/minecraft/mc-mods/skylla"
 
 DISPLAY_NAMES = {
-    "Highlights": "Highlights",
-    "Changes": "What changed",
-    "Fixed": "Fixes",
-    "⚠ BREAKING CHANGES": "⚠ Breaking changes",
+    "Added": "Added",
+    "Changed": "Changed",
+    "Fixed": "Fixed",
+    "Removed": "Removed",
+    "Optimized": "Optimized",
+    "⚠ Breaking changes": "⚠ Breaking changes",
     "Breaking changes": "⚠ Breaking changes",
-    "Verification": "How this build was tested",
+    "Downloads": "Downloads",
+    "Download": "Downloads",
     "Notes": "Notes",
-    "Not Yet Included": "Not in this build yet",
     "Upgrading": "Installing & upgrading",
+    "Verification": "How this build was tested",
 }
 
 IMAGE_RE = re.compile(r"^\s*!\[")
 TABLE_DIVIDER_RE = re.compile(r"^\|[\s:|-]+\|?\s*$")
 HEADING_RE = re.compile(r"^(#{2,4})\s+(.*)$")
-TITLE_RE = re.compile(r"^##\s+\[(?P<version>[0-9][^\]]*)\]\((?P<compare>[^)]+)\)\s*\((?P<date>[0-9-]+)\)")
+# Current heading: `## [0.3.5] - 2026-12-10`. Every release from 0.3.5 onwards uses it.
+TITLE_RE = re.compile(
+    r"^##\s+\[(?P<version>[0-9][^\]]*)\]\s*[-–—]\s*(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2})\s*$"
+)
+# Historical heading (0.0.1 – 0.3.4): `## [0.3.4 · Third Loader](compare) (2026-12-06)`.
+LEGACY_TITLE_RE = re.compile(
+    r"^##\s+\[(?P<version>[0-9][^\]]*)\](?:\((?P<compare>[^)]+)\))?\s*\((?P<date>[0-9-]+)\)"
+)
+STATUS_RE = re.compile(r"^\s*(?:Production release|Pre-release)\.\s*$")
 
 
 # --------------------------------------------------------------------------------------- parsing
@@ -80,7 +91,7 @@ def parse(text: str) -> tuple[dict, list[tuple[int, str, list[str]]]]:
     Blocks are (level, title, lines) where level is 2 for a `###` section and 3 for a `####` subsection.
     Content before the first heading is attached to a synthetic block titled "".
     """
-    meta: dict = {"version": "", "date": "", "compare": "", "intro": []}
+    meta: dict = {"version": "", "date": "", "compare": "", "intro": [], "status": ""}
     blocks: list[tuple[int, str, list[str]]] = []
     current: tuple[int, str, list[str]] | None = None
     seen_heading = False
@@ -89,11 +100,11 @@ def parse(text: str) -> tuple[dict, list[tuple[int, str, list[str]]]]:
         if IMAGE_RE.match(raw):
             continue
         if not seen_heading:
-            title = TITLE_RE.match(raw)
+            title = TITLE_RE.match(raw) or LEGACY_TITLE_RE.match(raw)
             if title:
-                meta["version"] = title.group("version")
+                meta["version"] = title.group("version").strip()
                 meta["date"] = title.group("date")
-                meta["compare"] = title.group("compare")
+                meta["compare"] = (title.groupdict().get("compare") or "")
                 seen_heading = True
                 continue
         heading = HEADING_RE.match(raw)
@@ -225,10 +236,32 @@ def convert_body(lines: list[str], platform: str) -> list[str]:
     return out
 
 
+# What each release actually shipped. The store header must never claim a loader that has no jar.
+LOADERS_ONLY_FORGE = "Forge 47.x (any 1.20.1 build)"
+LOADERS_FORGE_OLD = "Forge 47.4.27+"
+LOADERS_FORGE_NEOFORGE = "Forge 47.x (any 1.20.1 build) · NeoForge 47.1.x"
+LOADERS_ALL = "Forge 47.x (any 1.20.1 build) · NeoForge 47.1.x · Fabric 0.16.x + Fabric API"
+
+
+def _version_tuple(tag: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in tag.lstrip("v").split(".") if part.isdigit())
+
+
+def loaders_for(tag: str) -> str:
+    version = _version_tuple(tag)
+    if version < (0, 3, 2):
+        return LOADERS_FORGE_OLD
+    if version < (0, 3, 3):
+        return LOADERS_ONLY_FORGE
+    if version < (0, 3, 4):
+        return LOADERS_FORGE_NEOFORGE
+    return LOADERS_ALL
+
+
 def store_header(meta: dict, tag: str) -> list[str]:
     version = tag.lstrip("v")
     name = f"{MOD_NAME} {version}"
-    line = f"**{name}** · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client & Server"
+    line = f"**{name}** · Minecraft 1.20.1 · {loaders_for(tag)} · Java 17 · Client & Server"
     if meta.get("date"):
         line += f" · {meta['date']}"
     return [line, ""]
@@ -238,20 +271,22 @@ def render_store_changelog(tag: str, platform: str) -> str:
     meta, blocks = parse(read_notes(tag))
     out = store_header(meta, tag)
 
-    intro = [line for line in meta["intro"]]
+    intro = list(meta["intro"])
     while intro and not intro[0].strip():
         intro.pop(0)
+    while intro and not intro[-1].strip():
+        intro.pop()
     if intro:
         out.extend(convert_body(intro, platform))
         out.append("")
 
     for index, (level, title, lines) in enumerate(blocks):
         body, footer = split_trailing_footer(lines)
-        if title in {"Upgrading", "Verification"}:
+        if title in {"Upgrading", "Verification", "Downloads"}:
             # Both are re-issued at the end in store-friendly form.
             continue
         display = DISPLAY_NAMES.get(title, title)
-        body = convert_body(body, platform)
+        body = convert_body(_strip_status(body), platform)
         if not body:
             continue
         if level == 2:
@@ -263,6 +298,12 @@ def render_store_changelog(tag: str, platform: str) -> str:
             out.append(f"**{display}**")
         out.append("")
         out.extend(body)
+        out.append("")
+
+    downloads = _section_lines(blocks, "Downloads")
+    if downloads:
+        out.extend(["---", "", "**Downloads**", ""])
+        out.extend(downloads)
         out.append("")
 
     upgrading = _section_lines(blocks, "Upgrading")
@@ -281,27 +322,50 @@ def render_store_changelog(tag: str, platform: str) -> str:
     return "\n".join(out).rstrip("\n") + "\n"
 
 
+def _strip_status(lines: list[str]) -> list[str]:
+    """Drop the trailing `Production release.` / `Pre-release.` sign-off.
+
+    It exists so a GitHub release states its own status, but a store version already has a release
+    type, so repeating it between the downloads and the links block only reads as stray text.
+    """
+    return [line for line in lines if not STATUS_RE.match(line)]
+
+
 def _section_lines(blocks, name: str) -> list[str]:
     for _level, title, lines in blocks:
         if title == name:
             body, _ = split_trailing_footer(lines)
-            return convert_body(body, "store")
+            return convert_body(_strip_status(body), "store")
     return []
 
 
-# v0.3.3 onwards ships one jar per loader. Keep the list here so every generated surface (footers,
-# links table, upload sheets) stays in step; a stale single-jar name would point users at a file
-# that no longer exists.
-LOADER_JARS = ("forge", "neoforge", "fabric")
+# One jar per loader since 0.3.3 (two since 0.3.3, three since 0.3.4). Keep the list here so every
+# generated surface (links table, upload sheets) stays in step; a stale jar name would point users at
+# a download that does not exist. History is 0.0.1–0.3.2 forge only, 0.3.3 forge+neoforge.
 LOADER_LABELS = {
     "forge": "Forge 47.x (any 1.20.1 build)",
     "neoforge": "NeoForge 47.1.x (1.20.1)",
     "fabric": "Fabric Loader 0.16.x + Fabric API (1.20.1)",
 }
+LOADER_TITLES = {"forge": "Forge", "neoforge": "NeoForge", "fabric": "Fabric"}
+LOADER_RANGES = {
+    "forge": "`[47,)` — any 1.20.1 Forge build",
+    "neoforge": "`[47.1,47.2)` — NeoForge stopped at 47.1.106",
+    "fabric": "Minecraft `~1.20.1`; needs Fabric Loader 0.16.x + Fabric API",
+}
+
+
+def loaders_for_version(version: str) -> tuple[str, ...]:
+    parsed = _version_tuple(f"v{version}")
+    if parsed < (0, 3, 3):
+        return ("forge",)
+    if parsed < (0, 3, 4):
+        return ("forge", "neoforge")
+    return ("forge", "neoforge", "fabric")
 
 
 def jar_names(version: str) -> list[str]:
-    return [f"skylla-{version}-{loader}-1.20.1.jar" for loader in LOADER_JARS]
+    return [f"skylla-{version}-{loader}-1.20.1.jar" for loader in loaders_for_version(version)]
 
 
 def primary_jar(version: str) -> str:
@@ -626,14 +690,8 @@ def render_preview_index() -> str:
 
 
 def _release_title(tag: str) -> str:
-    meta, blocks = parse(read_notes(tag))
-    for _level, title, _lines in blocks:
-        if title in {"Highlights", "What's New"}:
-            break
-    head = read_notes(tag).split("\n")[0]
-    match = re.match(r"##\s+\[[0-9.]+(?P<rest>[^\]]*)\]", head)
-    suffix = (match.group("rest") if match else "").strip(" ·—-").strip()
-    return f"{MOD_NAME} {tag.lstrip('v')}" + (f" — {suffix}" if suffix else "")
+    """`SKYLLA 0.3.5`. The heading carries the version and date only, so there is no codename to quote."""
+    return f"{MOD_NAME} {tag.lstrip('v')}"
 
 
 def render_upload_sheet(platform: str) -> str:
@@ -657,9 +715,10 @@ def render_upload_sheet(platform: str) -> str:
         "",
         "| Loader | File | Declared range |",
         "| :--- | :--- | :--- |",
-        f"| Forge | `{jar_names(version)[0]}` | `[47,)` — any 1.20.1 Forge build |",
-        f"| NeoForge | `{jar_names(version)[1]}` | `[47.1,47.2)` — NeoForge stopped at 47.1.106 |",
-        f"| Fabric | `{jar_names(version)[2]}` | Minecraft `~1.20.1`; needs Fabric Loader 0.16.x + Fabric API |",
+    ]
+    for loader, name in zip(loaders_for_version(version), jar_names(version)):
+        lines.append(f"| {LOADER_TITLES[loader]} | `{name}` | {LOADER_RANGES[loader]} |")
+    lines += [
         "",
         f"- **Download them from:** {REPO_URL}/releases/download/{tag}/<file>",
         f"- **Preview image for the file/page:** `skylla-{tag}-constellation.png` (3200×1800) on the same release.",

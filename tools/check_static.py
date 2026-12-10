@@ -693,11 +693,76 @@ def main() -> int:
         if "releases/download/" in notes.read_text(encoding="utf-8") and not poster.is_file():
             errors.append(f"{release_dir}: notes embed a poster but {poster} is missing")
 
+    # The changelog format is not decoration: the store sync parses the heading for the version and
+    # date, and the release body is generated from the file. A malformed heading silently ships a
+    # store page with no version, so check the shape here instead of discovering it after publishing.
+    for notes in sorted(pathlib.Path("releases").glob("v*/release-notes.md")):
+        errors.extend(_check_release_notes(notes))
+    changelog = pathlib.Path("CHANGELOG.md")
+    if not changelog.is_file():
+        errors.append("CHANGELOG.md: missing — every release gets a condensed entry, newest first")
+    else:
+        errors.extend(_check_changelog(changelog, sorted(pathlib.Path("releases").glob("v*/"))))
+
     if errors:
         print("\n".join(errors))
         return 1
     print(f"Static checks passed ({len(internal)} Java classes checked).")
     return 0
+
+
+NOTES_HEADING_RE = re.compile(r"^##\s+\[(?P<version>[0-9][^\]]*)\]\s+-\s+(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2})$")
+NOTES_STATUS = ("Production release.", "Pre-release.")
+
+
+def _check_release_notes(path: pathlib.Path) -> list[str]:
+    """Validate one release note against the house shape (see docs/RELEASING.md §1b)."""
+    errors: list[str] = []
+    tag = path.parent.name
+    text = path.read_text(encoding="utf-8")
+    lines = text.replace("\r\n", "\n").split("\n")
+
+    head = next((line for line in lines if line.strip()), "")
+    match = NOTES_HEADING_RE.match(head)
+    if not match:
+        errors.append(f"{path}: first line must be '## [X.Y.Z] - YYYY-MM-DD', found {head!r}")
+    elif match.group("version").strip() != tag.lstrip("v"):
+        errors.append(f"{path}: heading version {match.group('version').strip()!r} does not match {tag}")
+
+    if not any(line.startswith("### ") for line in lines):
+        errors.append(f"{path}: no '### Category' sections")
+    if not any(line.lstrip().startswith("- ") for line in lines):
+        errors.append(f"{path}: no bullets — release notes are a list of changes, not prose")
+
+    tail = [line.strip() for line in lines if line.strip()]
+    if not tail or tail[-1] not in NOTES_STATUS:
+        errors.append(
+            f"{path}: last line must be one of {list(NOTES_STATUS)}, found {tail[-1] if tail else '<empty>'!r}")
+    return errors
+
+
+def _check_changelog(path: pathlib.Path, release_dirs: list[pathlib.Path]) -> list[str]:
+    """`CHANGELOG.md` must be newest first and name every released version exactly once."""
+    errors: list[str] = []
+    text = path.read_text(encoding="utf-8")
+    versions = re.findall(r"^##\s+\[([0-9][^\]]*)\]\s+-\s+([0-9]{4}-[0-9]{2}-[0-9]{2})$", text, re.M)
+    if not versions:
+        return [f"{path}: no '## [X.Y.Z] - YYYY-MM-DD' entries"]
+    released = [d.name.lstrip("v") for d in release_dirs if (d / "release-notes.md").is_file()]
+    listed = [version.strip() for version, _date in versions]
+    for version in released:
+        if version not in listed:
+            errors.append(f"{path}: missing an entry for released version {version}")
+    for version in listed:
+        if version not in released:
+            errors.append(f"{path}: lists {version}, which has no releases/v{version}/release-notes.md")
+    if listed != sorted(listed, key=lambda v: [int(x) for x in v.split(".") if x.isdigit()], reverse=True):
+        errors.append(f"{path}: entries must run newest first")
+    for version in released:
+        entry = f"releases/v{version}/release-notes.md"
+        if entry not in text:
+            errors.append(f"{path}: entry for {version} does not link to {entry}")
+    return errors
 
 
 if __name__ == "__main__":

@@ -506,9 +506,10 @@ python3 tools/check_static.py  # JSON/PNG/atlas/package/import/client-leak/clien
   and pull request, uploading the built jar as an artifact.
 - **Releases** (`.github/workflows/release.yml`) trigger on `v*` tags (or manual dispatch), re-run static
   checks + build + GameTests, verify `mod_version`, release notes, and internal jar contents (manifest,
-  `mods.toml`, lang JSON, icons, rune atlas PNG/index UV bounds, tree sprites, core classes), and attach `skylla-<version>-forge-1.20.1.jar` plus its
-  SHA-256 checksum **and a giant 3200×1800 version-authentic constellation poster**
-  (`skylla-v<version>-constellation.png`, embedded at the top of the release notes) to the GitHub Release.
+  `mods.toml`, lang JSON, icons, rune atlas PNG/index UV bounds, tree sprites, core classes), and attach one
+  jar per loader (`skylla-<version>-{forge,neoforge,fabric}-1.20.1.jar`) **and a giant 3200×1800
+  version-authentic constellation poster** (`skylla-v<version>-constellation.png`, embedded at the top of the
+  release notes) to the GitHub Release. Jars and the poster are the whole payload — no checksum files.
 - **Release constellation posters** (`tools/render_release_trees.py`, `tools/sync_release_art.py`): each poster
   reads that tag's actual Java rune/category catalog and datapack chest odds via `git show`, ports
   `SkillTreeGraph` + `SkillTreeEdge` + `OrganicTreeLayout` (120-step relaxation for v0.3.x, 72-step for earlier eras), and composites that tag's own pixel-art
@@ -518,11 +519,13 @@ python3 tools/check_static.py  # JSON/PNG/atlas/package/import/client-leak/clien
   (`.github/workflows/release-art-backfill.yml`).
 
 - **Store publishing** ([`store/`](store), `tools/sync_release_platforms.py`): `releases/<tag>/release-notes.md`
-  is the single source of truth. One sync derives the CurseForge and Modrinth paste-in changelogs, a frozen
-  copy of the GitHub body, upload sheets with every compatibility dropdown, and a styled local preview at
+  is the single source of truth, with one condensed entry per version in [`CHANGELOG.md`](CHANGELOG.md).
+  One sync derives the CurseForge and Modrinth paste-in changelogs, a frozen copy of the GitHub body,
+  upload sheets with every compatibility dropdown, and a styled local preview at
   [`store/preview/index.html`](store/preview/index.html). Run
   `python3 tools/sync_release_platforms.py --all` after editing a changelog (the Release workflow fails on stale
-  store copy). See [`docs/RELEASING.md`](docs/RELEASING.md) for the end-to-end checklist.
+  store copy), and `python3 tools/check_static.py` to validate the changelog shape and the `CHANGELOG.md`
+  index. See [`docs/RELEASING.md`](docs/RELEASING.md) for the format and the end-to-end checklist.
 
 See [`docs/DEVLOG.md`](docs/DEVLOG.md) for the development log and architectural decisions.
 

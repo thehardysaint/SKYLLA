@@ -21,7 +21,7 @@ Minecraft `1.20.1` · Forge `47.x` — any 1.20.1 build, 47.0.0 through 47.4.29 
 
 ```
 store/
-├── links.md                     every release: download, checksum, changelog, store links
+├── links.md                     every release: download, changelog and store links
 ├── curseforge/
 │   ├── upload.md                upload sheet: file, fields, dropdowns, checklists
 │   ├── <version>-changelog.md   paste-in changelog
@@ -44,7 +44,8 @@ store/
 
 ## The one rule
 
-`releases/<tag>/release-notes.md` is the **only** changelog anyone edits. Everything in
+`releases/<tag>/release-notes.md` is the **only** changelog anyone edits; `CHANGELOG.md` is its condensed,
+version-indexed counterpart and is validated against the release directories by `tools/check_static.py`. Everything in
 `store/curseforge/`, `store/modrinth/`, `store/github/`, `store/preview/` and the upload sheets is
 generated from it:
 
@@ -59,26 +60,26 @@ changelog, re-sync, and the store copies follow.
 
 ## Why the store changelogs look different from GitHub
 
-GitHub owns its own page, so the release changelog uses `###` sections, `####` subsections, tables, a
-poster image and compare links. CurseForge and Modrinth render changelogs inside *their* frame, where that
-structure fights the page:
+GitHub owns its own page, so the release changelog uses `##`/`###` headings, tables and a poster image.
+CurseForge and Modrinth render changelogs inside *their* frame, where that structure fights the page:
 
 | GitHub changelog | Store changelog |
 | :--- | :--- |
-| `### Highlights` / `### Changes` headings | bold `**✦ Highlights**` lead-ins, `---` separators |
+| `### Added` / `### Fixed` / `### Downloads` headings | bold `**✦ Added**` lead-ins, `---` separators |
 | Markdown tables | one bullet per row (`**Worn Chest** — Price: 100 · Rune Chance: 62.11% …`) |
 | Poster image at the top | dropped — the store already shows a project logo and screenshot |
-| `compare/v0.2.5...v0.3.0` links | dropped — store readers are not browsing the git history |
-| `## [0.3.0 · …](compare) (date)` title | a plain metadata line with version, loader, and date |
-| — | appended **Links** block and download-verification line |
+| `## [0.3.5] - 2026-12-10` title | a plain metadata line with version, loaders, Java and date |
+| `Production release.` status line | dropped — the store version already has a release type |
+| — | **Downloads** list then a **Links** block, in that order |
 
-Subsections are kept as bold labels, so the store copy still reads like a changelog rather than a wall of
+Sections are kept as bold labels, so the store copy still reads like a changelog rather than a wall of
 text, just without a heading ladder the store editor will reflow.
 
 ## Releasing, end to end
 
 1. Bump `mod_version` in `gradle.properties`.
-2. Write `releases/v<version>/release-notes.md` (start from [`templates/release-notes.md`](templates/release-notes.md)).
+2. Write `releases/v<version>/release-notes.md` (start from [`templates/release-notes.md`](templates/release-notes.md))
+   and add the condensed entry at the top of `CHANGELOG.md`.
 3. Run `python3 tools/sync_release_platforms.py --all` and open `store/preview/index.html` to check how the
    store copy reads.
 4. Push, tag `v<version>`, and let the **Release** workflow publish the GitHub release.
