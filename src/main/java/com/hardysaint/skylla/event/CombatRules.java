@@ -142,11 +142,7 @@ public final class CombatRules {
         if (attacker.isDeadOrDying() || attacker.isSpectator()) {
             return false;
         }
-        if (target instanceof ServerPlayer other && other.getScoreboardTeam() != null
-                && other.getScoreboardTeam() == attacker.getScoreboardTeam()) {
-            return false;
-        }
-        return !isAlliedOrOwnedBy(attacker, target);
+        return !isAlliedOrOwnedBy(target, attacker);
     }
 
     /**
@@ -165,18 +161,21 @@ public final class CombatRules {
                 && !isAlliedOrOwnedBy(livingSource, victim);
     }
 
-    /** True when {@code entity} is owned by or allied with {@code player} (tamed pets, team members). */
-    public static boolean isAlliedOrOwnedBy(final LivingEntity entity, final ServerPlayer player) {
-        if (entity == null || player == null) {
+    /**
+     * True when {@code entity} is allied with or owned by {@code owner}.
+     *
+     * <p>{@link LivingEntity#isAlliedTo} covers scoreboard teams and the vanilla ally rules; the
+     * {@link OwnableEntity} check covers tamed pets, which are not otherwise allied. Both are needed: a wolf
+     * belongs to its owner without sharing a team.</p>
+     */
+    public static boolean isAlliedOrOwnedBy(final LivingEntity entity, final LivingEntity owner) {
+        if (entity == null || owner == null) {
             return false;
         }
-        if (entity instanceof OwnableEntity ownable && ownable.getOwnerUUID() != null
-                && ownable.getOwnerUUID().equals(player.getUUID())) {
+        if (owner.isAlliedTo(entity)) {
             return true;
         }
-        return entity instanceof ServerPlayer other
-                && other.getScoreboardTeam() != null
-                && other.getScoreboardTeam() == player.getScoreboardTeam();
+        return entity instanceof OwnableEntity ownable && owner.getUUID().equals(ownable.getOwnerUUID());
     }
 
     /**

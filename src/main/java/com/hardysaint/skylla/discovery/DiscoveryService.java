@@ -3,10 +3,10 @@ package com.hardysaint.skylla.discovery;
 import com.hardysaint.skylla.compat.RegistryIds;
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.config.SkyllaConfig;
+import com.hardysaint.skylla.event.CombatRules;
 import com.hardysaint.skylla.data.ProfileAttachment;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.data.ProfileService;
-import com.hardysaint.skylla.event.CombatEventHandler;
 import com.hardysaint.skylla.rune.RuneCatalog;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneLevelSpec;
@@ -141,7 +141,7 @@ public final class DiscoveryService {
 
     public static void onEntityKilledByPlayer(final ServerPlayer killer, final LivingEntity target) {
         if (!SkyllaConfig.entityKillDiscoveryEnabled()
-                || !CombatEventHandler.isValidOffensiveTarget(killer, target)) {
+                || !CombatRules.isValidOffensiveTarget(killer, target)) {
             return;
         }
         PlayerRuneProfile profile = ProfileAttachment.get(killer).orElse(null);

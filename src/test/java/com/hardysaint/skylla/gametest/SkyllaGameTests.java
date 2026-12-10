@@ -1474,16 +1474,16 @@ public final class SkyllaGameTests {
         profileOf(helper, alice);
 
         Zombie zombie = new Zombie(helper.getLevel());
-        helper.assertTrue(CombatEventHandler.isValidOffensiveTarget(alice, zombie), "Zombie must be a valid target");
-        helper.assertTrue(CombatEventHandler.isValidOffensiveTarget(alice, bob),
+        helper.assertTrue(CombatRules.isValidOffensiveTarget(alice, zombie), "Zombie must be a valid target");
+        helper.assertTrue(CombatRules.isValidOffensiveTarget(alice, bob),
                 "Un-teamed opposing players must remain valid PvP targets");
 
         ArmorStand stand = new ArmorStand(helper.getLevel(), 0.0D, 0.0D, 0.0D);
-        helper.assertTrue(!CombatEventHandler.isValidOffensiveTarget(alice, stand), "ArmorStand must be rejected");
+        helper.assertTrue(!CombatRules.isValidOffensiveTarget(alice, stand), "ArmorStand must be rejected");
 
         Wolf pet = new Wolf(EntityType.WOLF, helper.getLevel());
         pet.setOwnerUUID(alice.getUUID());
-        helper.assertTrue(!CombatEventHandler.isValidOffensiveTarget(alice, pet), "Own tamed wolf must be rejected");
+        helper.assertTrue(!CombatRules.isValidOffensiveTarget(alice, pet), "Own tamed wolf must be rejected");
 
         // Full event pipeline: Lifesteal must NOT heal when hitting an ArmorStand.
         ProfileService.unlockRune(alice, SkyllaRunes.LIFESTEAL_ID, DiscoverySource.COMMAND);
@@ -1499,7 +1499,7 @@ public final class SkyllaGameTests {
         try {
             scoreboard.addPlayerToTeam(alice.getScoreboardName(), team);
             scoreboard.addPlayerToTeam(bob.getScoreboardName(), team);
-            helper.assertTrue(!CombatEventHandler.isValidOffensiveTarget(alice, bob),
+            helper.assertTrue(!CombatRules.isValidOffensiveTarget(alice, bob),
                     "Scoreboard teammate must be rejected for offensive runes");
             LivingDamageEvent hitAlly = new LivingDamageEvent(bob, alice.damageSources().playerAttack(alice), 4.0F);
             MinecraftForge.EVENT_BUS.post(hitAlly);

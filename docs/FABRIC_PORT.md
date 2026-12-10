@@ -1,73 +1,85 @@
 # Fabric port — state, plan, and what is actually proven
 
-This document exists so the Fabric work is not vague. It records what the repository does today, what the
-Fabric target needs, and the order the remaining work has to happen in. Every claim here is checkable against
-the repo or CI.
+This document exists so the Fabric work is not vague. It records where the code lives, what the Fabric
+target actually needs, and how the work is verified. Every claim here is checkable against the repo or CI.
 
 ## Where the code lives
 
 | Path | Contents | Compiled by |
 | :--- | :--- | :--- |
-| `src/main/java` | 93 shared vanilla files, **loader-free** | all loaders |
+| `src/main/java` | shared vanilla core, **loader-free** (enforced) | all loaders |
 | `src/main/resources` | shared assets + datapack data | all loaders |
-| `src/forge/java` | 47 loader-coupled files (`net.minecraftforge.*`) | Forge + NeoForge |
+| `src/forge/java` | Forge/NeoForge adapters: events, registries, config spec, entrypoint | Forge + NeoForge |
 | `src/neoforge/java` | NeoForge-only deltas — empty: NeoForge 1.20.1 **is** Forge 47.1 forked | NeoForge |
-| `src/fabric/java` | Fabric target | Fabric |
+| `src/fabric/java` | Fabric adapters: entrypoints, network transport, config | Fabric |
 | `src/test/java` | 85 GameTests (Forge/NeoForge harness) | Forge + NeoForge |
 
 The split is enforced, not documented: `tools/check_static.py` fails if any file under `src/main/java`
-imports `net.minecraftforge.*`, `net.neoforged.*` or `net.fabricmc.*`. A duplicate package between
-`src/main/java` and a loader dir is a compile error, so drift cannot hide.
-
-Verified in CI: with the 47 files moved to `src/forge/java`, the Forge (47.4.29), oldest-Forge (47.0.0) and
-NeoForge (47.1.106) jobs all still pass 85/85. The refactor did not change behaviour.
+imports `net.minecraftforge.*`, `net.neoforged.*` or `net.fabricmc.*`, and it rejects a class that appears in
+both a shared and a loader root (or in both `src/forge` and the `src/neoforge` delta).
 
 ## What the Fabric target needs
 
-The shared core is *not* loader-agnostic in its dependencies. It imports 17 classes that currently exist only
-in `src/forge/java`, so Fabric needs a class of the same fully-qualified name and compatible static API:
+**Answer: almost nothing, because the seam now sits in shared code.** The original plan was to write 17
+loader classes with matching static APIs. That would have duplicated roughly 5,000 lines three ways and
+guaranteed drift. Instead, each of those 17 turned out to depend on Forge for exactly one narrow thing, and
+that thing is now behind a shared interface:
 
-| Missing on Fabric | Shared callers | Used for |
+| Was loader-only | Why it looked loader-locked | Resolution |
 | :--- | :--- | :--- |
-| `SkyllaConfig` | 8 files, 20 accessors | config values (149 options in the Forge version) |
-| `ProfileService` | 3 | per-player profile persistence + sync |
-| `ForgeCompat` | 8 | `id(ns,path)` / `parse(s)` — pure vanilla, trivially portable |
-| `ChestService` | 3 | chest odds + tier reload |
-| `SkyllaNetwork` | 4 | packet channel |
-| `SkyllaItems`, `SealedRuneItem` | 3 | sealed rune item |
-| `RuneAbility`, `LeveledRuneAbility` | 2 | ability base classes |
-| `RuneStatusService`, `CheatService`-adjacent helpers | 2 | HUD sync |
-| `ChestService`, `SkyllaCommand`, `Skylla` | several | commands, entrypoint |
+| 11 network packets (~1,084 lines) | `handle(Supplier<NetworkEvent.Context>)` | `PacketContext.dispatch` + `ServerBound`/`ClientBound`; packets are shared records over `FriendlyByteBuf` |
+| `RuneProcService`, `RuneStatusService` | one `PacketDistributor` call each | `PacketSender.toPlayer` / `toAll` |
+| `Chest`, `Economy`, `Profile` services (~1,690 lines) | one `PacketDistributor` call each | same |
+| `ItemValueService`, `ClientEconomySnapshot` | `ForgeRegistries.ITEMS.getKey` | `RegistryIds.of` over vanilla `BuiltInRegistries` |
+| `RuneAbility`, `LeveledRuneAbility` (~693 lines) | `LivingDamageEvent` in 3 signatures | `DamageContext` (amount accessor + source + victim); kills take the victim |
+| `RuneCombatContext` | same event type | shared, takes `DamageContext` |
+| `SkyllaHudOverlay` (1,003 lines) | `RenderGuiOverlayEvent` for `GuiGraphics` + window | shared renderer; loader supplies the hook |
+| `SkyllaKeyBindings` | `KeyConflictContext` | vanilla `KeyMapping` ctor |
+| `SkyllaItems` | `DeferredRegister` | shared construction, loader registers |
+| `DiscoveryRule`, `DiscoveryService` | `ForgeRegistries.ENTITY_TYPES` | `RegistryIds.of` |
+| `RunePassiveTicker` | `TickEvent` + `FakePlayer` | shared cadence; loader ticks and filters |
+| `CombatEventHandler` | event types + `FakePlayer` | `CombatRules` holds the logic |
+| `PlayerProfileCapability` | Forge capabilities | `ProfileAttachment` seam |
+| `Skylla` | `@Mod` + `LogUtils` | `Skylla` (identity) shared; `ForgeEntrypoint` per loader |
+| `SkyllaConfig`, `SkyllaClientConfig` | `ForgeConfigSpec` | plain TOML on Fabric; **API parity enforced by tool** |
 
-Measured Fabric build state: **100 errors across 32 shared files** (mostly cascading from those 17 classes).
+The result: `src/forge/java` is now a set of small adapters — event handlers, registries, the config spec —
+and every line of gameplay, economy and rendering logic is compiled for all three loaders from one copy.
 
-## Order of work
+### The two remaining loader-only surfaces
 
-1. **Toolchain** — Loom applied for `-Ploader=fabric`, Mojang official mappings (required: the shared core is
-   written in official names; Yarn would rename every shared symbol), `fabric.mod.json`, access widener.
-   *Done in the repo; first build reached javac.*
-2. **Trivial bridges** — `ForgeCompat` (pure vanilla), `ChestService` RNG/math helpers, `SkyllaItems.entries`
-   → registry-backed on Fabric.
-3. **Config** — port 149 documented options to a Fabric config (Cloth Config or a TOML reader) behind the same
-   static accessors, so no shared file changes.
-4. **Items/registry** — `SealedRuneItem` on Fabric item API, including the sealed-rune schema 2 payload.
-5. **Networking** — `SimpleChannel` → Fabric networking for the 14 packet classes; keep wire protocol `9`.
-6. **Capabilities** — the Forge capability pair → a Fabric attachment/component equivalent.
-7. **Events** — damage/death/tick/advancement → Fabric callbacks, keeping behaviour identical.
-8. **Client** — 5 files (1,003-line HUD overlay, 816-line client config, keybinds, screens) on Fabric's HUD and
-   screen APIs.
-9. **GameTests** — 85 tests re-hosted on `fabric-gametest-api-v1`.
-10. **Release** — third jar, `verify_release_jar.py --loader fabric`, store copy, notes, poster.
+1. **Config** (`SkyllaConfig`, `SkyllaClientConfig`) — genuinely per-loader because Forge/NeoForge read TOML
+   through `ForgeConfigSpec` and Fabric reads it directly. `tools/check_api_parity.py` compares the public
+   static surface of both implementations and fails if either is missing a member the other declares, so the
+   shared core cannot compile against one and not the other.
+2. **Fabric profile storage** — Minecraft 1.20.1 has no attachment API (that arrived in 1.20.5), and Fabric
+   ships no equivalent. `ProfileAttachment` is the seam; the Fabric implementation is tracked below.
 
-## Why this is not in v0.3.3
+## Verifying without a JVM
 
-v0.3.3 is published with the Forge and NeoForge jars. Adding a third jar to a published release would mean
-re-tagging it, which this repository does not do. The Fabric jar ships in **v0.3.4** when it builds and boots.
+The sandbox has no JDK, so compile errors would otherwise cost a 10-minute CI round trip each. Three checks
+run locally in about a second:
 
-## Honesty rules for this port
+```
+python3 tools/check_static.py        # layout, loader-import ban, parity of entry points, duplicate classes
+python3 tools/parse_check.py         # tree-sitter Java 17 parse of every file + unresolved project imports
+python3 tools/check_api_parity.py    # SkyllaConfig / SkyllaClientConfig member-by-member comparison
+python3 tools/gen_fabric_client_config.py   # regenerates the Fabric client config from the Forge one
+```
 
-- No Fabric jar is published until a dedicated Fabric server boots it and the GameTest gate passes.
-- `check_static.py` refuses to produce a release whose Fabric entrypoint is missing, so a jar that launches
-  and does nothing cannot slip out.
-- If a shared file has to change to satisfy Fabric, the change must keep the Forge jobs green in the same
-  commit — the three targets share one truth, and the CI matrix is the referee.
+`tools/parse_check.py` earns its keep: it found real missing imports that CI had not reached, and it caught
+the case where a loader root duplicated a shared class. Install with
+`pip install -r tools/requirements-dev.txt`.
+
+## Remaining Fabric work
+
+| Item | State |
+| :--- | :--- |
+| Shared core refactor | **done** — no `net.minecraftforge.*` under `src/main/java` |
+| `SkyllaConfig` (Fabric) | **done** — 43/43 members, plain TOML, catalog defaults pre-load |
+| `SkyllaClientConfig` (Fabric) | **done** — 70/70 members, generated from the Forge source |
+| Network transport (Fabric) | **done** — one channel per packet, shared codecs |
+| Profile storage (Fabric) | **open** — needs a mixin or a manual per-player store (1.20.1 has no attachment API) |
+| Item/command/GUI registration (Fabric) | **open** |
+| Fabric GameTest harness | **open** — 85 tests must run under `fabric-gametest` |
+

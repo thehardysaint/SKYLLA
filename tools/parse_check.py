@@ -98,7 +98,18 @@ def main() -> int:
                 continue
             unresolved.append(f"WARN {file.relative_to(ROOT)}: uses project class '{name}' with no import")
 
-    for warning in unresolved:
+    # Duplicate imports are a javac error and easy to introduce with scripted edits.
+    duplicates = []
+    for file in files:
+        text = file.read_text(encoding="utf-8")
+        imports = [l.strip() for l in text.splitlines() if l.startswith("import ")]
+        seen = set()
+        for imp in imports:
+            if imp in seen:
+                duplicates.append(f"FAIL {file.relative_to(ROOT)}: duplicate {imp}")
+            seen.add(imp)
+
+    for warning in duplicates + unresolved:
         print(warning)
 
     print(f"Parsed {len(files) - len(failures)}/{len(files)} Java files successfully.")
