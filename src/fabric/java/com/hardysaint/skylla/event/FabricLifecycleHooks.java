@@ -125,8 +125,8 @@ public final class FabricLifecycleHooks {
                 public <T> java.util.concurrent.CompletableFuture<T> wait(final T value) {
                     return java.util.concurrent.CompletableFuture.completedFuture(value);
                 }
-            }, manager, net.minecraft.util.profiling.InactiveProfiler.getInstance(),
-                    net.minecraft.util.profiling.InactiveProfiler.getInstance(), io.netty.util.concurrent.GlobalEventExecutor.INSTANCE);
+            }, manager, net.minecraft.util.profiling.InactiveProfiler.INSTANCE,
+                    net.minecraft.util.profiling.InactiveProfiler.INSTANCE, io.netty.util.concurrent.GlobalEventExecutor.INSTANCE);
         }
     }
 
