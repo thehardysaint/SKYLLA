@@ -1,1 +1,15 @@
 accessWidener v2 named
+
+# The shared GUI renderer builds its own RenderStateShards because Minecraft 1.20.1 lacks
+# RenderType.guiTextured. Forge compiles that with its own access transformers; on Fabric the same
+# access has to be declared here, or the shared source does not compile for this loader.
+#
+# These are the inner shard classes themselves (each constructor is public once the class is visible).
+accessible class net/minecraft/client/renderer/RenderStateShard$TransparencyStateShard
+accessible class net/minecraft/client/renderer/RenderStateShard$DepthTestStateShard
+accessible class net/minecraft/client/renderer/RenderStateShard$CullStateShard
+accessible class net/minecraft/client/renderer/RenderStateShard$WriteMaskStateShard
+accessible class net/minecraft/client/renderer/RenderStateShard$ShaderStateShard
+accessible class net/minecraft/client/renderer/RenderStateShard$OutputStateShard
+accessible class net/minecraft/client/renderer/RenderStateShard$LayeringStateShard
+accessible class net/minecraft/client/renderer/RenderStateShard$TextureStateShard
