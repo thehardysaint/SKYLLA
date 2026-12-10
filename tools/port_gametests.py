@@ -66,6 +66,11 @@ def main() -> int:
     # Loader transport names differ by design; the assertions use the shared constant instead.
     body = "".join(body_parts).replace("com.hardysaint.skylla.network.SkyllaNetwork.PROTOCOL_VERSION",
                                        "com.hardysaint.skylla.network.ProtocolVersion.CURRENT")
+    # The class's own name appears when a test loads a resource through its own classloader.
+    body = body.replace("SkyllaGameTests.class", "SkyllaFabricGameTests.class")
+    # Forge's registry is the registry; Fabric reads the same content from BuiltInRegistries.
+    body = body.replace("net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES",
+                        "net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE")
     body = body.rstrip()
     if body.endswith("}"):
         body = body[:-1].rstrip()  # the source class brace; the template closes the generated class

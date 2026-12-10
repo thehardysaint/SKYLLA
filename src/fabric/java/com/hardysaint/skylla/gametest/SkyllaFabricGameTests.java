@@ -2187,7 +2187,7 @@ public final class SkyllaFabricGameTests implements FabricGameTest {
     @GameTest(template = EMPTY_STRUCTURE)
     public void v22_shipped_rune_atlas_index_and_uv_gutters(GameTestHelper helper) throws Exception {
         String rel = "assets/skylla/textures/gui/runes_atlas.index";
-        java.io.InputStream in = SkyllaGameTests.class.getClassLoader().getResourceAsStream(rel);
+        java.io.InputStream in = SkyllaFabricGameTests.class.getClassLoader().getResourceAsStream(rel);
         if (in == null) {
             for (java.nio.file.Path candidate : new java.nio.file.Path[]{
                     java.nio.file.Path.of("src/main/resources", rel),
@@ -3890,7 +3890,7 @@ public final class SkyllaFabricGameTests implements FabricGameTest {
             RuneDefinition def = RuneRegistry.get(r.runeId()).orElse(null);
             helper.assertTrue(def != null && r.chanceFraction() > 0.0D, "Invalid discovery rule target " + r);
             for (ResourceLocation ent : r.entityIds()) {
-                helper.assertTrue(net.minecraftforge.registries.ForgeRegistries.ENTITY_TYPES.containsKey(ent),
+                helper.assertTrue(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.containsKey(ent),
                         r.id() + " references unknown entity type " + ent);
             }
             if (r.entityTag() != null) {
