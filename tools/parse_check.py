@@ -16,6 +16,7 @@ Exits non-zero and lists every file that fails to parse, with line numbers.
 from __future__ import annotations
 
 import pathlib
+import re
 import sys
 
 try:
@@ -67,6 +68,39 @@ def main() -> int:
 
     for file, message in failures:
         print(f"FAIL {file.relative_to(ROOT)}: {message}")
+
+    # Import hygiene: a simple-name use with no import and no same-package declaration is the single most
+    # common port error (javac reports it as `cannot find symbol`, one file at a time, 10 minutes later).
+    unresolved = []
+    for file in files:
+        text = file.read_text(encoding="utf-8")
+        if not text.startswith("package "):
+            continue
+        package = re.match(r"package ([\w.]+);", text).group(1)
+        body = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+        body = re.sub(r"//[^\n]*", "", body)
+        imports = set(re.findall(r"import (?:static )?[\w.]+\.(\w+);", body))
+        declared = set(re.findall(r"\b(?:class|interface|enum|record) (\w+)", body))
+        # Simple-name references of the form X.y() / X.Y / new X(
+        used = set(re.findall(r"(?<![\w.])([A-Z][A-Za-z0-9_]{2,})(?=\.|\()", body))
+        has_wildcard = any(i.startswith("import com.hardysaint.skylla.") and i.endswith("*")
+                           for i in re.findall(r"import [\w.*]+;", body))
+        if has_wildcard:
+            continue
+        # Only project classes matter here: java.lang/util classes need no import, and a third-party
+        # simple name has nothing to do with the loader split.
+        project = {f.stem for f in files if "hardysaint" in str(f)}
+        for name in sorted((used - imports - declared) & project):
+            # A class in the *same package* as this file needs no import, and that package may live on
+            # another source root (shared vs loader), so look across all roots for the package directory.
+            if any(f.stem == name and re.search(r"package " + re.escape(package) + r";", f.read_text(encoding="utf-8"))
+                   for f in files):
+                continue
+            unresolved.append(f"WARN {file.relative_to(ROOT)}: uses project class '{name}' with no import")
+
+    for warning in unresolved:
+        print(warning)
+
     print(f"Parsed {len(files) - len(failures)}/{len(files)} Java files successfully.")
     return 1 if failures else 0
 

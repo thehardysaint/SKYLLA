@@ -2,6 +2,9 @@ package com.hardysaint.skylla.client;
 
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.SkyllaFabricNetwork;
+import com.hardysaint.skylla.client.ClientEconomyCache;
+import com.hardysaint.skylla.client.ClientProfileCache;
+import com.hardysaint.skylla.client.ClientRuneStatusCache;
 import com.hardysaint.skylla.network.PacketSender;
 import com.hardysaint.skylla.network.packet.PacketContext;
 import net.fabricmc.api.ClientModInitializer;
@@ -36,8 +39,9 @@ public final class SkyllaFabricClient implements ClientModInitializer {
 
         // HUD state must not survive a world change, or a stale profile paints the next server's HUD.
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            ClientProfileCache.reset();
-            ClientEconomyCache.reset();
+            ClientProfileCache.clear();
+            ClientEconomyCache.clear();
+            ClientRuneStatusCache.clear();
         });
     }
 

@@ -5,7 +5,7 @@ import com.hardysaint.skylla.discovery.DiscoveryResult;
 import com.hardysaint.skylla.discovery.DiscoverySource;
 import com.hardysaint.skylla.economy.CoinReason;
 import com.hardysaint.skylla.network.RuneStatusService;
-import com.hardysaint.skylla.network.SkyllaNetwork;
+import com.hardysaint.skylla.network.PacketSender;
 import com.hardysaint.skylla.network.packet.S2CSyncProfilePacket;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneLoadout;
@@ -15,7 +15,6 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.PacketDistributor;
 
 import java.util.Optional;
 
@@ -64,9 +63,7 @@ public final class ProfileService {
             // Offline/mock players (e.g. GameTest mock players before connection) have no client to sync.
             return;
         }
-        SkyllaNetwork.CHANNEL.send(
-                PacketDistributor.PLAYER.with(() -> player),
-                new S2CSyncProfilePacket(profile));
+        PacketSender.toPlayer(player, new S2CSyncProfilePacket(profile));
     }
 
     public static DiscoveryResult unlockRune(

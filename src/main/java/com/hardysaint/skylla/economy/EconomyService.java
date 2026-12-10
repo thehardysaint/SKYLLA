@@ -5,7 +5,7 @@ import com.hardysaint.skylla.chest.ChestTier;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.data.ProfileService;
-import com.hardysaint.skylla.network.SkyllaNetwork;
+import com.hardysaint.skylla.network.PacketSender;
 import com.hardysaint.skylla.network.packet.S2CSyncEconomyPacket;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneMetadataService;
@@ -22,7 +22,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.network.PacketDistributor;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -393,7 +392,7 @@ public final class EconomyService {
         if (player.connection == null) {
             return;
         }
-        SkyllaNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), createEconomySyncPacket());
+        PacketSender.toPlayer(player, createEconomySyncPacket());
     }
 
     public static void syncEconomyToAll(final MinecraftServer server) {
@@ -401,6 +400,6 @@ public final class EconomyService {
             return;
         }
         S2CSyncEconomyPacket packet = createEconomySyncPacket();
-        SkyllaNetwork.CHANNEL.send(PacketDistributor.ALL.noArg(), packet);
+        PacketSender.toAll(server, packet);
     }
 }

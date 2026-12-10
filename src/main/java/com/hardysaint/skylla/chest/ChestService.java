@@ -3,7 +3,7 @@ package com.hardysaint.skylla.chest;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.data.ProfileService;
-import com.hardysaint.skylla.network.SkyllaNetwork;
+import com.hardysaint.skylla.network.PacketSender;
 import com.hardysaint.skylla.network.packet.S2CChestOpenedPacket;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneMetadataService;
@@ -17,7 +17,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
-import net.minecraftforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -240,8 +239,7 @@ public final class ChestService {
                                 "message.skylla.chest.resonance_bar", resonanceGranted)
                         .withStyle(ChatFormatting.AQUA), true);
             }
-            SkyllaNetwork.CHANNEL.send(PacketDistributor.PLAYER.with(() -> player),
-                    S2CChestOpenedPacket.fromOutcome(tier.id(), outcome, resonanceGranted));
+            PacketSender.toPlayer(player, S2CChestOpenedPacket.fromOutcome(tier.id(), outcome, resonanceGranted));
             if (outcome.runeUnlocked() && outcome.runeId() != null && SkyllaConfig.announceUnlocks()) {
                 RuneDefinition def = RuneRegistry.get(outcome.runeId()).orElse(null);
                 if (def != null) {

@@ -1,5 +1,6 @@
 package com.hardysaint.skylla.client;
 
+import com.hardysaint.skylla.compat.ItemIds;
 import com.hardysaint.skylla.economy.ItemValueService;
 import com.hardysaint.skylla.economy.SaleQuote;
 import com.hardysaint.skylla.economy.SaleResult;
@@ -9,7 +10,6 @@ import com.hardysaint.skylla.rune.ability.AbilityTuning;
 import com.hardysaint.skylla.rune.tree.SkillTreeGraph;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import net.minecraft.world.item.Item;
 
@@ -218,7 +218,7 @@ public record ClientEconomySnapshot(
         if (stack.isEmpty()) {
             return 0L;
         }
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        ResourceLocation id = ItemIds.of(stack.getItem());
         return id == null ? 0L : itemValues.getOrDefault(id, 0L);
     }
 
@@ -227,7 +227,7 @@ public record ClientEconomySnapshot(
             return false;
         }
         Item item = stack.getItem();
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        ResourceLocation id = ItemIds.of(item);
         if (id != null && blacklistedItems.contains(id)) {
             return true;
         }

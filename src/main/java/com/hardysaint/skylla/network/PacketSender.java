@@ -24,6 +24,9 @@ public final class PacketSender {
     /** Functional contract a loader implements. */
     public interface Sender {
         void toPlayer(ServerPlayer player, Object packet);
+
+        /** Broadcast to every connected player. Used by server-wide state resyncs. */
+        void toAll(net.minecraft.server.MinecraftServer server, Object packet);
     }
 
     /** Client-side transport for the player's own intents. */
@@ -64,6 +67,15 @@ public final class PacketSender {
             return;
         }
         current.toPlayer(player, packet);
+    }
+
+    /** Sends {@code packet} to every connected player. No-op if the transport is not installed yet. */
+    public static void toAll(final net.minecraft.server.MinecraftServer server, final Object packet) {
+        Sender current = sender;
+        if (current == null || server == null || packet == null) {
+            return;
+        }
+        current.toAll(server, packet);
     }
 
     /** True once a loader has installed its transport; used by diagnostics and tests. */

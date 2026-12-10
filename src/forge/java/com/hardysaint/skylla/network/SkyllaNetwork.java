@@ -87,8 +87,17 @@ public final class SkyllaNetwork {
         }
         registered = true;
         // Install the shared->loader transport hook once; shared services send through PacketSender.
-        PacketSender.install((player, packet) ->
-                CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet));
+        PacketSender.install(new PacketSender.Sender() {
+            @Override
+            public void toPlayer(final net.minecraft.server.level.ServerPlayer player, final Object packet) {
+                CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), packet);
+            }
+
+            @Override
+            public void toAll(final net.minecraft.server.MinecraftServer server, final Object packet) {
+                CHANNEL.send(PacketDistributor.ALL.noArg(), packet);
+            }
+        });
         int id = 0;
 
         CHANNEL.registerMessage(

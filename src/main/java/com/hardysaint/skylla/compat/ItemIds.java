@@ -1,0 +1,43 @@
+package com.hardysaint.skylla.compat;
+
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+
+/**
+ * Item id lookup in one place.
+ *
+ * <p>Forge code spells this {@code ForgeRegistries.ITEMS.getKey(item)}; Fabric has no such class. But
+ * {@link BuiltInRegistries#ITEM} is <em>vanilla</em> — it exists in 1.20.1 on every loader and is exactly
+ * what Forge's wrapper delegates to, so the shared core can use it directly and neither loader needs a
+ * shim. That is why the economy's item valuation (600+ lines, one registry call in five places) ships as
+ * shared code instead of three copies.</p>
+ */
+public final class ItemIds {
+    private ItemIds() {
+    }
+
+    /** The registry id of {@code stack}'s item, or the empty id for an empty stack. */
+    public static ResourceLocation of(final ItemStack stack) {
+        return stack == null ? empty() : of(stack.getItem());
+    }
+
+    /** The registry id of {@code item}, or the empty id when it is not registered. */
+    public static ResourceLocation of(final Item item) {
+        if (item == null) {
+            return empty();
+        }
+        ResourceLocation id = BuiltInRegistries.ITEM.getKey(item);
+        return id != null ? id : empty();
+    }
+
+    /** Every registered item id, in registry order. */
+    public static java.util.Set<ResourceLocation> all() {
+        return BuiltInRegistries.ITEM.keySet();
+    }
+
+    private static ResourceLocation empty() {
+        return new ResourceLocation("minecraft", "air");
+    }
+}

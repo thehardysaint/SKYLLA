@@ -1,5 +1,6 @@
 package com.hardysaint.skylla;
 
+import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.network.PacketSender;
 import com.hardysaint.skylla.network.packet.C2SAscendRunePacket;
 import com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket;
@@ -116,10 +117,23 @@ public final class SkyllaFabricNetwork {
                 }));
 
         // Outbound transport for shared services (RuneProcService / RuneStatusService).
-        PacketSender.install((player, packet) -> {
-            ResourceLocation id = channelForClientBound(packet);
-            if (id != null) {
-                sendToPlayer(player, id, packet);
+        PacketSender.install(new PacketSender.Sender() {
+            @Override
+            public void toPlayer(final ServerPlayer player, final Object packet) {
+                ResourceLocation id = channelForClientBound(packet);
+                if (id != null) {
+                    sendToPlayer(player, id, packet);
+                }
+            }
+
+            @Override
+            public void toAll(final net.minecraft.server.MinecraftServer server, final Object packet) {
+                ResourceLocation id = channelForClientBound(packet);
+                if (id != null) {
+                    for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                        sendToPlayer(player, id, packet);
+                    }
+                }
             }
         });
 

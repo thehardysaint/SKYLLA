@@ -1,5 +1,6 @@
 package com.hardysaint.skylla.economy;
 
+import com.hardysaint.skylla.compat.ItemIds;
 import com.hardysaint.skylla.compat.PlatformCompat;
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.config.SkyllaConfig;
@@ -13,7 +14,6 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -194,7 +194,7 @@ public final class ItemValueService {
     }
 
     private static void put(final Map<ResourceLocation, Long> map, final Item item, final long value) {
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        ResourceLocation id = ItemIds.of(item);
         if (id != null) {
             map.put(id, value);
         }
@@ -348,7 +348,7 @@ public final class ItemValueService {
         if (stack.isEmpty()) {
             return true;
         }
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        ResourceLocation id = ItemIds.of(stack.getItem());
         if (id == null || view.blacklistItems().contains(id)) {
             return true;
         }
@@ -371,7 +371,7 @@ public final class ItemValueService {
                 return cached;
             }
         }
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        ResourceLocation id = ItemIds.of(item);
         boolean blocked = id == null || rules.blacklistView.blacklistItems().contains(id);
         if (!blocked) {
             for (TagPair pair : rules.blacklistTagPairs) {
@@ -418,7 +418,7 @@ public final class ItemValueService {
     }
 
     private static long resolveBaseUnitValue(final ItemStack stack, final CompiledRules rules) {
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
+        ResourceLocation id = ItemIds.of(stack.getItem());
         if (id == null) {
             return 0L;
         }
@@ -591,8 +591,8 @@ public final class ItemValueService {
     public static Map<ResourceLocation, Long> effectiveSellableValues() {
         ParsedConfigView blacklist = serverBlacklistView();
         Map<ResourceLocation, Long> result = new LinkedHashMap<>();
-        for (Item item : ForgeRegistries.ITEMS.getValues()) {
-            ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+        for (Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
+            ResourceLocation id = ItemIds.of(item);
             if (id == null || blacklist.blacklistItems().contains(id)) {
                 continue;
             }
