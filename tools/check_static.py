@@ -12,6 +12,10 @@ import re
 import struct
 import sys
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import loader_layout
+from loader_layout import LOADERS, SHARED_JAVA, all_java_files, shared_java_files
+
 PACKAGE_RE = re.compile(r"^package\s+([\w.]+);", re.M)
 IMPORT_RE = re.compile(r"^import\s+([\w.]+);", re.M)
 CLIENT_PREFIXES = ("net.minecraft.client.", "net.minecraftforge.client.", "org.lwjgl.")
@@ -82,9 +86,10 @@ def main() -> int:
         if size is None or size[0] <= 0 or size[1] <= 0:
             errors.append(f"{path}: corrupt or empty PNG header")
 
-    main_root = pathlib.Path("src/main/java")
+    main_root = SHARED_JAVA
     internal: set[str] = set()
-    for base in ("src/main/java", "src/test/java"):
+    source_roots = ["src/main/java", "src/test/java"] + [f"src/{name}/java" for name in LOADERS]
+    for base in source_roots:
         root = pathlib.Path(base)
         if not root.exists():
             continue
@@ -109,7 +114,7 @@ def main() -> int:
                     # Defer resolution until all files are indexed.
                     pass
 
-    for base in ("src/main/java", "src/test/java"):
+    for base in source_roots:
         for path in pathlib.Path(base).rglob("*.java"):
             for imp in IMPORT_RE.findall(path.read_text(encoding="utf-8")):
                 if imp.startswith("com.hardysaint.skylla.") and imp not in internal:
@@ -185,7 +190,7 @@ def main() -> int:
     lang_path = pathlib.Path("src/main/resources/assets/skylla/lang/en_us.json")
     if lang_path.exists():
         lang = json.loads(lang_path.read_text(encoding="utf-8"))
-        for path in pathlib.Path("src/main/java").rglob("*.java"):
+        for path in SHARED_JAVA.rglob("*.java"):
             text = path.read_text(encoding="utf-8")
             keys = set(TRANSLATABLE_RE.findall(text)) | set(LANG_LITERAL_RE.findall(text))
             for key in sorted(keys):
@@ -194,7 +199,7 @@ def main() -> int:
 
     if lang_path.exists():
         lang = json.loads(lang_path.read_text(encoding="utf-8"))
-        for path in pathlib.Path("src/main/java").rglob("*.java"):
+        for path in SHARED_JAVA.rglob("*.java"):
             text = path.read_text(encoding="utf-8")
             for key, arg_count in _translatable_calls(text):
                 template = lang.get(key)
@@ -579,6 +584,35 @@ def main() -> int:
             elif total_tests > 0 and int(m.group(1)) != total_tests:
                 errors.append(f"{wf}: --expected {m.group(1)} != {total_tests} @GameTest methods")
 
+    # ---------------------------------------------------------------------------------------------
+    # Multi-loader layout invariants (see tools/loader_layout.py and docs/FABRIC_PORT.md).
+    # ---------------------------------------------------------------------------------------------
+    loader_prefixes = (
+        "net.minecraftforge.",
+        "net.neoforged.",
+        "net.fabricmc.",
+    )
+    for java in shared_java_files():
+        text = java.read_text(encoding="utf-8")
+        for prefix in loader_prefixes:
+            if f"import {prefix}" in text:
+                errors.append(
+                    f"{loader_layout.rel(java)}: the shared core must not import loader API '{prefix}' — move the file "
+                    f"into src/<loader>/java, or it will not compile for the other loaders")
+
+    # Every loader must resolve an entry point and ship metadata inside its own source set, so a jar can
+    # never be produced that silently has no @Mod entry point (Fabric would launch and do nothing).
+    entry_points = {
+        "forge": ("src/forge/java/com/hardysaint/skylla/Skylla.java", "@Mod("),
+        "fabric": ("src/fabric/java/com/hardysaint/skylla/SkyllaFabric.java", "implements ModInitializer"),
+    }
+    for loader, (path_str, marker) in entry_points.items():
+        entry = pathlib.Path(path_str)
+        if not entry.exists():
+            errors.append(f"{loader}: missing entry point {path_str}")
+        elif marker not in entry.read_text(encoding="utf-8"):
+            errors.append(f"{loader}: {path_str} does not declare {marker}")
+
     # Forge line compatibility: these helpers only exist in newer 47.x builds (Forge backported them from
     # 1.21). forge_version_range is [47,), so any use in compiled code breaks the 47.0.0 compat job.
     backported_only = (
@@ -586,7 +620,7 @@ def main() -> int:
         ("ResourceLocation.parse(", "ForgeCompat.parse("),
         ("FMLJavaModLoadingContext#getContainer", "ForgeCompat.modContainer()"),
     )
-    for java in sorted(pathlib.Path("src/main/java").rglob("*.java")):
+    for java in sorted(SHARED_JAVA.rglob("*.java")):
         if java.name == "ForgeCompat.java":
             continue
         text = java.read_text(encoding="utf-8")

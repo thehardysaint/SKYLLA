@@ -1,0 +1,28 @@
+package com.hardysaint.skylla;
+
+import com.hardysaint.skylla.config.SkyllaConfig;
+import com.hardysaint.skylla.rune.SkyllaRunes;
+import net.fabricmc.api.ModInitializer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+/**
+ * Fabric entry point for SKYLLA.
+ *
+ * <p>Mirrors the Forge target's {@code Skylla} constructor: the same shared bootstrap runs regardless of
+ * loader, and only the registration/event wiring beneath it differs. Everything invoked here lives in
+ * {@code src/main/java} (the loader-free core), which is what keeps the three jars from drifting apart.</p>
+ *
+ * <p>Fabric's {@code main} entry point runs on both the physical client and the dedicated server, so
+ * nothing client-only may be touched here; client wiring lives in {@code SkyllaFabricClient}.</p>
+ */
+public final class SkyllaFabric implements ModInitializer {
+    private static final Logger LOGGER = LoggerFactory.getLogger("skylla");
+
+    @Override
+    public void onInitialize() {
+        LOGGER.info("SKYLLA bootstrap (Fabric)");
+        SkyllaConfig.register();
+        SkyllaRunes.bootstrap();
+    }
+}

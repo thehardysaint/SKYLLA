@@ -1,3 +1,18 @@
+/*
+ * SKYLLA — one repository, one jar per loader.
+ *
+ *   ./gradlew build                     -> skylla-<ver>-forge-1.20.1.jar    (Forge 47.4.29, range [47,))
+ *   ./gradlew build -Ploader=neoforge   -> skylla-<ver>-neoforge-1.20.1.jar (NeoForge 47.1.106, range [47.1,47.2))
+ *   ./gradlew build -Ploader=fabric     -> skylla-<ver>-fabric-1.20.1.jar   (Fabric loader + API, 1.20.1)
+ *
+ * Forge and NeoForge share ForgeGradle and the src/forge sources (NeoForge 1.20.1 *is* Forge 47.1 forked).
+ * Fabric uses Fabric Loom and src/fabric. The shared, loader-free core lives in src/main/java and is
+ * compiled by every target; tools/check_static.py fails if a loader API leaks into it.
+ */
+final boolean fabric = (project.findProperty('loader') ?: 'forge').toString().equalsIgnoreCase('fabric')
+final boolean neoforge = (project.findProperty('loader') ?: 'forge').toString().equalsIgnoreCase('neoforge')
+final String loaderName = fabric ? 'fabric' : (neoforge ? 'neoforge' : 'forge')
+
 buildscript {
     repositories {
         maven { url = 'https://maven.minecraftforge.net/' }
@@ -9,24 +24,20 @@ buildscript {
     }
 }
 
-apply plugin: 'net.minecraftforge.gradle'
+plugins {
+    // Only applied for -Ploader=fabric; ForgeGradle is applied imperatively below.
+    id 'fabric-loom' version "${fabric_loom_version}" apply false
+}
+
+if (fabric) {
+    // Loom is declared in the plugins block (see below) because it must be on the plugin classpath.
+    apply plugin: 'fabric-loom'
+} else {
+    apply plugin: 'net.minecraftforge.gradle'
+}
 apply plugin: 'eclipse'
 apply plugin: 'idea'
 apply plugin: 'maven-publish'
-
-/*
- * Two loader targets are built from one source tree (v0.3.3+):
- *
- *   ./gradlew build                     -> skylla-<ver>-forge-1.20.1.jar   (Forge 47.4.29, range [47,))
- *   ./gradlew build -Ploader=neoforge   -> skylla-<ver>-neoforge-1.20.1.jar (NeoForge 47.1.106, range [47.1,47.2))
- *
- * NeoForge's 1.20.1 line is a fork of Forge that kept the net.minecraftforge packages and the `forge`
- * mod id, so the Java sources are identical; only the dependency coordinate and the declared version
- * range differ. NeoForge stopped at 47.1.106, so its range is capped at [47.1,47.2) — declaring [47,)
- * there would let a NeoForge user run a jar that expects 47.4 APIs.
- */
-final boolean neoforge = (project.findProperty('loader') ?: 'forge').toString().equalsIgnoreCase('neoforge')
-final String loaderName = neoforge ? 'neoforge' : 'forge'
 
 version = project.mod_version
 group = project.mod_group_id
@@ -39,7 +50,7 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(17)
 }
 
-// Allow src/test/java to compile against main + Forge and host @GameTest suites.
+// Allow src/test/java to compile against main and host the GameTest suites.
 sourceSets {
     test {
         compileClasspath += sourceSets.main.output
@@ -48,106 +59,160 @@ sourceSets {
 }
 
 /*
- * No loader-specific source directory is needed: every symbol SKYLLA touches (including the container
- * lookup, done via ModList rather than FMLJavaModLoadingContext#getContainer()) exists in Forge 47.0.0
- * and in NeoForge's 47.1.x fork alike, so both jars are built from the identical source set.
+ * Multi-loader source layout (mirrored in tools/loader_layout.py):
+ *
+ *   src/main/java        shared vanilla core, loader-free (enforced by tools/check_static.py)
+ *   src/forge/java       loader-coupled sources for the Forge AND NeoForge jars
+ *   src/neoforge/java    NeoForge-only deltas (empty today: NeoForge 1.20.1 is Forge 47.1 forked)
+ *   src/fabric/java      Fabric-only sources (the port)
+ *
+ * A file whose package+name exists in both src/main/java and a loader dir would be a duplicate class,
+ * so the compiler enforces the split rather than convention doing it.
  */
+def loaderJavaDir = file(fabric ? 'src/fabric/java' : 'src/forge/java')
+if (loaderJavaDir.isDirectory()) {
+    sourceSets.main.java.srcDir loaderJavaDir
+}
+if (neoforge) {
+    def neoforgeDelta = file('src/neoforge/java')
+    if (neoforgeDelta.isDirectory()) {
+        sourceSets.main.java.srcDir neoforgeDelta
+    }
+}
 
-minecraft {
-    mappings channel: project.mappings_channel, version: project.mappings_version
+def replaceProperties = [
+        minecraft_version      : project.minecraft_version,
+        minecraft_version_range: project.minecraft_version_range,
+        forge_version          : "${project.minecraft_version}-${neoforge ? project.neoforge_version : project.forge_version}",
+        forge_version_range    : neoforge ? '[47.1,47.2)' : project.forge_version_range,
+        loader_version_range   : '[47,)',
+        mod_id                 : project.mod_id,
+        mod_name               : project.mod_name,
+        mod_license            : project.mod_license,
+        mod_version            : project.mod_version,
+        mod_authors            : project.mod_authors,
+        mod_description        : project.mod_description
+]
 
-    copyIdeResources = true
-
-    runs {
-        configureEach {
-            property 'forge.logging.markers', 'REGISTRIES'
-            property 'forge.logging.console.level', 'info'
-
-            mods {
-                skylla {
-                    source sourceSets.main
-                }
+if (fabric) {
+    // ---------------------------------------------------------------------------------------------
+    // Fabric target (Fabric Loom)
+    // ---------------------------------------------------------------------------------------------
+    loom {
+        accessWidenerPath = file('src/fabric/resources/skylla.accesswidener')
+        runs {
+            gametest {
+                server()
+                name = 'Fabric GameTest'
+                // Fabric's GameTest API auto-registers via fabric-gametest-api-v1; the entrypoint is the
+                // standard `fabric-gametest` one declared in fabric.mod.json.
+                property 'fabric-api.gametest'
+                property 'fabric-api.gametest.command', 'true'
             }
         }
+    }
 
-        client {
-            workingDirectory project.file('run/client')
-            property 'forge.enabledGameTestNamespaces', project.mod_id
+    repositories {
+        maven { url = 'https://maven.fabricmc.net/' }
+        mavenCentral()
+    }
+
+    dependencies {
+        minecraft "com.mojang:minecraft:${project.minecraft_version}"
+        // Forge targets compile against Mojang official mappings; the shared core is written in those
+        // names, so the Fabric target must use them too (Yarn would rename every shared symbol).
+        mappings loom.officialMojangMappings()
+        modImplementation "net.fabricmc:fabric-loader:${project.fabric_loader_version}"
+        modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+    }
+
+    tasks.named('processResources', ProcessResources).configure {
+        inputs.properties replaceProperties
+        filesMatching(['fabric.mod.json', 'pack.mcmeta']) {
+            expand replaceProperties
         }
+    }
+} else {
+    // ---------------------------------------------------------------------------------------------
+    // Forge / NeoForge targets (ForgeGradle)
+    // ---------------------------------------------------------------------------------------------
+    minecraft {
+        mappings channel: project.mappings_channel, version: project.mappings_version
 
-        server {
-            workingDirectory project.file('run/server')
-            property 'forge.enabledGameTestNamespaces', project.mod_id
-            args '--nogui'
-        }
+        copyIdeResources = true
 
-        gameTestServer {
-            workingDirectory project.file('run/gametest')
-            property 'forge.enabledGameTestNamespaces', project.mod_id
-            mods {
-                skylla {
-                    source sourceSets.test
+        runs {
+            configureEach {
+                property 'forge.logging.markers', 'REGISTRIES'
+                property 'forge.logging.console.level', 'info'
+
+                mods {
+                    skylla {
+                        source sourceSets.main
+                    }
                 }
             }
+
+            client {
+                workingDirectory project.file('run/client')
+                property 'forge.enabledGameTestNamespaces', project.mod_id
+            }
+
+            server {
+                workingDirectory project.file('run/server')
+                property 'forge.enabledGameTestNamespaces', project.mod_id
+                args '--nogui'
+            }
+
+            gameTestServer {
+                workingDirectory project.file('run/gametest')
+                property 'forge.enabledGameTestNamespaces', project.mod_id
+                mods {
+                    skylla {
+                        source sourceSets.test
+                    }
+                }
+            }
+
+            data {
+                workingDirectory project.file('run/data')
+                args '--mod', project.mod_id,
+                     '--all',
+                     '--output', file('src/generated/resources/').absolutePath,
+                     '--existing', file('src/main/resources/').absolutePath
+            }
         }
+    }
 
-        data {
-            workingDirectory project.file('run/data')
-            args '--mod', project.mod_id,
-                 '--all',
-                 '--output', file('src/generated/resources/').absolutePath,
-                 '--existing', file('src/main/resources/').absolutePath
+    repositories {
+        mavenCentral()
+        maven {
+            url = 'https://maven.neoforged.net/releases/'
+        }
+    }
+
+    dependencies {
+        // Both loaders publish the 1.20.1 artifact under group net.<owner>:forge. NeoForged's fork carries
+        // a userdev jar, so ForgeGradle can remap and decompile it exactly like Forge's.
+        if (neoforge) {
+            minecraft "net.neoforged:forge:${project.minecraft_version}-${project.neoforge_version}"
+        } else {
+            minecraft "net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}"
+        }
+    }
+
+    tasks.named('processResources', ProcessResources).configure {
+        inputs.properties replaceProperties
+        // Only expand text metadata files. Expanding binary resources (PNG/NBT) corrupts them.
+        filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+            expand replaceProperties
         }
     }
 }
-
-repositories {
-    mavenCentral()
-    // The NeoForge target resolves net.neoforged:forge:<mc>-<ver>:userdev from here. ForgeGradle's
-    // `minecraft` configuration uses the project repositories, so this must be declared for
-    // -Ploader=neoforge to resolve at all; the artifact is not mirrored on Forge's maven.
-    maven {
-        url = 'https://maven.neoforged.net/releases/'
-    }
-}
-
-dependencies {
-    // Both loaders publish the 1.20.1 artifact under group net.<owner>:forge. NeoForged's fork carries
-    // a userdev jar, so ForgeGradle can remap and decompile it exactly like Forge's.
-    if (neoforge) {
-        minecraft "net.neoforged:forge:${project.minecraft_version}-${project.neoforge_version}"
-    } else {
-        minecraft "net.minecraftforge:forge:${project.minecraft_version}-${project.forge_version}"
-    }
-}
-
-// The version range each jar promises. Kept separate from forge_version_range so the Forge jar keeps
-// its whole-line [47,) promise while the NeoForge jar is honestly capped where NeoForge stopped.
-final String declaredForgeRange = neoforge ? '[47.1,47.2)' : project.forge_version_range
-final String builtAgainst = neoforge
-        ? "${project.minecraft_version}-${project.neoforge_version}"
-        : "${project.minecraft_version}-${project.forge_version}"
 
 tasks.named('processResources', ProcessResources).configure {
-    def replaceProperties = [
-            minecraft_version      : project.minecraft_version,
-            minecraft_version_range: project.minecraft_version_range,
-            forge_version          : builtAgainst,
-            forge_version_range    : declaredForgeRange,
-            loader_version_range   : '[47,)',
-            mod_id                 : project.mod_id,
-            mod_name               : project.mod_name,
-            mod_license            : project.mod_license,
-            mod_version            : project.mod_version,
-            mod_authors            : project.mod_authors,
-            mod_description        : project.mod_description
-    ]
-    inputs.properties replaceProperties
-
-    // Only expand text metadata files. Expanding binary resources (PNG/NBT) corrupts them.
-    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
-        expand replaceProperties
-    }
+    // Loader java trees are sources, never resources; keep the jar payload identical across loaders.
+    exclude 'forge/**', 'neoforge/**', 'fabric/**'
 }
 
 tasks.named('jar', Jar).configure {
@@ -155,12 +220,12 @@ tasks.named('jar', Jar).configure {
     archiveClassifier = "${loaderName}-${project.minecraft_version}"
     manifest {
         attributes([
-                'Specification-Title'  : project.mod_id,
-                'Specification-Vendor' : project.mod_authors,
-                'Specification-Version': '1',
-                'Implementation-Title' : project.mod_name,
+                'Specification-Title'   : project.mod_id,
+                'Specification-Vendor'  : project.mod_authors,
+                'Specification-Version' : '1',
+                'Implementation-Title'  : project.mod_name,
                 'Implementation-Version': project.version,
-                'Implementation-Vendor': project.mod_authors
+                'Implementation-Vendor' : project.mod_authors
         ])
     }
 }
