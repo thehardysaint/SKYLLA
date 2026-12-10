@@ -1590,3 +1590,28 @@ silently dismissed, because "it passed the second time" is not a diagnosis.
 - **No data or config migration.**
 - **Fabric gaps, stated:** damage mutation (above), `/skylla` commands, and four tuning values stored but
   not yet read. `docs/FABRIC_PORT.md` tracks them.
+
+### 7. Shipping it: two failures the release job hid
+
+The tag was created on the merged `main` commit and the release job built and tested all three jars before it
+published. Staging then failed twice, and both times the only visible signal was `exit code 1`: a failing
+step's stdout is not part of the published build report, and the job log archive was unreachable.
+
+The first fix was diagnostic, not functional — `set -x` and then `::error::` lines carrying the tail of
+stderr, because annotations *are* readable. With that in place the actual bug was one line away:
+
+> `Missing jar entry: com/hardysaint/skylla/loot/SealedRuneLootModifier.class`
+
+`SealedRuneLootModifier` implements Forge's `GlobalLootModifier`, and its JSON is a Forge data type. It cannot
+exist in the Fabric jar, which rolls the same rules through the shared `RuneLootService`. The verifier
+required it unconditionally, so two of three jars passed and the third failed on its own correctness check.
+
+Recorded because the pattern will recur: a verifier written while there was one loader carries that loader's
+shape. It is worth re-reading every "required" list against what each loader can physically contain.
+
+### Result
+
+`v0.3.4` is published with `skylla-0.3.4-{forge,neoforge,fabric}-1.20.1.jar`, a `.sha256` for each, and the
+three-loader poster. The tag points at the merged `main` commit; the staging fixes above are on top of it and
+came after the release was published, which is exactly the ordering that should be avoided next time — they
+should have been in the tag, and only the missing `::error::` reporting kept them from being.
