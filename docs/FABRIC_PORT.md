@@ -79,9 +79,14 @@ the case where a loader root duplicated a shared class. Install with
 | `SkyllaConfig` (Fabric) | **done** — 43/43 members, plain TOML, catalog defaults pre-load |
 | `SkyllaClientConfig` (Fabric) | **done** — 70/70 members, generated from the Forge source |
 | Network transport (Fabric) | **done** — one channel per packet, shared codecs |
-| Profile storage (Fabric) | **open** — needs a mixin or a manual per-player store (1.20.1 has no attachment API) |
-| Item/command/GUI registration (Fabric) | **open** |
-| Fabric GameTest harness | **wired, 3 tests** — `fabric-gametest` runs and passes; the 82 gameplay tests are still Forge-only |
+| Profile storage (Fabric) | **done** — `FabricProfileStore`, per-UUID NBT under `<world>/skylla/`; no mixin, no third-party dependency |
+| Item registration (Fabric) | **done** — `BuiltInRegistries.ITEM` |
+| Commands (Fabric) | **open** — `/skylla` is not registered |
+| Datapack listeners (Fabric) | **done** — all five, on `ResourceManagerHelper` |
+| Combat / lifecycle / tick (Fabric) | **done** — pre-damage, after-death, join/leave/respawn, per-tick |
+| Client (Fabric) | **done** — HUD overlay, menu keybind, frame clock, logout reset |
+| Damage *mutation* (Fabric) | **open** — see below |
+| Fabric GameTest harness | **done, 73/85** — `fabric-gametest` runs the shared suite |
 
 ### What CI proves today
 
@@ -96,7 +101,32 @@ Two bugs that gate uncovered, both of which had shipped silently:
 - `remapJar` emitted a bare `skylla-<version>.jar` while Forge and NeoForge emitted loader-qualified names,
   so the three release jars were not distinguishable and `release.yml` could not find the Fabric one.
 
-The remaining work is gameplay parity, not tooling: profile storage, item/command registration, and porting
-the 82 Forge-harness tests to `fabric-gametest`. Until then this jar is a real, loadable Fabric mod with the
-shared core and a small test suite — **not** a parity release.
+At the time of the run above the Fabric job reports `All 73 required tests passed`.
+
+### The 12 tests that deliberately do not run on Fabric
+
+73 of the 85 tests are generated into the Fabric suite by `tools/port_gametests.py`. The other 12 post a
+Forge event object and assert that the damage amount was changed. Fabric's pre-damage callback
+(`ServerLivingEntityEvents.ALLOW_DAMAGE`) receives the amount **by value** and its callback cannot return a
+replacement, so a ported version could not observe a mutation. Asserting on a local copy would be a test
+that cannot fail, which is worse than one that does not exist yet.
+
+This is a behavioural difference, not only a test difference: a rune that amplifies or mitigates damage has
+nowhere to write the result on Fabric. `DamageContext.mutable()` reports it, and the shared rules read the
+flag. Closing it needs one of:
+
+- `LivingEntityMixin` rewriting `hurt()`'s `amount` argument (Mixin, ~40 lines), or
+- re-applying the delta as a second damage application, which double-counts knockback and invulnerability
+  frames unless carefully suppressed.
+
+Both are real work and neither is done. **The Fabric jar currently applies rune effects that do not change
+the damage number**; everything else in the suite passes.
+
+### Not yet closed
+
+| Gap | Consequence |
+| :--- | :--- |
+| Damage mutation (above) | Amplify/mitigate runes do not change the hit on Fabric |
+| `/skylla` commands | No command surface on Fabric |
+| 4 tuning values | `lifestealKillChancePercent`, `shuraKillChancePercent`, `worldLootEnabled`, `globalChanceMultiplier` are stored and defaulted correctly but their call sites are still in Forge's discovery/loot adapters |
 
