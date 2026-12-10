@@ -103,6 +103,13 @@ minecraft {
 
 repositories {
     mavenCentral()
+    // The NeoForge target resolves net.neoforged:forge:<mc>-<ver>:userdev from here. ForgeGradle's
+    // `minecraft` configuration uses the project repositories, so this must be declared for
+    // -Ploader=neoforge to resolve at all; the artifact is not mirrored on Forge's maven.
+    maven {
+        url = 'https://maven.neoforged.net/releases/'
+        content { includeGroup 'net.neoforged' }
+    }
 }
 
 dependencies {
