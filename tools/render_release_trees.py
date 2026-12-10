@@ -308,6 +308,24 @@ RELEASES = {
         ],
         rev="HEAD",
     ),
+    "v0.3.6": dict(
+        title="Loader Lines",
+        tagline="Forged Ranges · No Build Pins",
+        accent=0xFFD8A8,
+        secondary=0x9BE8C0,
+        era="tree_v031",
+        protocol="9",
+        loaders="FORGE + NEOFORGE + FABRIC 1.20.1",
+        bullets=[
+            "NeoForge range opens to [47.1,) — every 1.20.1 build",
+            "47.1.106 stays the build, never the promise",
+            "Fabric loader floor lowered from 0.16.14 to 0.15.0",
+            "Fabric API still matched as *, no minimum build claimed",
+            "Jars audited against pinned builds, ranges guarded",
+            "No gameplay, config or save changes; protocol 9",
+        ],
+        rev="HEAD",
+    ),
 }
 
 MODERN_TREE_ERAS = ("tree_v021", "tree_v022", "tree_v023", "tree_v030", "tree_v031")

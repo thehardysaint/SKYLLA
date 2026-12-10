@@ -4,6 +4,17 @@ Every released version of SKYLLA, newest first. Minecraft 1.20.1 only.
 
 Each entry lists what changed in that release; the linked note has the full detail — exact numbers, config keys, commands and upgrade steps. All releases are production releases and ship one jar per supported loader.
 
+## [0.3.6] - 2026-12-10
+
+Loader-range hotfix. The NeoForge jar rejected every NeoForge 1.20.1 build older than 47.1.106, and the Fabric jar declared the build CI used as its loader minimum.
+
+- Open the NeoForge Forge range to `[47.1,)`, so every NeoForge 1.20.1 build loads the jar; 47.1.106 stays the build, not the floor.
+- Lower the Fabric loader floor from 0.16.14 to `0.15.0`, the first loader that knows the Fabric API packet keys the port uses.
+- Fail the Fabric jar audit if `fabricloader` pins an exact build, and guard both ranges statically.
+- No code, gameplay, config or save changes; protocol stays `9`.
+
+Full notes: [`releases/v0.3.6`](releases/v0.3.6/release-notes.md)
+
 ## [0.3.5] - 2026-12-10
 
 Fabric parity hotfix. The Fabric jar in 0.3.4 shipped without commands and ignored every config value written under a TOML table.

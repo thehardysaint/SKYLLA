@@ -145,18 +145,30 @@ def main() -> int:
             errors.append(
                 "gradle.properties: neoforge_version must be 47.1.106 — the last NeoForge build for 1.20.1; "
                 f"a newer value cannot be tested against a real NeoForge server, found {neoforge!r}")
-        range_map = {"forge": "[47,)", "neoforge": "[47.1,47.2)"}
+        # Both Forge targets promise a line of loader builds, not the single build they were compiled
+        # on: the Forge range is open at the top, and so is the NeoForge range (47.1.106 is the last
+        # NeoForge 1.20.1 build, so pinning it would reject nothing and promise less for no reason).
+        for key, expected in (("forge_version_range", "[47,)"), ("neoforge_version_range", "[47.1,)")):
+            if props.get(key) != expected:
+                errors.append(
+                    f"gradle.properties: {key} must be {expected} so every build on that line loads the jar, "
+                    f"found {props.get(key)!r}")
         build_gradle = pathlib.Path("build.gradle")
         if build_gradle.exists():
             bg = build_gradle.read_text(encoding="utf-8")
-            # Parse the actual assignment rather than looking for the string, otherwise widening
-            # '[47.1,47.2)' to '[47,)' still passes because the text merely contains it elsewhere.
-            neoforge_literal = re.search(r"neoforge\s*\?\s*'(\[[^']*?\))'", bg)
-            found_range = neoforge_literal.group(1) if neoforge_literal else None
-            if found_range != range_map["neoforge"]:
+            # Parse the actual assignment rather than looking for the string, otherwise a hardcoded
+            # range still passes because the text merely contains it elsewhere.
+            # The interpolation line, whichever side of the ternary comes first.
+            forge_range_line = next(
+                (line for line in bg.splitlines() if line.strip().startswith("forge_version_range")), "")
+            if "project.neoforge_version_range" not in forge_range_line:
                 errors.append(
-                    f"build.gradle: the neoforge target must declare the Forge range {range_map['neoforge']}, "
-                    f"found {found_range!r} (NeoForge stopped at 47.1, so its jar cannot promise 47.4 APIs)")
+                    "build.gradle: forge_version_range must interpolate project.neoforge_version_range for "
+                    "the NeoForge target, so the promise lives in gradle.properties")
+            if "[47.1,47.2)" in forge_range_line:
+                errors.append(
+                    "build.gradle: the neoforge target still declares the old capped range [47.1,47.2); "
+                    "47.1.106 is the build, 47.1 is the line")
             if "project.forge_version_range" not in bg:
                 errors.append(
                     "build.gradle: the forge target must use project.forge_version_range so the whole-line "
@@ -165,6 +177,27 @@ def main() -> int:
                 errors.append("build.gradle: missing the net.neoforged:forge dependency for the NeoForge target")
             if "-Ploader=neoforge" not in bg:
                 errors.append("build.gradle: the NeoForge target must be selectable with -Ploader=neoforge")
+        # Fabric declares a loader floor, never the build CI happens to use: pinning 0.16.14 would tell
+        # every 0.15.x or 0.16.x user that the mod needs a loader they already exceed.
+        fabric_min = props.get("fabric_loader_min_version", "")
+        if fabric_min != "0.15.0":
+            errors.append(
+                "gradle.properties: fabric_loader_min_version must be 0.15.0 (the first loader that knows "
+                f"Fabric API's registry-sync keys), found {fabric_min!r}")
+        if props.get("fabric_loader_version") == fabric_min:
+            errors.append(
+                "gradle.properties: fabric_loader_version is the CI toolchain; keep it above the declared "
+                "fabric_loader_min_version")
+        mod_json = pathlib.Path("src/fabric/resources/fabric.mod.json")
+        if mod_json.exists():
+            fj = mod_json.read_text(encoding="utf-8")
+            if ">=" + "${fabric_loader_version}" in fj:
+                errors.append(
+                    "src/fabric/resources/fabric.mod.json: the loader dependency must use "
+                    "${fabric_loader_min_version}, not the pinned build")
+            if "${fabric_loader_min_version}" not in fj:
+                errors.append(
+                    "src/fabric/resources/fabric.mod.json: missing the ${fabric_loader_min_version} floor")
         if props.get("minecraft_version_range") != "[1.20.1,1.21)":
             errors.append(
                 "gradle.properties: minecraft_version_range must be [1.20.1,1.21); nothing is tested on other "

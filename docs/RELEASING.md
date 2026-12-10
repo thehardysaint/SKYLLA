@@ -8,25 +8,35 @@ One page, from a version bump to three live listings. The full upload copy lives
 - Network: GitHub is published by the **Release** workflow, so the tag is all you need to push.
 - The store editors are manual steps: CurseForge and Modrinth have no API use in this repository.
 
-## 0b. Forge compatibility contract
+## 0b. Loader compatibility contract
 
-`gradle.properties` pins the **build** toolchain and declares the **supported** range separately:
+`gradle.properties` pins the **build** toolchain and declares the **supported** range separately. The rule
+is the same on all three loaders: the jar must name the line it runs on, never the one build CI used.
 
-| Key | Value | Meaning |
-| :--- | :--- | :--- |
-| `forge_version` | `47.4.29` | The Forge build CI compiles and runs GameTests against. |
-| `forge_version_range` | `[47,)` | What the shipped jar accepts — every 1.20.1 Forge build. |
-| `minecraft_version_range` | `[1.20.1,1.21)` | Only 1.20.1 is tested; nothing else is claimed. |
+| Loader | Build toolchain | Declared range | Meaning |
+| :--- | :--- | :--- | :--- |
+| Forge | `forge_version=47.4.29` | `forge_version_range=[47,)` | every 1.20.1 Forge build |
+| NeoForge | `neoforge_version=47.1.106` | `neoforge_version_range=[47.1,)` | every NeoForge 1.20.1 build (47.1.106 is the newest) |
+| Fabric | `fabric_loader_version=0.16.14` | `fabric_loader_min_version=0.15.0` | any loader from 0.15.0 up |
+| Fabric API | `fabric_api_version=0.92.3+1.20.1` | any `fabric-api: *` | no minimum API build is claimed |
+| Minecraft | `minecraft_version=1.20.1` | `minecraft_version_range=[1.20.1,1.21)` | only 1.20.1 is tested |
+| Java | 17 | `>=17` | nothing else is claimed |
 
 Rules:
 
-- **Never narrow `forge_version_range`** to fix a compile error — raise `forge_version` instead, or stop using
-  the newer API. The Build workflow's `Compat · oldest 1.20.1 Forge (47.0.0)` job builds against 47.0.0 and
-  boots a dedicated server with the jar; if it fails, the mod genuinely needs a newer Forge and the range must
-  be renegotiated deliberately (and documented in the release notes), not silently.
-- `tools/check_static.py` fails if the three values drift from the table above or if `mods.toml` stops
-  interpolating `${forge_version_range}`.
-- Override the build toolchain locally with `-Pforge_version=...` (e.g. to reproduce the compat job).
+- **Never narrow a range** to fix a compile error — raise the build toolchain instead, or stop using the
+  newer API. `neoforge_version_range` is open at the top on purpose: 47.1.106 is the last NeoForge 1.20.1
+  build, so the range accepts every NeoForge release that exists and rejects the 47.4 line NeoForge never
+  shipped. Pinning `[47.1,47.2)` only rejected the older 47.1.x builds that work fine.
+- `fabric_loader_min_version` is the floor the jar declares in `fabric.mod.json`; `fabric_loader_version` is
+  only what CI builds and boots against. 0.15.0 is the first loader that knows Fabric API's registry-sync
+  packet keys, which the port's networking depends on.
+- The Build workflow's `Compat · oldest 1.20.1 Forge (47.0.0)` job builds against 47.0.0 and boots a
+  dedicated server; if it fails, the mod genuinely needs a newer Forge and the range must be renegotiated
+  deliberately (and documented in the release notes), not silently.
+- `tools/check_static.py` fails if any value above drifts, if `mods.toml` stops interpolating
+  `${forge_version_range}`, or if `fabric.mod.json` pins the build instead of the floor.
+- Override the local toolchain with `-Pforge_version=...` / `-Pneoforge_version=...`.
 
 ## 1. Prepare the release
 

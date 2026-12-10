@@ -22,8 +22,8 @@ server-authoritative for multiplayer and dedicated servers.
 | Loader | File | Declared target | Built against |
 | :--- | :--- | :--- | :--- |
 | **Forge** | `skylla-0.3.5-forge-1.20.1.jar` | `[47,)` — every 1.20.1 Forge build | 47.4.29 |
-| **NeoForge** | `skylla-0.3.5-neoforge-1.20.1.jar` | `[47.1,47.2)` — NeoForge 1.20.1 only | 47.1.106 |
-| **Fabric** | `skylla-0.3.5-fabric-1.20.1.jar` | Minecraft `~1.20.1` | Loader 0.16.14, Fabric API 0.92.3 |
+| **NeoForge** | `skylla-0.3.5-neoforge-1.20.1.jar` | `[47.1,)` — every NeoForge 1.20.1 build | 47.1.106 |
+| **Fabric** | `skylla-0.3.5-fabric-1.20.1.jar` | Minecraft `~1.20.1`, loader 0.15.0+ | Loader 0.16.14, Fabric API 0.92.3 |
 
 [Release page](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.5) (all three jars; the poster
 is in [`docs/art/posters/`](docs/art/posters)). Install on both client and server for multiplayer.
@@ -32,8 +32,9 @@ Fabric server are **not** a supported pairing.
 
 > **Why three jars?** On 1.20.1, NeoForge is a fork of Forge 47.1 that kept the `net.minecraftforge`
 > packages and the `forge` mod ID, but its builds stop at **47.1.106**. The Forge jar's `[47,)` promise
-> — built and tested up to 47.4.29 — is one NeoForge cannot honour, so the NeoForge jar is capped at
-> `[47.1,47.2)` and only claims what it was tested against. Fabric is a different runtime entirely: Loom
+> — built and tested up to 47.4.29 — is one NeoForge cannot honour, so the NeoForge jar declares
+> `[47.1,)`: every NeoForge 1.20.1 build there is, without the 47.4 line that loader never shipped.
+> Fabric is a different runtime entirely: Loom
 > instead of ForgeGradle, `fabric.mod.json` instead of `mods.toml`, its own networking and config APIs.
 > All three are built from the same sources via `-Ploader=forge|neoforge|fabric`, and each is compiled,
 > booted on a real dedicated server and gated on its own GameTest run before upload.
@@ -58,8 +59,10 @@ Fabric server are **not** a supported pairing.
   `./gradlew build -Ploader=neoforge` produces the NeoForge jar. The Java sources are shared, so there is no
   duplicated code to drift apart. The switch selects the dependency coordinate (`net.minecraftforge:forge` vs
   `net.neoforged:forge`), the jar name, and the declared Forge range.
-- **Honest per-loader ranges.** The Forge jar keeps `[47,)`; the NeoForge jar declares `[47.1,47.2)` because
-  NeoForge's 1.20.1 builds stop at 47.1.106. A `[47,)` NeoForge jar would promise 47.4 APIs that loader never had.
+- **Honest per-loader ranges.** The Forge jar keeps `[47,)`; the NeoForge jar declares `[47.1,)` because
+  NeoForge's 1.20.1 builds stop at 47.1.106. A `[47,)` NeoForge jar would promise 47.4 APIs that loader never
+  had, and a `[47.1,47.2)` cap rejected 47.1.0–47.1.105 for nothing. The Fabric jar declares loader `>=0.15.0`,
+  not the 0.16.14 build CI happens to use.
 - **Three CI jobs, three real boots.** 85/85 GameTests on Forge 47.4.29, on Forge 47.0.0, and on a NeoForge
   47.1.106 dedicated server. "It compiles" is not treated as evidence that a jar loads.
 - **Release-time audit per jar.** `tools/verify_release_jar.py --loader forge|neoforge` fails if a jar declares

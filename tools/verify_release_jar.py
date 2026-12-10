@@ -18,11 +18,12 @@ def png_size(data: bytes) -> tuple[int, int]:
 CHEST_TIERS = ("worn", "runic", "arcane", "exalted", "mythical", "relic", "transcendent")
 
 
-# Each loader jar may promise a different Forge range, and neither may pin a single build.
-# NeoForge's 1.20.1 line stopped at 47.1.106, so its jar is honestly capped at [47.1,47.2).
+# Each loader jar may promise a different Forge range, and neither may pin a single build: 47.1.106 is
+# the last NeoForge 1.20.1 build, so [47.1,) accepts every NeoForge release that exists for 1.20.1 and
+# rejects the 47.4 line NeoForge never shipped.
 EXPECTED_RANGES = {
     "forge": "[47,)",
-    "neoforge": "[47.1,47.2)",
+    "neoforge": "[47.1,)",
     # Fabric declares a semver predicate on Minecraft, not a Forge range. Recorded here so the release
     # loop can treat all three jars uniformly; the assertion below checks the right metadata file for it.
     "fabric": "~1.20.1",
@@ -84,6 +85,11 @@ def main() -> None:
                 f"found {fabric_mod['depends']['minecraft']!r}")
             assert "com.hardysaint.skylla.SkyllaFabric" in fabric_mod["entrypoints"]["main"], (
                 "missing Fabric main entrypoint")
+            # The declared loader floor must be a line, not the build CI used: 0.16.14 in a jar tells every
+            # 0.15.x user their loader is too old for a mod that runs fine on it.
+            loader_dep = fabric_mod["depends"].get("fabricloader", "")
+            assert loader_dep and "0.16.14" not in loader_dep, (
+                f"fabric jar pins fabricloader {loader_dep!r}; declare a floor, not the build")
             assert "skylla.accesswidener" in names, "fabric jar is missing its access widener"
             assert "com/hardysaint/skylla/data/FabricProfileStore.class" in names, (
                 "fabric jar is missing the profile store")
