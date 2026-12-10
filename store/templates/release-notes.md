@@ -1,58 +1,49 @@
-## [X.Y.Z · Short Codename](https://github.com/thehardysaint/SKYLLA/compare/vPREV...vX.Y.Z) (YYYY-MM-DD)
+## [X.Y.Z] - YYYY-MM-DD
 
-![SKYLLA vX.Y.Z — Rune Constellation & Skill Tree](https://github.com/thehardysaint/SKYLLA/releases/download/vX.Y.Z/skylla-vX.Y.Z-constellation.png)
+![SKYLLA vX.Y.Z](https://github.com/thehardysaint/SKYLLA/releases/download/vX.Y.Z/skylla-vX.Y.Z-constellation.png)
 
-*Discover. Collect. Empower. Transcend.*
+<!-- One sentence, at most two: what this release is, in the player's terms. No architecture, no
+     debugging story, no "we". If the release is a hotfix, say which build it fixes and what was wrong.
+     The poster line stays third: tools/sync_release_art.py anchors on it and the Release workflow
+     uploads that PNG as an asset. -->
 
-<!-- One paragraph. What is this release in a sentence or two, and what should a returning player care about?
-     Keep the poster line above exactly as-is: tools/sync_release_art.py anchors on it, and the Release
-     workflow uploads that PNG as a release asset. -->
+### Added
 
-### Highlights
+<!-- Categories are the fixed ladder below; delete the ones a release does not use, in this order:
+       ### Added      new runes, mechanics, views, commands, config keys
+       ### Changed    behaviour, balance, defaults that moved
+       ### Fixed      bugs, with the symptom a player saw
+       ### Removed    anything dropped
+       ### Optimized  performance work, only when it is the point of the release
+     One bullet per change, grouped by area, and each bullet leads with a verb: Add, Improve, Fix,
+     Update, Optimize, Expand, Refactor, Restore, Remove, Support, Introduce.
+     Keep every number a player can act on — percentages, cooldowns, tier names, config keys,
+     permissions, commands. Drop anything they cannot: class names, caches, CI jobs, test tables. -->
 
-<!-- 5–8 bullets, each starting with a bolded lead-in. These become the store "Highlights" block, so write
-     them for someone deciding whether to download — outcome first, numbers second.
-     - **Lead-in:** what changed and why it matters.
-     - **Lead-in:** the headline numbers (runes, tiers, odds, cooldowns). -->
+- Add **the thing**, with the numbers that matter.
 
-### Changes
+### Changed
 
-<!-- Group related work under `####` subsections. GitHub renders a heading ladder; the store renderer
-     flattens those subsections into bold labels, so keep titles short and descriptive.
-     Tables are fine here — the store copy converts each row into a bullet automatically.
-     If this release only fixes things, delete this section and use `### Fixed` instead.
--->
+- Update **the default** from X to Y.
 
-#### First area
+### Fixed
 
-- Bullet with **numbers the player can feel**, not internal ticket references.
-- Bullet for configuration keys or commands, in `code` style.
+- Fix the symptom a player reported, not the call site.
 
-#### Second area
+### ⚠ Breaking changes
 
-- Bullet.
+<!-- Delete when nothing breaks. When it does: protocol bumps, schema migrations, config keys that
+     moved, API changes for datapack or addon authors — and what to do about each. -->
 
-### ⚠ BREAKING CHANGES
+- Network protocol is now **`N`**; mixed versions cannot connect.
 
-<!-- Delete this whole section if nothing breaks. If it does break, say exactly what breaks, who is affected,
-     and what to do — protocol bumps, schema migrations, config keys that moved. -->
+### Downloads
 
-- **What breaks** and what it means for an existing world or server.
+<!-- Bullets, not a table: one line per jar with the loader and the range it declares. -->
 
-### Upgrading
+- **Forge:** `skylla-X.Y.Z-forge-1.20.1.jar`
+- **NeoForge:** `skylla-X.Y.Z-neoforge-1.20.1.jar`
+- **Fabric:** `skylla-X.Y.Z-fabric-1.20.1.jar`
 
-1. Fully close Minecraft, then **delete every older SKYLLA jar** from `mods/` so only one remains.
-2. Drop in `skylla-X.Y.Z-forge-1.20.1.jar` and install it on
-   **both the client and the server** for multiplayer.
-3. Requires **Minecraft 1.20.1**, **Forge 47.4.27+**, and **Java 17**. No library mods are required.
-
-### Verification
-
-- **`tools/check_static.py`:** class and lang-key counts, JSON/lang arity, client-leak audits, atlas checks,
-  `@GameTest` ↔ CI `--expected` parity.
-- **N automated Forge dedicated-server GameTests** (`--expected N` in the Build and Release workflows):
-  summarize the new suites in one line each.
-- **`tools/verify_release_jar.py`** audits manifest/`mods.toml`, counts, assets, and datapacks inside the
-  published jar.
-
-**Full changelog:** [`vPREV...vX.Y.Z`](https://github.com/thehardysaint/SKYLLA/compare/vPREV...vX.Y.Z)
+<!-- Status line last, always exactly one of these two: -->
+Production release.

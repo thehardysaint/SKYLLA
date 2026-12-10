@@ -46,14 +46,13 @@ def _collapse_blanks(lines: list[str]) -> list[str]:
 
 
 def release_title(body: str, tag: str) -> str:
-    """Alt text from the notes' own H2 ('## [0.3.5 · Fabric Parity Hotfix](...)'), not a hardcoded phrase.
+    """Alt text that names the version, e.g. 'SKYLLA v0.3.5'.
 
-    The previous fixed string described every release as "Rune Constellation & Skill Tree", which was
-    wrong the moment a release was about something else — 0.3.5 is a hotfix and the alt text said
-    otherwise. Falls back to the tag when the heading is not in the expected shape.
+    The heading is `## [0.3.5] - 2026-12-10`, which carries no title text, and the old fixed
+    "... Rune Constellation & Skill Tree" phrase described every release as a feature release — 0.3.5
+    is a hotfix, so the alt text said otherwise. The tag is the one description that is never wrong.
     """
-    match = re.search(r"^##\s*\[(?:[^\]]*?·\s*)?([^\]]+)\]", body, re.M)
-    return f"SKYLLA {tag} — {match.group(1).strip()}" if match else f"SKYLLA {tag}"
+    return f"SKYLLA {tag}"
 
 
 def embed_image_in_notes(body: str, tag: str) -> str:

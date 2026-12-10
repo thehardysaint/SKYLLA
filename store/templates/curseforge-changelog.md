@@ -9,67 +9,52 @@ whether a sync went wrong.
 
 - No `#`/`##`/`###` headings — store editors reflow them. Sections become bold `**✦ Title**` lead-ins.
 - No tables — each row becomes a bullet with `Header: value` segments.
-- No poster image and no compare links — the store page provides its own chrome.
-- A metadata line at the top, a `Links` block and a verify-your-download line at the bottom.
+- No poster image, no compare links and no status line — the store page provides its own chrome.
+- A metadata line at the top, then `Downloads` and a `Links` block at the bottom, in that order.
 
 **Example of the generated output**
 
 ```markdown
-**SKYLLA X.Y.Z** · Minecraft 1.20.1 · Forge 47.4.27+ · Java 17 · Client & Server · YYYY-MM-DD
+**SKYLLA X.Y.Z** · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · NeoForge 47.1.x · Fabric 0.16.x + Fabric API · Java 17 · Client & Server · YYYY-MM-DD
 
-*Discover. Collect. Empower. Transcend.*
+<One-sentence summary, kept verbatim from the GitHub changelog.>
 
-<One-paragraph summary, kept verbatim from the GitHub changelog.>
+**✦ Added**
 
-**✦ Highlights**
-
-- **Lead-in:** bullet text, verbatim from GitHub.
+- Add the thing, with the numbers that matter.
 
 ---
 
-**What changed**
+**✦ Fixed**
 
-**First area**
-
-- Bullet.
-
-- **Row lead** — Column: value · Column: value
+- Fix the symptom.
 
 ---
 
-**⚠ Breaking changes**
+**✦ ⚠ Breaking changes**
 
-- What breaks.
-
----
-
-**Installing & upgrading**
-
-1. Step.
+- Network protocol is now `N`.
 
 ---
 
-**How this build was tested**
+**✦ Downloads**
 
-- Verification bullet.
+- **Forge:** `skylla-X.Y.Z-forge-1.20.1.jar`
 
 ---
 
-**Links**
+**✦ Links**
 
 - GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/vX.Y.Z
-- Source & full changelog: https://github.com/thehardysaint/SKYLLA
-- Report an issue: https://github.com/thehardysaint/SKYLLA/issues
-- Every version: https://github.com/thehardysaint/SKYLLA/releases
-
 ```
 
 **Length guidance**
 
-| Store | Comfortable range | Notes |
+| Release | Bullets | Rough size |
 | :--- | :--- | :--- |
-| CurseForge | 2,000–12,000 characters | Long changelogs are fine; the file tab scrolls. |
-| Modrinth | 2,000–20,000 characters | Version pages render the full Markdown. |
+| Hotfix | 2–5 | 1–3k characters |
+| Small | 3–8 | 3–6k characters |
+| Regular | 8–18 | 6–15k characters |
+| Major | as many as the changes need | 15k+ characters |
 
-A hotfix lands around 4–5k characters. A flagship release pushes well past 15k — that is expected for an
-expansion, not a mistake.
+Length follows scope. Never drop a real change to hit a count, and never pad a hotfix to look bigger.

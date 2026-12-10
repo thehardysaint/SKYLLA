@@ -36,6 +36,7 @@ $EDITOR gradle.properties          # mod_version=X.Y.Z
 
 # 2. write the changelog
 $EDITOR releases/vX.Y.Z/release-notes.md   # start from store/templates/release-notes.md
+$EDITOR CHANGELOG.md                       # one condensed entry at the top, newest first
 
 # 3. derive every store copy from it
 python3 tools/sync_release_platforms.py --all
@@ -47,12 +48,46 @@ xdg-open store/preview/index.html   # or just open the file in a browser
 python3 tools/check_static.py
 ```
 
-The changelog format is fixed because two things depend on it:
+### 1b. Changelog standard
+
+Every release note — and every `CHANGELOG.md` entry — follows one shape, because a release is read by players,
+not by the people who wrote it:
+
+```markdown
+## [X.Y.Z] - YYYY-MM-DD
+
+![SKYLLA vX.Y.Z](.../releases/download/vX.Y.Z/skylla-vX.Y.Z-constellation.png)
+
+<One sentence: what this release is.>
+
+### Added | Changed | Fixed | Removed | Optimized
+
+- Verb-led bullets, one per change, grouped by area.
+- **⚠ Breaking changes** when protocol, schema, config or API compatibility breaks.
+- **Downloads** — one bullet per jar, near the end.
+- Closing status line: `Production release.` or `Pre-release.`
+```
+
+Rules that matter in review:
+
+- **Outcome first.** State what a player gets or what stops going wrong. Class names, caches, CI jobs and
+  test tables belong in the commit, not the changelog.
+- **Keep the facts.** Minecraft version, loader ranges, commands, permissions, config keys and defaults,
+  rune names and numbers, protocol and schema bumps, migrations, known limitations. Nothing factual gets
+  cut for brevity.
+- **Length follows scope:** hotfix 2–5 bullets, small 3–8, regular 8–18, major as many as the changes need.
+  Never drop a real change to hit a count, and never pad a small release.
+- No emojis other than the `⚠` on breaking changes, no marketing language, no diagrams, no "we found that…"
+  narratives.
+
+`CHANGELOG.md` carries one condensed entry per release, newest first, linking to `releases/<tag>/`.
+
+Two things depend on the format:
 
 - `tools/sync_release_art.py` (also run by the Release workflow) expects the poster line directly under the
-  `## [version · codename](compare) (date)` heading.
-- `tools/sync_release_platforms.py` parses that heading for the version and date, and the `###`/`####` ladder
-  for the store copy.
+  `## [X.Y.Z] - YYYY-MM-DD` heading.
+- `tools/sync_release_platforms.py` parses that heading for the version and date and the `###` ladder for the
+  store copy, so a heading it cannot read loses the version and date from every store surface.
 
 ## 2. Let CI prove it
 
@@ -67,7 +102,7 @@ Both workflows assert an exact GameTest count (`--expected` in `.github/workflow
 ## 3. Tag and publish
 
 ```bash
-git tag -a vX.Y.Z -m "SKYLLA vX.Y.Z — <codename>"
+git tag -a vX.Y.Z -m "SKYLLA vX.Y.Z"
 git push origin vX.Y.Z
 ```
 

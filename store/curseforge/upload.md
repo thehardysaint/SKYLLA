@@ -20,7 +20,7 @@ v0.3.5 ships one jar per loader. Upload them as separate files, each tagged with
 
 | Field | Value |
 | :--- | :--- |
-| Version name / title | `SKYLLA 0.3.5 — Fabric Parity Hotfix` |
+| Version name / title | `SKYLLA 0.3.5` |
 | Version number | `0.3.5` |
 | Release type | Release (use Beta only for hotfixes you want flagged) |
 | Changelog | paste `store/curseforge/0.3.5-changelog.md` |
