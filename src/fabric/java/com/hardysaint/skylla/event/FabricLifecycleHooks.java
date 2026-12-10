@@ -145,6 +145,7 @@ public final class FabricLifecycleHooks {
         RuneRewindTracker.clearAll();
         RuneTempoTracker.clearAll();
         RuneProcService.clearAll();
+        com.hardysaint.skylla.rune.ability.RuneCombatContext.DeferredAmount.clearAll();
         C2SAscendRunePacket.clearAll();
         C2SLoadoutPresetPacket.clearAll();
         FabricProfileStore.onServerStopping();

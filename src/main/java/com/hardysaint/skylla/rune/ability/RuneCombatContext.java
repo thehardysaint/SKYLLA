@@ -50,48 +50,65 @@ public final class RuneCombatContext {
      * read-only.
      *
      * <p>Forge's damage event owns the amount and SKYLLA writes to it directly. Fabric's pre-damage callback
-     * receives the amount by value, so a rune's amplification has nowhere to go; the adapter stashes the
-     * delta here and applies it as follow-up damage once the original hit has landed.</p>
+     * receives the amount by value, so a rune's amplification has nowhere to go: the adapter stashes the
+     * difference here and applies it as follow-up damage later.</p>
+     *
+     * <p>A queue rather than a thread-local, because the follow-up is not necessarily on the same tick as
+     * the hit -- Fabric has no after-damage event in 1.20.1 -- so a second hit must not overwrite a pending
+     * one.</p>
      */
     public static final class DeferredAmount {
-        private static final ThreadLocal<DeferredAmount> PENDING = new ThreadLocal<>();
-
-        private final float original;
-        private float current;
-
-        private DeferredAmount(final float original) {
-            this.original = original;
-            this.current = original;
+        /** One pending adjustment: the entity that should take it and how much. */
+        public record Pending(net.minecraft.world.entity.LivingEntity target, float delta) {
         }
 
-        /** Starts collecting a delta for the damage currently being resolved. */
-        public static void begin(final float original) {
-            PENDING.set(new DeferredAmount(original));
+        private static final java.util.concurrent.ConcurrentLinkedQueue<Pending> PENDING =
+                new java.util.concurrent.ConcurrentLinkedQueue<>();
+        private static final ThreadLocal<float[]> FRAME = new ThreadLocal<>();
+        private static final ThreadLocal<net.minecraft.world.entity.LivingEntity> VICTIM = new ThreadLocal<>();
+
+        /** Opens a frame for the hit being resolved on this thread. */
+        public static void begin(final float original, final net.minecraft.world.entity.LivingEntity victim) {
+            FRAME.set(new float[]{original});
+            VICTIM.set(victim);
         }
 
-        /** The delta to apply afterwards: positive is extra damage, negative is a miss to correct. */
-        public static float take() {
-            DeferredAmount frame = PENDING.get();
-            PENDING.remove();
-            if (frame == null) {
-                return 0.0F;
+        /** The running total for this hit, or the original amount when no frame is open. */
+        public static float total(final float fallback) {
+            float[] frame = FRAME.get();
+            return frame == null ? fallback : frame[0];
+        }
+
+        /** Records the intended total, queueing the difference if it differs from what was reported. */
+        public static void record(final float value) {
+            float[] frame = FRAME.get();
+            net.minecraft.world.entity.LivingEntity victim = VICTIM.get();
+            if (frame == null || victim == null) {
+                return;
             }
-            return frame.current - frame.original;
+            float delta = value - frame[0];
+            if (delta != 0.0F) {
+                PENDING.add(new Pending(victim, delta));
+                frame[0] = value;
+            }
         }
 
-        /** The running total for this hit: the original amount plus every rune's adjustment. */
-        public float total() {
-            return current;
+        /** Closes the frame for the current hit. */
+        public static void end() {
+            FRAME.remove();
+            VICTIM.remove();
         }
 
-        /** The frame for the hit being resolved, or null when no loader has opened one. */
-        static DeferredAmount current() {
-            return PENDING.get();
+        /** Takes one pending adjustment, or null when nothing is queued. */
+        public static Pending drain() {
+            return PENDING.poll();
         }
 
-        /** Called by the {@link DamageContext.Amount} of a read-only loader. */
-        void set(final float value) {
-            this.current = value;
+        /** Drops everything queued; used when a server stops. */
+        public static void clearAll() {
+            PENDING.clear();
+            FRAME.remove();
+            VICTIM.remove();
         }
     }
 
