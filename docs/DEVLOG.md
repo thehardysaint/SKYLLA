@@ -1677,3 +1677,26 @@ doing three times per hit.
 
 `v0.3.5` restores the Fabric jar to being the same mod: same commands, same config file, 75 GameTests on a
 real Fabric server (73 generated + 2 that would have caught this). Forge and NeoForge are unchanged.
+
+### Then the tag run failed twice, on release plumbing only
+
+Both jars built, all four suites passed, and the run died at staging — twice, for reasons that had nothing
+to do with the mod:
+
+1. **`Expected 73 passing GameTests, log reported 75`.** The Fabric count is a literal in `build.yml` *and*
+   in `release.yml`. I bumped one. `tools/gametest_counts.py` now counts `@GameTest` in the three suite
+   files and `check_static.py` fails if either workflow disagrees, naming both numbers.
+2. **`Missing jar entry: SealedRuneLootModifier.class`** in the Fabric jar — the exact 0.3.4 bug, back. The
+   0.3.4 fix had been made on a scratch branch (`relcheck`), the tag was published from it, and the branch
+   was deleted. `main` and the session branch never contained the fix, so the next release reproduced the
+   original failure faithfully. The lesson from 0.3.4 ("re-read every required list per loader") was written
+   into this very file and was still not enough; what would have been enough is a check that fails when the
+   fix is absent. It now asserts *presence* for Forge and *absence* for Fabric, and I verified both
+   directions on synthetic jars before pushing.
+3. **A missing poster.** `render_release_trees.py --out releases/v0.3.5` writes
+   `skylla-v0.3.5-constellation.png`; staging copies `releases/v0.3.5/constellation.png`. Two plausible
+   spellings of the same file, one of which the release job cannot find. `check_static.py` now rejects the
+   stray name in any release directory.
+
+The common shape: each was a fact known in two places with nothing asserting they agreed. That is now three
+small checks rather than three paragraphs of lesson.
