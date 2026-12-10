@@ -751,6 +751,8 @@ def main() -> int:
         errors.append("CHANGELOG.md: missing — every release gets a condensed entry, newest first")
     else:
         errors.extend(_check_changelog(changelog, sorted(pathlib.Path("releases").glob("v*/"))))
+        errors.extend(_check_readme_current_release(
+            pathlib.Path("README.md"), props.get("mod_version", "")))
 
     if errors:
         print("\n".join(errors))
@@ -761,6 +763,32 @@ def main() -> int:
 
 NOTES_HEADING_RE = re.compile(r"^##\s+\[(?P<version>[0-9][^\]]*)\]\s+-\s+(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2})$")
 NOTES_STATUS = ("Production release.", "Pre-release.")
+
+
+def _check_readme_current_release(path: pathlib.Path, version: str) -> list[str]:
+    """`README.md` must advertise the version in `gradle.properties`, with that version's poster.
+
+    v0.3.6 shipped with a README still headed v0.3.5 and pointing at the previous poster, which is a
+    player-facing lie on the first page of the repository. Fail instead.
+    """
+    errors: list[str] = []
+    if not path.is_file():
+        return [f"{path}: missing"]
+    text = path.read_text(encoding="utf-8")
+    heading = re.search(r"^## Current Release — v([0-9][^\s]*)", text, re.M)
+    if heading is None:
+        return [f"{path}: no '## Current Release — vX.Y.Z' heading"]
+    if heading.group(1).strip() != version:
+        errors.append(
+            f"{path}: 'Current Release' says v{heading.group(1).strip()} but gradle.properties says "
+            f"{version} — update the README when the version moves")
+    poster = f"docs/art/posters/v{version}.png"
+    if f"]({poster})" not in text:
+        errors.append(f"{path}: does not embed {poster} under 'Current Release'")
+    for stale in sorted(set(re.findall(r"skylla-([0-9][0-9.]*)-(?:forge|neoforge|fabric)-", text))):
+        if stale != version:
+            errors.append(f"{path}: download table still names skylla-{stale}-… jars, expected {version}")
+    return errors
 
 
 def _check_release_notes(path: pathlib.Path) -> list[str]:
