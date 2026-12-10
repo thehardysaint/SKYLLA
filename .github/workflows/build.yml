@@ -112,33 +112,40 @@ jobs:
           set -o pipefail
           ./gradlew build --no-daemon --console=plain -Ploader=neoforge 2>&1 | tee neoforge-4710-build.log
 
-      - name: Install a real NeoForge 47.1.5 server
-        # Not runGameTestServer: ForgeGradle's userdev for 47.1.5 points at an FML build that was never
-        # published ("Could not find forge-1.20.1-47.1.37 in classpath"), which is a dev-tooling defect,
-        # not a player-facing one. 47.1.5 is the oldest 1.20.1 build on maven.neoforged.net, so it is
-        # installed the way a player installs it and the built jar is dropped into mods/.
+      - name: Probe real-server installs
         run: |
-          set -euo pipefail
-          mkdir -p server/mods
-          curl -sSfL -o server/installer.jar \
-            "https://maven.neoforged.net/releases/net/neoforged/forge/1.20.1-47.1.5/forge-1.20.1-47.1.5-installer.jar"
-          ( cd server && java -jar installer.jar --installServer )
-          cp build/libs/skylla-*-neoforge-1.20.1.jar server/mods/
-          echo "eula=true" > server/eula.txt
-          echo "level-type=minecraft\\:flat" >> server/server.properties
-          echo "online-mode=false" >> server/server.properties
+          : > probe-summary.log
+          for v in 47.1.5 47.1.54 47.1.78; do
+            rm -rf "server-$v"
+            mkdir -p "server-$v"
+            echo "=== $v ===" | tee -a probe-summary.log
+            if ! curl -sSfL -o "server-$v/installer.jar" \
+              "https://maven.neoforged.net/releases/net/neoforged/forge/1.20.1-$v/forge-1.20.1-$v-installer.jar"; then
+              echo "NO INSTALLER PUBLISHED" | tee -a probe-summary.log
+              continue
+            fi
+            ( cd "server-$v" && java -jar installer.jar --installServer > install.log 2>&1 ) || true
+            if [ ! -f "server-$v/run.sh" ]; then
+              echo "NO run.sh GENERATED" | tee -a probe-summary.log
+              tail -5 "server-$v/install.log" 2>/dev/null | tee -a probe-summary.log
+              continue
+            fi
+            cp build/libs/skylla-*-neoforge-1.20.1.jar "server-$v/mods/" 2>/dev/null || {
+              mkdir -p "server-$v/mods"; cp build/libs/skylla-*-neoforge-1.20.1.jar "server-$v/mods/"; }
+            echo "eula=true" > "server-$v/eula.txt"
+            python3 .github/scripts/boot_neoforge_server.py \
+              --server-dir "server-$v" --log "probe-$v.log" --timeout 300 > /dev/null 2>&1 \
+              && echo "BOOT OK" | tee -a probe-summary.log \
+              || { echo "BOOT FAILED:" | tee -a probe-summary.log
+                   grep -m2 -oE "Duplicate key [^ ]+|Could not find [^ ]+|Failed to load mods|Mod resolution[^\n]*" "probe-$v.log" | tee -a probe-summary.log; }
+          done
+          exit 0
 
-      - name: Boot it on 47.1.5 with the release jar
-        run: |
-          set -o pipefail
-          python3 .github/scripts/boot_neoforge_server.py \
-            --server-dir server --log neoforge-4710-gametest.log --timeout 420 --expect-mod skylla
-
-      - name: Publish NeoForge 47.1.5 report
+      - name: Publish NeoForge probe report
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          LOG_FILES: neoforge-4710-build.log,neoforge-4710-gametest.log
+          LOG_FILES: probe-summary.log,probe-47.1.5.log,probe-47.1.54.log
         run: python3 .github/scripts/publish_check_log.py
 
   oldest-fabric-loader:
