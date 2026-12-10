@@ -664,6 +664,22 @@ def main() -> int:
     for workflow in (".github/workflows/build.yml", ".github/workflows/release.yml"):
         errors.extend(gametest_counts.check_workflow(pathlib.Path(workflow)))
 
+    # A release directory is published by the staging step, which copies
+    # releases/<tag>/constellation.png to out/skylla-<tag>-constellation.png. render_release_trees.py
+    # writes a file already named skylla-<tag>-constellation.png, so rendering straight into the
+    # release directory leaves the file under the wrong name and staging fails after every jar has
+    # been built and tested. Check the name staging will look for.
+    for notes in sorted(pathlib.Path("releases").glob("v*/release-notes.md")):
+        release_dir = notes.parent
+        poster = release_dir / "constellation.png"
+        stray = release_dir / f"skylla-{release_dir.name}-constellation.png"
+        if stray.is_file():
+            errors.append(
+                f"{stray}: render_release_trees.py --out {release_dir} writes this name, but the "
+                f"staging step wants {poster}; rename it (--out build/release-art does it for you)")
+        if "releases/download/" in notes.read_text(encoding="utf-8") and not poster.is_file():
+            errors.append(f"{release_dir}: notes embed a poster but {poster} is missing")
+
     if errors:
         print("\n".join(errors))
         return 1

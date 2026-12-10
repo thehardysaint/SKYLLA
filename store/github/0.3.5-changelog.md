@@ -1,6 +1,6 @@
 ## [0.3.5 · Fabric Parity Hotfix](https://github.com/thehardysaint/SKYLLA/compare/v0.3.4...v0.3.5) (2026-12-06)
 
-![SKYLLA v0.3.5 — Fabric parity hotfix](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.5/skylla-v0.3.5-constellation.png)
+![SKYLLA v0.3.5 — Fabric Parity Hotfix](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.5/skylla-v0.3.5-constellation.png)
 
 **A hotfix for the Fabric jar: it was not running the mod it claimed to.** Two defects, both silent, both
 released in 0.3.4. Commands did not exist on Fabric, and every config value written under a TOML table was

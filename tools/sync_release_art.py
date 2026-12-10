@@ -45,9 +45,20 @@ def _collapse_blanks(lines: list[str]) -> list[str]:
     return collapsed
 
 
+def release_title(body: str, tag: str) -> str:
+    """Alt text from the notes' own H2 ('## [0.3.5 · Fabric Parity Hotfix](...)'), not a hardcoded phrase.
+
+    The previous fixed string described every release as "Rune Constellation & Skill Tree", which was
+    wrong the moment a release was about something else — 0.3.5 is a hotfix and the alt text said
+    otherwise. Falls back to the tag when the heading is not in the expected shape.
+    """
+    match = re.search(r"^##\s*\[(?:[^\]]*?·\s*)?([^\]]+)\]", body, re.M)
+    return f"SKYLLA {tag} — {match.group(1).strip()}" if match else f"SKYLLA {tag}"
+
+
 def embed_image_in_notes(body: str, tag: str) -> str:
     url = asset_url(tag)
-    block = f"![SKYLLA {tag} — Rune Constellation & Skill Tree]({url})"
+    block = f"![{release_title(body, tag)}]({url})"
 
     # Remove any prior embed for this asset so re-runs never duplicate or drift.
     lines = body.replace("\r\n", "\n").split("\n")

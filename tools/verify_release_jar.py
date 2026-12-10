@@ -186,14 +186,28 @@ def main() -> None:
             "com/hardysaint/skylla/item/SkyllaItems.class",
             "com/hardysaint/skylla/discovery/TomeService.class",
             "com/hardysaint/skylla/discovery/DiscoveryService.class",
-            "com/hardysaint/skylla/loot/SealedRuneLootModifier.class",
             "com/hardysaint/skylla/loot/RuneLootService.class",
-            "assets/skylla/models/item/sealed_rune.json",
-            "assets/skylla/textures/item/sealed_rune.png",
             "data/forge/loot_modifiers/global_loot_modifiers.json",
             "data/skylla/loot_modifiers/sealed_rune.json",
+            "assets/skylla/models/item/sealed_rune.json",
+            "assets/skylla/textures/item/sealed_rune.png",
         ):
             assert required in names, f"Missing jar entry: {required}"
+
+        # SealedRuneLootModifier implements Forge's GlobalLootModifier, so the class exists only in the
+        # Forge roots and can never be in the Fabric jar. Requiring it unconditionally made the Fabric
+        # jar fail its own audit in 0.3.4 and again in 0.3.5 — the check has to follow the loader.
+        #
+        # The two loot JSON files are different: they live in src/main/resources, which every jar
+        # packages, so they ARE in the Fabric jar. They are inert there (Fabric has no Forge loot
+        # modifier to read them and rolls the same rules through the shared RuneLootService) but they
+        # are still required of every loader and must not be asserted absent.
+        if loader == "fabric":
+            assert "com/hardysaint/skylla/loot/SealedRuneLootModifier.class" not in names, \
+                "SealedRuneLootModifier implements a Forge interface and cannot load on Fabric"
+        else:
+            assert "com/hardysaint/skylla/loot/SealedRuneLootModifier.class" in names, \
+                "Missing jar entry: com/hardysaint/skylla/loot/SealedRuneLootModifier.class"
 
         for logo in ("skylla_logo.png", "pack.png"):
             assert png_size(z.read(logo)) == (256, 256), f"{logo} must be 256x256"
