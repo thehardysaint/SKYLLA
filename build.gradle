@@ -108,7 +108,10 @@ def replaceProperties = [
         mod_license            : project.mod_license,
         mod_version            : project.mod_version,
         mod_authors            : project.mod_authors,
-        mod_description        : project.mod_description
+        mod_description        : project.mod_description,
+        // Only fabric.mod.json uses these, but processResources is shared by all three targets: whichever
+        // loader is building, Groovy expansion needs every key the metadata files mention.
+        fabric_loader_version  : project.fabric_loader_version
 ]
 
 if (fabric) {
