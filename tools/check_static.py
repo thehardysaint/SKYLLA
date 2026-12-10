@@ -657,6 +657,13 @@ def main() -> int:
             errors.append(f"{java}: duplicates src/forge class {forge_classes[name]}; "
                           "src/neoforge is a delta, not a replacement")
 
+    # GameTest counts are asserted by the workflows, and 0.3.5 proved how that goes: bumping the count in
+    # build.yml left release.yml asserting the old number, so the tag run failed after every jar had
+    # already been built and tested. Count from the sources instead of trusting a hand-edited literal.
+    import gametest_counts
+    for workflow in (".github/workflows/build.yml", ".github/workflows/release.yml"):
+        errors.extend(gametest_counts.check_workflow(pathlib.Path(workflow)))
+
     if errors:
         print("\n".join(errors))
         return 1

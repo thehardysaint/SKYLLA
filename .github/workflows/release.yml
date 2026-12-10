@@ -115,9 +115,10 @@ jobs:
           set -o pipefail
           ./gradlew runGametest --no-daemon --console=plain \
             -Ploader=fabric 2>&1 | tee fabric-gametest.log
-          # 73 of the 85 shared tests; the other 12 assert on a mutated damage amount that Fabric's
-          # read-only pre-damage callback cannot produce (docs/FABRIC_PORT.md).
-          python3 .github/scripts/verify_gametest_log.py fabric-gametest.log --expected 73
+          # 73 of the 85 shared tests, plus 2 in SkyllaFabricConfigTests (a Forge-authored config file
+          # and the /skylla tree reaching the live dispatcher). The other 12 assert on a mutated damage
+          # amount that Fabric's read-only pre-damage callback cannot produce (docs/FABRIC_PORT.md).
+          python3 .github/scripts/verify_gametest_log.py fabric-gametest.log --expected 75
 
       - name: Run NeoForge GameTests on dedicated server
         run: |
