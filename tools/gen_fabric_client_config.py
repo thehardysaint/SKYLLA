@@ -242,6 +242,36 @@ persistence = '''
 class_at = out.index("public final class SkyllaClientConfig {\n") + len("public final class SkyllaClientConfig {\n")
 out = out[:class_at] + persistence + out[class_at:]
 
+# The generated holders are private fields (HUD_SHOW_SURGES); the map-backed accessors are the *public*
+# methods. Resolve each field to its accessor name against the source's own public API, then rewrite
+# reads generically -- `.get()` on the spec object, or a bare `HUD_SHOW_SURGES()` left behind by the
+# ReadCache rebuild, which the earlier pass could not see.
+public_methods = set(re.findall(r"public static [\w<>.\[\]]+ (\w+)\(", src))
+accessor_of: dict[str, str] = {}
+
+
+def camel(text: str) -> str:
+    parts = text.split("_")
+    return parts[0] + "".join(part.title() for part in parts[1:])
+
+
+# A few spec fields are published under a name no rule derives; list them rather than guess. The
+# expect() below still fails the build if a future field has no known accessor.
+ACCESSOR_OVERRIDES = {
+    "HUD_WALLET": "hudWalletMode",
+}
+
+for kind, generic, name in decls:
+    if name in ACCESSOR_OVERRIDES:
+        accessor_of[name] = ACCESSOR_OVERRIDES[name]
+        continue
+    key = name.lower()
+    for candidate in (camel(key), camel(key.split("_", 1)[1]) if "_" in key else camel(key)):
+        if candidate in public_methods:
+            accessor_of[name] = candidate
+            break
+    expect(name in accessor_of, f"no public accessor for spec field {name}")
+
 # ------------------------------------------------------------------ 4. `.set(v)` -> `put("key", v)`
 for name, key in setter_rewrites.items():
     out = re.sub(r"\b" + name + r"\.set\(", 'put("%s", ' % key, out)
@@ -250,8 +280,9 @@ for name, key in setter_rewrites.items():
 out = out.replace("scheduleSave();", "markDirty();").replace("CLIENT_SPEC.isLoaded()", "loaded")
 # The ReadCache rebuild still reads the old Forge field objects (`HUD_SCALE.get()`); those are now the
 # map-backed accessors of the same name, so the `.get()` receiver call has to go.
-for name in setter_rewrites:
-    out = re.sub(r"\b" + name + r"\.get\(\)", name + "()", out)
+for field, accessor in accessor_of.items():
+    out = re.sub(r"\b" + field + r"\.get\(\)", accessor + "()", out)
+    out = re.sub(r"\b" + field + r"\(\)", accessor + "()", out)
 # The Forge helper itself is now unreachable; drop it.
 out = out.replace(
     """    private static void scheduleSave() {

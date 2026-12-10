@@ -237,39 +237,39 @@ public final class SkyllaClientConfig {
         if (cached != null && !readCacheDirty && readCacheLoaded == loadedNow) {
             return cached;
         }
-        boolean surges = !loadedNow || Boolean.TRUE.equals(HUD_SHOW_SURGES());
-        boolean cooldowns = !loadedNow || Boolean.TRUE.equals(HUD_SHOW_COOLDOWNS());
-        boolean stances = !loadedNow || Boolean.TRUE.equals(HUD_SHOW_STANCES());
+        boolean surges = !loadedNow || Boolean.TRUE.equals(hudShowSurges());
+        boolean cooldowns = !loadedNow || Boolean.TRUE.equals(hudShowCooldowns());
+        boolean stances = !loadedNow || Boolean.TRUE.equals(hudShowStances());
         ReadCache built = new ReadCache(
-                !loadedNow || Boolean.TRUE.equals(HUD_ENABLED()),
-                loadedNow ? HUD_OFFSET_X() : 0,
-                loadedNow ? HUD_OFFSET_Y() : 0,
-                loadedNow ? HUD_ANCHOR() : HudLayoutMath.Anchor.BOTTOM_RIGHT,
-                loadedNow ? HUD_ORIENTATION() : HudLayoutMath.Orientation.VERTICAL,
-                HudLayoutMath.snapScale(loadedNow ? HUD_SCALE() : 1.0D),
-                loadedNow && Boolean.TRUE.equals(HUD_COMPACT()),
-                !loadedNow || Boolean.TRUE.equals(HUD_SHOW_READY_COOLDOWNS()),
-                HudLayoutMath.clampHudOpacityPercent(loadedNow ? HUD_BACKGROUND_OPACITY() : 88),
-                loadedNow && Boolean.TRUE.equals(HUD_TEXT_SHADOW()),
-                !loadedNow || Boolean.TRUE.equals(HUD_SHOW_TIMERS()),
-                !loadedNow || Boolean.TRUE.equals(HUD_SHOW_PROGRESS()),
-                HudLayoutMath.clampMaxChips(loadedNow ? HUD_MAX_CHIPS() : 6),
+                !loadedNow || Boolean.TRUE.equals(hudEnabled()),
+                loadedNow ? hudOffsetX() : 0,
+                loadedNow ? hudOffsetY() : 0,
+                loadedNow ? hudAnchor() : HudLayoutMath.Anchor.BOTTOM_RIGHT,
+                loadedNow ? hudOrientation() : HudLayoutMath.Orientation.VERTICAL,
+                HudLayoutMath.snapScale(loadedNow ? hudScale() : 1.0D),
+                loadedNow && Boolean.TRUE.equals(hudCompact()),
+                !loadedNow || Boolean.TRUE.equals(hudShowReadyCooldowns()),
+                HudLayoutMath.clampHudOpacityPercent(loadedNow ? hudBackgroundOpacity() : 88),
+                loadedNow && Boolean.TRUE.equals(hudTextShadow()),
+                !loadedNow || Boolean.TRUE.equals(hudShowTimers()),
+                !loadedNow || Boolean.TRUE.equals(hudShowProgress()),
+                HudLayoutMath.clampMaxChips(loadedNow ? hudMaxChips() : 6),
                 surges,
                 cooldowns,
                 stances,
-                !loadedNow || Boolean.TRUE.equals(HUD_HIDE_IN_DEBUG()),
-                loadedNow ? HUD_SKIN() : HudLayoutMath.Skin.ABYSSAL,
-                !loadedNow || Boolean.TRUE.equals(HUD_PROC_FLASHES()),
-                !loadedNow || Boolean.TRUE.equals(HUD_RARITY_RIMS()),
-                loadedNow ? HUD_WALLET() : HudLayoutMath.WalletMode.ON_CHANGE,
+                !loadedNow || Boolean.TRUE.equals(hudHideInDebug()),
+                loadedNow ? hudSkin() : HudLayoutMath.Skin.ABYSSAL,
+                !loadedNow || Boolean.TRUE.equals(hudProcFlashes()),
+                !loadedNow || Boolean.TRUE.equals(hudRarityRims()),
+                loadedNow ? hudWalletMode() : HudLayoutMath.WalletMode.ON_CHANGE,
                 HudLayoutMath.kindMask(surges, cooldowns, stances),
-                loadedNow && Boolean.TRUE.equals(UI_REDUCED_MOTION()),
-                !loadedNow || Boolean.TRUE.equals(UI_REMEMBER_CAMERA()),
-                !loadedNow || Boolean.TRUE.equals(UI_TREE_LABELS()),
-                HudLayoutMath.clampMenuOpacityPercent(loadedNow ? UI_MENU_OPACITY() : 96),
-                loadedNow && Boolean.TRUE.equals(UI_TRANSPARENT_BACKDROP()),
-                !loadedNow || Boolean.TRUE.equals(UI_ATMOSPHERE_FX()),
-                !loadedNow || Boolean.TRUE.equals(UI_TREE_VIGNETTE()));
+                loadedNow && Boolean.TRUE.equals(reducedMotion()),
+                !loadedNow || Boolean.TRUE.equals(rememberCamera()),
+                !loadedNow || Boolean.TRUE.equals(treeLabels()),
+                HudLayoutMath.clampMenuOpacityPercent(loadedNow ? menuOpacity() : 96),
+                loadedNow && Boolean.TRUE.equals(transparentBackdrop()),
+                !loadedNow || Boolean.TRUE.equals(atmosphereFx()),
+                !loadedNow || Boolean.TRUE.equals(treeVignette()));
         readCacheLoaded = loadedNow;
         readCache = built;
         readCacheDirty = false;
