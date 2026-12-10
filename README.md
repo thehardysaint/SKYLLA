@@ -15,37 +15,44 @@ server-authoritative for multiplayer and dedicated servers.
 
 ## Current Release — v0.3.3 (Second Forge)
 
-![SKYLLA v0.3.3 — Second Forge](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.3/skylla-v0.3.3-constellation.png)
+![SKYLLA v0.3.4 — Forge, NeoForge and Fabric](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.4/skylla-v0.3.4-constellation.png)
 
-**Two jars, one mod.** Pick the one for your loader — they are not interchangeable:
+**Three jars, one mod.** Pick the one for your loader — they are not interchangeable:
 
-| Loader | File | Declared Forge range | Built against |
+| Loader | File | Declared target | Built against |
 | :--- | :--- | :--- | :--- |
-| **Forge** | `skylla-0.3.3-forge-1.20.1.jar` | `[47,)` — every 1.20.1 Forge build | 47.4.29 |
-| **NeoForge** | `skylla-0.3.3-neoforge-1.20.1.jar` | `[47.1,47.2)` — NeoForge 1.20.1 only | 47.1.106 |
+| **Forge** | `skylla-0.3.4-forge-1.20.1.jar` | `[47,)` — every 1.20.1 Forge build | 47.4.29 |
+| **NeoForge** | `skylla-0.3.4-neoforge-1.20.1.jar` | `[47.1,47.2)` — NeoForge 1.20.1 only | 47.1.106 |
+| **Fabric** | `skylla-0.3.4-fabric-1.20.1.jar` | Minecraft `~1.20.1` | Loader 0.16.14, Fabric API 0.92.3 |
 
-[Release page](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.3) (both jars, both `.sha256`
-files, and a 3200×1800 constellation poster). Install on both client and server for multiplayer.
-Network protocol **`9`**, profile schema **`3`**, Sealed Rune item schema **`2`**. v0.3.0 uses protocol
-`8` and v0.2.1–v0.2.5 use `7`, so clients and servers must both run v0.3.3 to connect.
+[Release page](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.4) (all three jars, their
+`.sha256` files, and a 3200×1800 constellation poster). Install on both client and server for multiplayer.
+Network protocol **`9`**, profile schema **`3`**, Sealed Rune item schema **`2`**. A Forge client and a
+Fabric server are **not** a supported pairing.
 
-> **Why two jars?** On 1.20.1, NeoForge is a fork of Forge 47.1 that kept the `net.minecraftforge`
+> **Why three jars?** On 1.20.1, NeoForge is a fork of Forge 47.1 that kept the `net.minecraftforge`
 > packages and the `forge` mod ID, but its builds stop at **47.1.106**. The Forge jar's `[47,)` promise
 > — built and tested up to 47.4.29 — is one NeoForge cannot honour, so the NeoForge jar is capped at
-> `[47.1,47.2)` and only claims what it was tested against. Both are built from the same sources via
-> `-Ploader=forge|neoforge`; each is compiled, booted on a real dedicated server and gated on
-> **85/85 GameTests** before upload.
+> `[47.1,47.2)` and only claims what it was tested against. Fabric is a different runtime entirely: Loom
+> instead of ForgeGradle, `fabric.mod.json` instead of `mods.toml`, its own networking and config APIs.
+> All three are built from the same sources via `-Ploader=forge|neoforge|fabric`, and each is compiled,
+> booted on a real dedicated server and gated on its own GameTest run before upload.
 
-> **Fabric is v0.4.0, not this release.** 42 of 104 non-client source files import Forge directly, and
-> the client layer is 14,215 lines of Forge-only UI. That is a genuine port, so it gets its own release
-> with full parity — every screen, every mechanic, all 85 tests — rather than a stub that crashes on
-> launch. From v0.4.0 onward Forge, NeoForge and Fabric ship together.
+> **Fabric is real, and it differs in one way.** The port registers its item, config, network channels,
+> all five datapack listeners and per-player profile storage, and runs **73 of the 85** shared GameTests on
+> a Fabric server. The difference: Forge hands SKYLLA a damage event it can rewrite, so amplify/mitigate
+> runes change the hit before it lands. Fabric's pre-damage callback receives the amount **by value**, so
+> the port applies the difference as follow-up damage on the next tick — same tick, suppressed so it
+> cannot re-trigger runes, clamped so mitigation never adds damage — but knockback and invulnerability
+> frames are not identical. The 12 tests that do not run on Fabric assert on exactly that mutation.
+> Not on Fabric yet: `/skylla` commands, and four tuning values whose call sites are still in Forge's
+> discovery and loot adapters. Details: [`docs/FABRIC_PORT.md`](docs/FABRIC_PORT.md).
 
-> **Upgrading from v0.3.2 or earlier:** fully close Minecraft, **delete every older SKYLLA jar** from
+> **Upgrading from v0.3.3 or earlier:** fully close Minecraft, **delete every older SKYLLA jar** from
 > `mods/`, drop in the jar for your loader (verify against `.sha256`), and launch on client **and**
 > server. Profiles, coins, Resonance, and Attunement Sets carry over untouched — there are no data or
 > config migrations in this release. Full details:
-> [`releases/v0.3.3/release-notes.md`](releases/v0.3.3/release-notes.md).
+> [`releases/v0.3.4/release-notes.md`](releases/v0.3.4/release-notes.md).
 
 **What's new in v0.3.3:**
 - **Two loader targets from one source set.** `./gradlew build` produces the Forge jar;

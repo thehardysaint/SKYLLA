@@ -38,7 +38,94 @@ strong { color: #f4f6ff; }
 .version > summary { cursor: pointer; font-size: 15px; color: #cdd6f4; padding: 12px 0; }
 .version > summary::marker { color: #4a5680; }
 .meta { color: #6f7a96; font-size: 12px; }
-</style></head><body><header class="bar"><b>SKYLLA</b><span>store copy preview · curseforge</span><nav><a href="curseforge.html" class="on">CurseForge</a><a href="modrinth.html">Modrinth</a><a href="https://github.com/thehardysaint/SKYLLA/releases">GitHub</a></nav></header><div class="wrap"><div class="panel"><h1>SKYLLA — curseforge changelogs</h1><p class="meta">Rendered from <code>store/curseforge/&lt;version&gt;-changelog.md</code>. Copy the Markdown, not this page.</p></div><div class="chips"><a href="#v0.3.3">0.3.3</a><a href="#v0.3.2">0.3.2</a><a href="#v0.3.1">0.3.1</a><a href="#v0.3.0">0.3.0</a><a href="#v0.2.5">0.2.5</a><a href="#v0.2.4">0.2.4</a><a href="#v0.2.3">0.2.3</a><a href="#v0.2.2">0.2.2</a><a href="#v0.2.1">0.2.1</a><a href="#v0.2.0">0.2.0</a><a href="#v0.1.1">0.1.1</a><a href="#v0.1.0">0.1.0</a><a href="#v0.0.3">0.0.3</a><a href="#v0.0.2">0.0.2</a><a href="#v0.0.1">0.0.1</a></div><div class="version" id="v0.3.3"><div class="panel"><p><strong>SKYLLA 0.3.3</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+</style></head><body><header class="bar"><b>SKYLLA</b><span>store copy preview · curseforge</span><nav><a href="curseforge.html" class="on">CurseForge</a><a href="modrinth.html">Modrinth</a><a href="https://github.com/thehardysaint/SKYLLA/releases">GitHub</a></nav></header><div class="wrap"><div class="panel"><h1>SKYLLA — curseforge changelogs</h1><p class="meta">Rendered from <code>store/curseforge/&lt;version&gt;-changelog.md</code>. Copy the Markdown, not this page.</p></div><div class="chips"><a href="#v0.3.4">0.3.4</a><a href="#v0.3.3">0.3.3</a><a href="#v0.3.2">0.3.2</a><a href="#v0.3.1">0.3.1</a><a href="#v0.3.0">0.3.0</a><a href="#v0.2.5">0.2.5</a><a href="#v0.2.4">0.2.4</a><a href="#v0.2.3">0.2.3</a><a href="#v0.2.2">0.2.2</a><a href="#v0.2.1">0.2.1</a><a href="#v0.2.0">0.2.0</a><a href="#v0.1.1">0.1.1</a><a href="#v0.1.0">0.1.0</a><a href="#v0.0.3">0.0.3</a><a href="#v0.0.2">0.0.2</a><a href="#v0.0.1">0.0.1</a></div><div class="version" id="v0.3.4"><div class="panel"><p><strong>SKYLLA 0.3.4</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+<p><strong>SKYLLA now ships three jars: Forge, NeoForge and Fabric.</strong> Each is built, booted on a real dedicated</p>
+<p>server and tested in its own CI job before it is published. Fabric is a genuine port, not a repackaged</p>
+<p>Forge jar.</p>
+<p><strong>✦ Downloads</strong></p>
+<ul>
+<li><strong>Forge</strong> — File: <code>skylla-0.3.4-forge-1.20.1.jar</code> · Declared target: <code>[47,)</code> — every 1.20.1 Forge build · Built against: 47.4.29</li>
+<li><strong>NeoForge</strong> — File: <code>skylla-0.3.4-neoforge-1.20.1.jar</code> · Declared target: <code>[47.1,47.2)</code> — NeoForge 1.20.1 only · Built against: 47.1.106</li>
+<li><strong>Fabric</strong> — File: <code>skylla-0.3.4-fabric-1.20.1.jar</code> · Declared target: Minecraft <code>~1.20.1</code> · Built against: Fabric Loader 0.16.14, Fabric API 0.92.3</li>
+</ul>
+<p>Install <strong>one</strong> jar. They are not interchangeable, and putting more than one in <code>mods/</code> is not supported.</p>
+<hr>
+<p><strong>✦ Fabric: what works, and the one thing that behaves differently</strong></p>
+<p>The port is real. On a Fabric dedicated server the jar loads as a mod, registers its item, config,</p>
+<p>network channels and all five datapack listeners, stores each player's profile, and runs the shared</p>
+<p>gameplay suite:</p>
+<ul>
+<li><strong>360 runes, 373 tree nodes, 12 categories</strong> — Fabric: same content, shared source</li>
+<li><strong>Item, config, networking</strong> — Fabric: registered</li>
+<li><strong>Datapacks (chests, sell values, loot, discovery, rune metadata)</strong> — Fabric: all five listeners registered</li>
+<li><strong>Profile storage</strong> — Fabric: per-player NBT under <code>&lt;world&gt;/skylla/</code></li>
+<li><strong>Combat, kill discovery, lifecycle, passive tick</strong> — Fabric: wired</li>
+<li><strong>HUD, menu keybind, client caches</strong> — Fabric: wired</li>
+<li><strong>GameTests</strong> — Fabric: <strong>73 of 85</strong></li>
+</ul>
+<p><strong>The difference:</strong> Forge hands SKYLLA a damage event it can rewrite, so a rune that amplifies or mitigates</p>
+<p>damage changes the hit before it lands. Fabric's pre-damage callback receives the amount <strong>by value</strong>, so</p>
+<p>Fabric cannot do that. The port applies the difference as follow-up damage on the next tick — same tick,</p>
+<p>suppressed so it cannot re-trigger runes, clamped so mitigation never becomes extra damage — but knockback</p>
+<p>and invulnerability frames are not identical to Forge's single mutated hit. Closing the gap properly needs</p>
+<p>a <code>LivingEntity</code> mixin, which this release does not add.</p>
+<p>The other 12 tests do not run on Fabric because they assert on exactly that mutation. They remain on Forge</p>
+<p>rather than being rewritten into tests that cannot fail. Full detail: <a href="docs/FABRIC_PORT.md"><code>docs/FABRIC_PORT.md</code></a>.</p>
+<p><strong>Not on Fabric yet:</strong> <code>/skylla</code> commands, and four tuning values (<code>lifestealKillChancePercent</code>,</p>
+<p><code>shuraKillChancePercent</code>, <code>worldLootEnabled</code>, <code>globalChanceMultiplier</code>) that are stored with the right</p>
+<p>defaults but whose call sites are still in Forge's discovery and loot adapters.</p>
+<hr>
+<p><strong>✦ What is verified, and how</strong></p>
+<ul>
+<li><code>Build &amp; GameTest (Forge 1.20.1)</code> — What it proves: 85/85 on Forge 47.4.29</li>
+<li><code>Compat · oldest 1.20.1 Forge (47.0.0)</code> — What it proves: 85/85 on the oldest supported Forge build</li>
+<li><code>NeoForge 1.20.1 (47.1.106)</code> — What it proves: 85/85 on a real NeoForge server</li>
+<li><code>Fabric 1.20.1</code> — What it proves: 73/73 on a real Fabric server, after asserting the jar is a real Fabric mod</li>
+</ul>
+<p>The Fabric job does not take the build on trust. It unzips the jar and fails if <code>fabric.mod.json</code>, the</p>
+<p>access widener or the main entrypoint class is missing — a jar that Fabric silently ignores had shipped</p>
+<p>once, and that is now a gate rather than something a log has to reveal.</p>
+<p>Each jar is audited by <code>tools/verify_release_jar.py --loader forge|neoforge|fabric</code> before upload and gets</p>
+<p>a <code>.sha256</code> alongside it.</p>
+<hr>
+<p><strong>✦ Bugs this release fixed in shared code</strong></p>
+<p>Porting forced behaviours into the open that the Forge-only suite never reached:</p>
+<ul>
+<li><strong>An empty sell-value datapack wiped the price table.</strong> The listener replaced the built-in values with an</li>
+</ul>
+<p>empty map, so every item became unsellable. Now "no datapack" means "no overrides".</p>
+<ul>
+<li><strong>The Fabric config was missing selling rules and tuning.</strong> <code>allowEnchantedItems</code> defaulted to <code>true</code></li>
+</ul>
+<p>(Forge protects enchanted gear), the sell blacklist was missing nine vanilla entries, salvage was 25%/5</p>
+<p>instead of 35%/25, and four tuning values did not exist at all.</p>
+<ul>
+<li><strong>The Fabric TOML parser discarded <code>[section]</code> headers</strong>, collapsing every rune family's <code>enabled</code> and</li>
+</ul>
+<p><code>powerMultiplier</code> onto one another.</p>
+<ul>
+<li><strong>The network protocol version was written down twice</strong>, once per loader. It now lives in one place.</li>
+</ul>
+<hr>
+<p><strong>✦ Upgrade notes</strong></p>
+<ul>
+<li><strong>Nothing changes in play on Forge or NeoForge.</strong> Same 360 runes, 373 tree nodes, 85 GameTests.</li>
+<li><strong>Network protocol stays <code>9</code>.</strong> Forge and NeoForge 0.3.3 and 0.3.4 interoperate. A Forge client and a</li>
+</ul>
+<p>Fabric server are <strong>not</strong> a supported pairing.</p>
+<ul>
+<li><strong>Configs and saves carry over.</strong> Profile schema <code>3</code>, sealed rune schema <code>2</code>.</li>
+<li><strong>Delete the old jar first.</strong> Install exactly one jar for your loader.</li>
+</ul>
+<hr>
+<p><strong>Links</strong></p>
+<ul>
+<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.4</li>
+<li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
+<li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
+<li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
+</ul>
+<p>Verify your download with <code>sha256sum -c skylla-0.3.4-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.3.4-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.3.3"><div class="panel"><p><strong>SKYLLA 0.3.3</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
 <p><strong>SKYLLA now ships two jars: one for Forge, one for NeoForge.</strong> Same mod, same content, same protocol — built, booted and tested separately on each loader so neither is a guess. Fabric is coming next as v0.4.0; it is a genuine port rather than a repackage, so it gets its own release instead of a jar that crashes on launch.</p>
 <p><strong>✦ Downloads</strong></p>
 <ul>

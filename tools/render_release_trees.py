@@ -272,6 +272,22 @@ RELEASES = {
         ],
         rev="HEAD",
     ),
+    "v0.3.4": dict(
+        title="Third Loader",
+        tagline="One Mod · Forge + NeoForge + Fabric",
+        accent=0x8AB4FF,
+        secondary=0xE8B4FF,
+        era="tree_v031",
+        protocol="9",
+        loaders="FORGE + NEOFORGE + FABRIC 1.20.1",
+        bullets=[
+            "Three jars: forge-1.20.1 [47,), neoforge-1.20.1 [47.1,47.2), fabric-1.20.1 ~1.20.1",
+            "Each built, booted and tested on its own loader in CI",
+            "Fabric is a real port: 73/73 of the shared suite, item, network, datapacks, profiles",
+            "Damage mutation differs on Fabric: applied after the hit, not to it",
+        ],
+        rev="HEAD",
+    ),
 }
 
 MODERN_TREE_ERAS = ("tree_v021", "tree_v022", "tree_v023", "tree_v030", "tree_v031")
@@ -1852,6 +1868,12 @@ def draw_detail_panel(
             "ScissorMath: 4-corner affine AABB + window clamp",
             "finally-unwind on Screen & throttled HUD error guard",
             "Includes v0.2.4 caches & depth fix · protocol 7 / schema 2",
+        ]),
+        "v0.3.4": ("THIRD LOADER · FORGE + NEOFORGE + FABRIC", [
+            "Fabric jar: real port, 73/73 of the shared gameplay suite on a Fabric server",
+            "Fabric registers item, config, network, datapacks, profile storage, HUD",
+            "Damage mutation is deferred one tick on Fabric — the one behavioural difference",
+            "Shipped bugs fixed: empty sell datapack wiped prices; Fabric config drift",
         ]),
         "v0.3.3": ("SECOND FORGE · 85/85 GAMETESTS ×3", [
             "Forge [47,) built on 47.4.29; NeoForge [47.1,47.2) built on 47.1.106",
