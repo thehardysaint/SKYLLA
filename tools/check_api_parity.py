@@ -90,7 +90,13 @@ def spec_defaults(path: pathlib.Path) -> dict[str, str]:
         found.setdefault(match.group(1), []).append(match.group(2).strip())
     # Forge scopes TOML keys per section, so "enabled"/"scale" repeat. A key that occurs more than
     # once cannot be paired reliably across the two naming schemes, so only unique keys are compared.
-    return {key: values[0] for key, values in found.items() if len(values) == 1}
+    unique = {key: values[0] for key, values in found.items() if len(values) == 1}
+    # Fabric prefixes its flat keys (tomeSalvagePercentOfStorePrice vs TOML "salvagePercentOfStorePrice").
+    # Without this alias those entries looked merely "differently keyed" and a wrong default passed.
+    for key, value in list(unique.items()):
+        for prefix in ("tome", "economy", "sell"):
+            unique.setdefault(prefix + key[0].upper() + key[1:], value)
+    return unique
 
 
 def main() -> int:

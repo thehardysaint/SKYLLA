@@ -61,8 +61,8 @@ public final class SkyllaConfig {
         DEFAULTS.put("tomeWorldLootEnabled", Boolean.TRUE);
         DEFAULTS.put("tomeLootChanceMultiplier", 1.0D);
         DEFAULTS.put("tomeAllowDuplicateSalvage", Boolean.TRUE);
-        DEFAULTS.put("tomeSalvagePercentOfStorePrice", 25);
-        DEFAULTS.put("tomeMinimumSalvageCoins", 5L);
+        DEFAULTS.put("tomeSalvagePercentOfStorePrice", 35);
+        DEFAULTS.put("tomeMinimumSalvageCoins", 25L);
         DEFAULTS.put("tomeSalvageCoins", 0L);
         DEFAULTS.put("ascensionEnabled", Boolean.TRUE);
         DEFAULTS.put("ascensionRelicResonanceBase", 40);
@@ -74,7 +74,19 @@ public final class SkyllaConfig {
         DEFAULTS.put("ascensionCoinPercentOfPrereq", 35.0D);
         DEFAULTS.put("ascensionMinCoins", 1500L);
         DEFAULTS.put("ascensionChestResonancePercent", 3.0D);
-        DEFAULTS.put("sellBlacklist", new ArrayList<>(List.of("skylla:sealed_rune")));
+        // Must match the Forge spec's defineList default exactly; a short list here silently un-blacklists
+        // items on Fabric only. This one shipped missing the vanilla entries and nothing noticed.
+        DEFAULTS.put("sellBlacklist", new ArrayList<>(List.of(
+                "minecraft:air",
+                "minecraft:bedrock",
+                "minecraft:barrier",
+                "minecraft:command_block",
+                "minecraft:nether_star",
+                "minecraft:dragon_egg",
+                "minecraft:elytra",
+                "minecraft:spawner",
+                "skylla:sealed_rune",
+                "#minecraft:shulker_boxes")));
         DEFAULTS.put("sellValueOverrides", new ArrayList<String>());
         DEFAULTS.put("runePriceOverrides", new ArrayList<String>());
     }
