@@ -1,6 +1,6 @@
 package com.hardysaint.skylla.economy;
 
-import com.hardysaint.skylla.compat.ItemIds;
+import com.hardysaint.skylla.compat.RegistryIds;
 import com.hardysaint.skylla.compat.PlatformCompat;
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.config.SkyllaConfig;
@@ -194,7 +194,7 @@ public final class ItemValueService {
     }
 
     private static void put(final Map<ResourceLocation, Long> map, final Item item, final long value) {
-        ResourceLocation id = ItemIds.of(item);
+        ResourceLocation id = RegistryIds.of(item);
         if (id != null) {
             map.put(id, value);
         }
@@ -348,7 +348,7 @@ public final class ItemValueService {
         if (stack.isEmpty()) {
             return true;
         }
-        ResourceLocation id = ItemIds.of(stack.getItem());
+        ResourceLocation id = RegistryIds.of(stack.getItem());
         if (id == null || view.blacklistItems().contains(id)) {
             return true;
         }
@@ -371,7 +371,7 @@ public final class ItemValueService {
                 return cached;
             }
         }
-        ResourceLocation id = ItemIds.of(item);
+        ResourceLocation id = RegistryIds.of(item);
         boolean blocked = id == null || rules.blacklistView.blacklistItems().contains(id);
         if (!blocked) {
             for (TagPair pair : rules.blacklistTagPairs) {
@@ -418,7 +418,7 @@ public final class ItemValueService {
     }
 
     private static long resolveBaseUnitValue(final ItemStack stack, final CompiledRules rules) {
-        ResourceLocation id = ItemIds.of(stack.getItem());
+        ResourceLocation id = RegistryIds.of(stack.getItem());
         if (id == null) {
             return 0L;
         }
@@ -592,7 +592,7 @@ public final class ItemValueService {
         ParsedConfigView blacklist = serverBlacklistView();
         Map<ResourceLocation, Long> result = new LinkedHashMap<>();
         for (Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
-            ResourceLocation id = ItemIds.of(item);
+            ResourceLocation id = RegistryIds.of(item);
             if (id == null || blacklist.blacklistItems().contains(id)) {
                 continue;
             }

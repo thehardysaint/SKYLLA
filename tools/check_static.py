@@ -338,10 +338,12 @@ def main() -> int:
             )
 
     # Registered items: model JSON, layer0 texture, base lang key, and sale-blacklist protection.
-    items_src = pathlib.Path("src/main/java/com/hardysaint/skylla/item/SkyllaItems.java")
-    if items_src.exists() and lang_path.exists():
+    # Item registration lives in the loader root now (shared SkyllaItems only builds the item), and the
+    # config that owns the sell blacklist lives there too, because config is inherently loader-specific.
+    items_src = next(iter(sorted(pathlib.Path(".").glob("src/*/java/com/hardysaint/skylla/item/*ItemRegistration.java"))), None)
+    if items_src is not None and items_src.exists() and lang_path.exists():
         lang = json.loads(lang_path.read_text(encoding="utf-8"))
-        cfg_src = pathlib.Path("src/main/java/com/hardysaint/skylla/config/SkyllaConfig.java").read_text(encoding="utf-8")
+        cfg_src = next(iter(sorted(pathlib.Path(".").glob("src/*/java/com/hardysaint/skylla/config/SkyllaConfig.java")))).read_text(encoding="utf-8")
         for item_id in sorted(set(re.findall(r'ITEMS\.register\("([\w/]+)"', items_src.read_text(encoding="utf-8")))):
             key = f"item.skylla.{item_id}"
             if key not in lang:

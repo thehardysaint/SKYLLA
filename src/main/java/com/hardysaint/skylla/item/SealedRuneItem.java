@@ -45,7 +45,7 @@ public final class SealedRuneItem extends Item {
     }
 
     public static ItemStack forRune(final ResourceLocation runeId, final int count) {
-        ItemStack stack = new ItemStack(SkyllaItems.SEALED_RUNE.get(), Math.max(1, Math.min(16, count)));
+        ItemStack stack = new ItemStack(SkyllaItems.sealedRune(), Math.max(1, Math.min(16, count)));
         CompoundTag tag = stack.getOrCreateTag();
         tag.putString(TAG_RUNE, runeId.toString());
         tag.putInt(TAG_SCHEMA, CURRENT_SCHEMA);

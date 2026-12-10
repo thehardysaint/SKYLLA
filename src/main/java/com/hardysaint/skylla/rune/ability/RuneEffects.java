@@ -1,6 +1,6 @@
 package com.hardysaint.skylla.rune.ability;
 
-import com.hardysaint.skylla.event.CombatEventHandler;
+import com.hardysaint.skylla.event.CombatRules;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.effect.MobEffect;
@@ -105,7 +105,7 @@ public final class RuneEffects {
                         e.isAlive()
                                 && e != owner
                                 && (exclude == null || e != exclude)
-                                && CombatEventHandler.isValidOffensiveTarget(owner, e))
+                                && CombatRules.isValidOffensiveTarget(owner, e))
                 .stream()
                 .sorted(Comparator
                         .comparingDouble((LivingEntity e) -> e.distanceToSqr(center))

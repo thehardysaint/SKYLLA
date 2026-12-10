@@ -1,7 +1,7 @@
 package com.hardysaint.skylla.client;
 
 import com.hardysaint.skylla.client.gui.RuneIconAtlas;
-import com.hardysaint.skylla.client.keybind.SkyllaKeyBindings;
+import com.hardysaint.skylla.client.keybind.ForgeKeyBindingRegistration;
 import com.hardysaint.skylla.config.SkyllaClientConfig;
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 import net.minecraftforge.common.MinecraftForge;
@@ -25,10 +25,10 @@ public final class SkyllaClient {
         modBus.addListener((ModConfigEvent.Loading event) -> SkyllaClientConfig.onConfigEvent(event));
         modBus.addListener((ModConfigEvent.Reloading event) -> SkyllaClientConfig.onConfigEvent(event));
         modBus.addListener((ModConfigEvent.Unloading event) -> SkyllaClientConfig.onConfigEvent(event));
-        modBus.addListener(SkyllaKeyBindings::register);
+        modBus.addListener(ForgeKeyBindingRegistration::onRegisterKeyMappings);
         modBus.addListener((RegisterClientReloadListenersEvent event) ->
                 event.registerReloadListener(RuneIconAtlas.reloadListener()));
         MinecraftForge.EVENT_BUS.register(SkyllaClientEvents.class);
-        MinecraftForge.EVENT_BUS.register(SkyllaHudOverlay.class);
+        MinecraftForge.EVENT_BUS.register(ForgeHudOverlayHook.class);
     }
 }

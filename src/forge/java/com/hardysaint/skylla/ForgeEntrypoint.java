@@ -9,7 +9,7 @@ import com.hardysaint.skylla.data.ProfileService;
 import com.hardysaint.skylla.discovery.DiscoveryReloadListener;
 import com.hardysaint.skylla.economy.EconomyService;
 import com.hardysaint.skylla.economy.SellValueReloadListener;
-import com.hardysaint.skylla.item.SkyllaItems;
+import com.hardysaint.skylla.item.ForgeItemRegistration;
 import com.hardysaint.skylla.loot.RuneLootReloadListener;
 import com.hardysaint.skylla.loot.SkyllaLootModifiers;
 import com.hardysaint.skylla.network.RuneStatusService;
@@ -50,7 +50,7 @@ public final class ForgeEntrypoint {
         SkyllaRunes.bootstrap();
 
         IEventBus modBus = modContext.getModEventBus();
-        SkyllaItems.register(modBus);
+        ForgeItemRegistration.register(modBus);
         SkyllaLootModifiers.register(modBus);
         modBus.addListener(this::onCommonSetup);
         modBus.addListener(PlayerProfileCapability::register);

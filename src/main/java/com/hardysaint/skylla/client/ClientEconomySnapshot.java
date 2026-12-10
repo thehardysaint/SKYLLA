@@ -1,6 +1,6 @@
 package com.hardysaint.skylla.client;
 
-import com.hardysaint.skylla.compat.ItemIds;
+import com.hardysaint.skylla.compat.RegistryIds;
 import com.hardysaint.skylla.economy.ItemValueService;
 import com.hardysaint.skylla.economy.SaleQuote;
 import com.hardysaint.skylla.economy.SaleResult;
@@ -218,7 +218,7 @@ public record ClientEconomySnapshot(
         if (stack.isEmpty()) {
             return 0L;
         }
-        ResourceLocation id = ItemIds.of(stack.getItem());
+        ResourceLocation id = RegistryIds.of(stack.getItem());
         return id == null ? 0L : itemValues.getOrDefault(id, 0L);
     }
 
@@ -227,7 +227,7 @@ public record ClientEconomySnapshot(
             return false;
         }
         Item item = stack.getItem();
-        ResourceLocation id = ItemIds.of(item);
+        ResourceLocation id = RegistryIds.of(item);
         if (id != null && blacklistedItems.contains(id)) {
             return true;
         }

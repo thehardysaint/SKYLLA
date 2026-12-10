@@ -16,14 +16,12 @@ import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.rune.ability.AbilityTuning;
 import com.hardysaint.skylla.rune.ability.RuneGaugeMath;
 import net.minecraft.Util;
+import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.client.event.RenderGuiOverlayEvent;
-import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
@@ -144,17 +142,19 @@ public final class SkyllaHudOverlay {
 
     private static long lastOverlayErrorMs = -20_000L;
 
-    @SubscribeEvent
-    public static void onRenderOverlay(final RenderGuiOverlayEvent.Post event) {
-        if (!VanillaGuiOverlay.HOTBAR.id().equals(event.getOverlay().id())) {
-            return;
-        }
+    /**
+     * Draws the ability HUD. Each loader calls this from its own overlay hook once the hotbar has been
+     * drawn, passing the same {@code GuiGraphics} it was given; the renderer itself is vanilla.
+     *
+     * <p>An exception escaping a GUI render listener is not survivable — the loader logs it every frame,
+     * which itself freezes the client — so failures are contained here: scissor state is unwound and the
+     * error is logged at most once per 10 seconds.</p>
+     */
+    public static void onRenderOverlay(final GuiGraphics graphics, final Window window) {
         try {
-            renderOverlay(event);
+            renderOverlay(graphics, window);
         } catch (RuntimeException ex) {
-            // Forge logs uncaught overlay-listener exceptions EVERY frame (hundreds of stack traces/s),
-            // which itself freezes the client. Restore any scissor state & log at most once per 10s.
-            GuiDraw.unwindScissor(event.getGuiGraphics());
+            GuiDraw.unwindScissor(graphics);
             long nowMs = Util.getMillis();
             if (nowMs - lastOverlayErrorMs >= 10_000L || nowMs < lastOverlayErrorMs) {
                 lastOverlayErrorMs = nowMs;
@@ -163,7 +163,7 @@ public final class SkyllaHudOverlay {
         }
     }
 
-    private static void renderOverlay(final RenderGuiOverlayEvent.Post event) {
+    private static void renderOverlay(final GuiGraphics graphics, final Window window) {
         if (!SkyllaClientConfig.hudEnabled()) {
             return;
         }
@@ -254,8 +254,8 @@ public final class SkyllaHudOverlay {
             detailSpring.step(detailsHeld ? 1.0F : 0.0F, 16.0F, dt);
         }
 
-        int screenW = event.getWindow().getGuiScaledWidth();
-        int screenH = event.getWindow().getGuiScaledHeight();
+        int screenW = window.getGuiScaledWidth();
+        int screenH = window.getGuiScaledHeight();
         HudLayoutMath.Placement placement = HudLayoutMath.compute(
                 screenW,
                 screenH,
@@ -269,7 +269,7 @@ public final class SkyllaHudOverlay {
                 orientation);
         float scale = placement.scale();
         ChipStyle style = ChipStyle.fromConfig();
-        GuiGraphics g = event.getGuiGraphics();
+        GuiGraphics g = graphics;
 
         // Wallet micro-pill sits inward of the chip stack (or at the default anchor if no chips are shown).
         boolean walletWanted = HudLayoutMath.walletVisible(

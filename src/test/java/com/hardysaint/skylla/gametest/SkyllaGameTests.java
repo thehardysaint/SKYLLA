@@ -1328,7 +1328,7 @@ public final class SkyllaGameTests {
     @GameTest(template = TEMPLATE)
     public static void sealed_rune_binding_nbt_and_sell_protection(final GameTestHelper helper) {
         ItemStack tome = SealedRuneItem.forRune(SkyllaRunes.STONEGUARD_ID, 4);
-        helper.assertTrue(tome.getItem() == SkyllaItems.SEALED_RUNE.get() && tome.getCount() == 4,
+        helper.assertTrue(tome.getItem() == SkyllaItems.sealedRune() && tome.getCount() == 4,
                 "SealedRuneItem.forRune must create 4 bound tomes");
         helper.assertTrue(SealedRuneItem.boundRune(tome).orElseThrow().equals(SkyllaRunes.STONEGUARD_ID),
                 "Bound rune NBT round-trip failed");
@@ -1337,7 +1337,7 @@ public final class SkyllaGameTests {
         helper.assertTrue(SealedRuneItem.forRune(SkyllaRunes.AEGIS_ID, 0).getCount() == 1,
                 "Tome stack count must clamp minimum to 1");
         helper.assertTrue(tome.hasFoil(), "Bound Sealed Rune must have enchant glint");
-        helper.assertTrue(SealedRuneItem.boundRune(new ItemStack(SkyllaItems.SEALED_RUNE.get())).isEmpty(),
+        helper.assertTrue(SealedRuneItem.boundRune(new ItemStack(SkyllaItems.sealedRune())).isEmpty(),
                 "Unbound tome must have no bound rune");
 
         // Default sale blacklist must protect Sealed Runes even if someone gives them a datapack value.
@@ -1377,7 +1377,7 @@ public final class SkyllaGameTests {
                 "Salvage must count toward lifetime earned coins");
 
         // Unbound & unknown-rune tomes are safe no-ops.
-        helper.assertTrue(TomeService.decipher(player, new ItemStack(SkyllaItems.SEALED_RUNE.get()))
+        helper.assertTrue(TomeService.decipher(player, new ItemStack(SkyllaItems.sealedRune()))
                 == DecipherResult.UNBOUND, "Blank tome must report UNBOUND");
         helper.assertTrue(TomeService.decipher(player, SealedRuneItem.forRune(Skylla.id("removed_rune"), 1))
                 == DecipherResult.UNKNOWN_RUNE, "Unknown rune tome must report UNKNOWN_RUNE");
@@ -1406,7 +1406,7 @@ public final class SkyllaGameTests {
         helper.assertTrue(second.getResult().consumesAction() && held.getCount() == 1,
                 "Successful salvage must consume 1 tome in survival (2 -> 1)");
 
-        ItemStack blank = new ItemStack(SkyllaItems.SEALED_RUNE.get(), 2);
+        ItemStack blank = new ItemStack(SkyllaItems.sealedRune(), 2);
         var rejected = TomeService.use(player, InteractionHand.MAIN_HAND, blank);
         helper.assertTrue(!rejected.getResult().consumesAction() && blank.getCount() == 2,
                 "Rejected blank tome must fail use without consuming any items");
@@ -2167,7 +2167,7 @@ public final class SkyllaGameTests {
                 "Only Lifesteal IV may remain active");
 
         // Sealed tomes: pre-v0.2.1 NBT (no schema stamp) upgrades; new v2 level-I tomes keep level I.
-        ItemStack legacyTome = new ItemStack(SkyllaItems.SEALED_RUNE.get(), 1);
+        ItemStack legacyTome = new ItemStack(SkyllaItems.sealedRune(), 1);
         legacyTome.getOrCreateTag().putString(SealedRuneItem.TAG_RUNE, "skylla:shura");
         helper.assertTrue(SealedRuneItem.boundRune(legacyTome).orElseThrow().equals(SkyllaRunes.id("shura", 5)),
                 "Legacy v1 Shura tome must resolve to Shura V");

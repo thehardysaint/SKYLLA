@@ -2,6 +2,7 @@ package com.hardysaint.skylla.event;
 
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.chest.ChestService;
+import com.hardysaint.skylla.data.PlayerProfileCapability;
 import com.hardysaint.skylla.data.ProfileAttachment;
 import com.hardysaint.skylla.data.PlayerProfileProvider;
 import com.hardysaint.skylla.data.ProfileService;

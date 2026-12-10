@@ -1,5 +1,6 @@
 package com.hardysaint.skylla.discovery;
 
+import com.hardysaint.skylla.compat.RegistryIds;
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.ProfileAttachment;
@@ -23,7 +24,6 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobType;
 import net.minecraft.world.entity.monster.Monster;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -152,7 +152,7 @@ public final class DiscoveryService {
         long syncedRevision = profile.revision();
         EntityType<?> type = target.getType();
         RuleIndex index = ruleIndex;
-        ResourceLocation typeId = ForgeRegistries.ENTITY_TYPES.getKey(type);
+        ResourceLocation typeId = RegistryIds.of(type);
         List<DiscoveryRule> directRules = typeId != null ? index.killByEntityId().get(typeId) : null;
         boolean hasTagged = !index.taggedKillRules().isEmpty();
         Set<ResourceLocation> datapackRuneTargets = Set.of();

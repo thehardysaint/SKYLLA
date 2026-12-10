@@ -43,7 +43,7 @@ public final class TomeService {
                     player.containerMenu.broadcastChanges();
                 }
             }
-            player.awardStat(Stats.ITEM_USED.get(SkyllaItems.SEALED_RUNE.get()));
+            player.awardStat(Stats.ITEM_USED.get(SkyllaItems.sealedRune()));
             return InteractionResultHolder.consume(stack);
         }
         return InteractionResultHolder.fail(stack);

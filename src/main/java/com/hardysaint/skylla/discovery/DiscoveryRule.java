@@ -1,10 +1,10 @@
 package com.hardysaint.skylla.discovery;
 
+import com.hardysaint.skylla.compat.RegistryIds;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.Objects;
 import java.util.Set;
@@ -36,7 +36,7 @@ public record DiscoveryRule(
         if (source != DiscoverySource.ENTITY_KILL) {
             return false;
         }
-        ResourceLocation typeId = ForgeRegistries.ENTITY_TYPES.getKey(entityType);
+        ResourceLocation typeId = RegistryIds.of(entityType);
         if (typeId != null && entityIds.contains(typeId)) {
             return true;
         }

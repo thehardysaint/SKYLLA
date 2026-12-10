@@ -14,10 +14,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraftforge.common.util.FakePlayer;
-import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
 import java.util.UUID;
 
@@ -30,7 +26,6 @@ import java.util.UUID;
  *   <li>Chronos gauges: settles matured Rewind refunds (even at full HP) and confirms Tempo/Rewind sync.</li>
  * </ul>
  */
-@Mod.EventBusSubscriber(modid = Skylla.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class RunePassiveTicker {
     public static final UUID COLOSSUS_HEALTH_UUID = UUID.fromString("8f3c2a10-6b4e-4f7a-9c21-5d0e8a7b6c01");
     public static final UUID COLOSSUS_KB_UUID = UUID.fromString("8f3c2a10-6b4e-4f7a-9c21-5d0e8a7b6c02");
@@ -39,11 +34,16 @@ public final class RunePassiveTicker {
     private RunePassiveTicker() {
     }
 
-    @SubscribeEvent
-    public static void onPlayerTick(final TickEvent.PlayerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END
-                || !(event.player instanceof ServerPlayer player)
-                || player instanceof FakePlayer
+    /**
+     * Periodic passive-rune refresh. Each loader's server tick calls this once per player per tick; the
+     * interval gate lives here so all three loaders share the same cadence.
+     *
+     * <p>Server-side only: {@code level().isClientSide()} is the check Forge's event and Fabric's tick
+     * callback both reduce to. Fake players are filtered by the caller, which is where the loader-specific
+     * type lives.</p>
+     */
+    public static void onPlayerTick(final ServerPlayer player) {
+        if (player == null
                 || player.level().isClientSide()
                 || player.tickCount % INTERVAL_TICKS != 0) {
             return;

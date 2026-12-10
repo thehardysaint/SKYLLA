@@ -6,7 +6,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
 /**
- * Item id lookup in one place.
+ * Registry id lookup in one place.
  *
  * <p>Forge code spells this {@code ForgeRegistries.ITEMS.getKey(item)}; Fabric has no such class. But
  * {@link BuiltInRegistries#ITEM} is <em>vanilla</em> — it exists in 1.20.1 on every loader and is exactly
@@ -14,8 +14,8 @@ import net.minecraft.world.item.ItemStack;
  * shim. That is why the economy's item valuation (600+ lines, one registry call in five places) ships as
  * shared code instead of three copies.</p>
  */
-public final class ItemIds {
-    private ItemIds() {
+public final class RegistryIds {
+    private RegistryIds() {
     }
 
     /** The registry id of {@code stack}'s item, or the empty id for an empty stack. */
@@ -35,6 +35,15 @@ public final class ItemIds {
     /** Every registered item id, in registry order. */
     public static java.util.Set<ResourceLocation> all() {
         return BuiltInRegistries.ITEM.keySet();
+    }
+
+    /** The registry id of {@code type}, or {@code skylla:unknown} when it is not registered. */
+    public static ResourceLocation of(final net.minecraft.world.entity.EntityType<?> type) {
+        if (type == null) {
+            return new ResourceLocation("skylla", "unknown");
+        }
+        ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
+        return id != null ? id : new ResourceLocation("skylla", "unknown");
     }
 
     private static ResourceLocation empty() {
