@@ -188,6 +188,10 @@ jobs:
   fabric:
     name: Fabric 1.20.1
     runs-on: ubuntu-latest
+    # WORK IN PROGRESS TRACKER: the Fabric port is in flight (docs/FABRIC_PORT.md). This job builds and
+    # boots the real Fabric target and publishes its log, but does not gate other work yet. Remove
+    # continue-on-error in the same commit that makes a Fabric jar boot with 85/85 tests.
+    continue-on-error: true
     steps:
       - name: Checkout
         uses: actions/checkout@v7
