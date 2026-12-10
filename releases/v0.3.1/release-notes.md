@@ -1,7 +1,5 @@
 ## [0.3.1] - 2026-12-09
 
-![SKYLLA v0.3.1](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.1/skylla-v0.3.1-constellation.png)
-
 Every lineage now runs the full **I → X** ladder. **VIII Ascendant**, **IX Sovereign** and **X Eternal** join as a new league above Transcendent VII — **360 runes**, 108 of them new, all reachable only by climbing.
 
 ### Runes

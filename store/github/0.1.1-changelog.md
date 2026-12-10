@@ -1,7 +1,5 @@
 ## [0.1.1] - 2026-12-06
 
-![SKYLLA v0.1.1](https://github.com/thehardysaint/SKYLLA/releases/download/v0.1.1/skylla-v0.1.1-constellation.png)
-
 Sealed Rune Tomes start dropping in vanilla structure loot, an optional status HUD keeps cooldowns readable in combat, the Rune Menu gains spoiler-safe search and sort, and a code and probability audit closes several multiplayer exploits.
 
 ### Sealed Rune Tomes

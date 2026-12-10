@@ -67,7 +67,7 @@ CurseForge and Modrinth render changelogs inside *their* frame, where that struc
 | :--- | :--- |
 | `### Added` / `### Fixed` / `### Downloads` headings | bold `**✦ Added**` lead-ins, `---` separators |
 | Markdown tables | one bullet per row (`**Worn Chest** — Price: 100 · Rune Chance: 62.11% …`) |
-| Poster image at the top | dropped — the store already shows a project logo and screenshot |
+| (Release bodies carry no images at all — posters live in `docs/art/posters/`) | — |
 | `## [0.3.5] - 2026-12-10` title | a plain metadata line with version, loaders, Java and date |
 | `Production release.` status line | dropped — the store version already has a release type |
 | — | **Downloads** list then a **Links** block, in that order |

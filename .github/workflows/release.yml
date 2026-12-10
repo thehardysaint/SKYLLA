@@ -173,12 +173,13 @@ jobs:
             # download that looks mandatory, and the jar is the thing that gets installed.
             cp "build/libs/$JAR" "out/$JAR"
           done
+          # The poster lives in docs/art/posters/ and is published with the repository, never as a
+          # release asset: next to the jars a large PNG reads as another thing you must download.
           TAG="${{ steps.meta.outputs.tag }}"
-          if ! python3 tools/sync_release_art.py --tags "$TAG" --render-missing --update-notes-files 2> art.err; then
+          if ! python3 tools/sync_release_art.py --tags "$TAG" --render-missing 2> art.err; then
             tail -5 art.err | sed 's/^/::error::sync_release_art: /'
             exit 1
           fi
-          cp "releases/${TAG}/constellation.png" "out/skylla-${TAG}-constellation.png"
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

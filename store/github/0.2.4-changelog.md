@@ -1,7 +1,5 @@
 ## [0.2.4] - 2026-12-07
 
-![SKYLLA v0.2.4](https://github.com/thehardysaint/SKYLLA/releases/download/v0.2.4/skylla-v0.2.4-constellation.png)
-
 A client-performance hotfix for the stall when opening the Rune Menu, especially on the 129-node Constellation view, plus lower per-frame CPU, GPU and disk churn while the menu, Inspector, HUD or Preferences are active.
 
 ### Performance

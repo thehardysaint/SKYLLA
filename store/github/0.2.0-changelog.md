@@ -1,7 +1,5 @@
 ## [0.2.0] - 2026-12-06
 
-![SKYLLA v0.2.0](https://github.com/thehardysaint/SKYLLA/releases/download/v0.2.0/skylla-v0.2.0-constellation.png)
-
 The Rune Menu becomes an **Astral Constellation**: the rune list becomes a pannable, zoomable deep-space graph with a unified inspector, redesigned Store, Chests and Sell views, in-menu preferences and datapack-driven layout overrides.
 
 ### Constellation

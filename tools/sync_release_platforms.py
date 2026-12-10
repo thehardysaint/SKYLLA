@@ -17,7 +17,7 @@ It also mirrors the long project description into both store editors:
 Why the store copy is not a straight copy: CurseForge and Modrinth render inside their own page frame, so
 Markdown `#` headings, GitHub compare links and long tables look wrong there. The store renderer drops the
 heading ladder in favour of bold lead-ins, flattens tables into bullets (store editors render tables
-inconsistently), strips the poster image and compare links, and appends install/links blocks that store
+inconsistently), drops the heading ladder, and appends install/links blocks that store
 pages expect.
 
 Standard library only. Usage:
@@ -378,7 +378,8 @@ def store_footer(tag: str) -> list[str]:
         "",
         "**Links**",
         "",
-        f"- GitHub release (jar + 3200×1800 poster): {REPO_URL}/releases/tag/{tag}",
+        f"- GitHub release (one jar per loader): {REPO_URL}/releases/tag/{tag}",
+        f"- Constellation poster: {REPO_URL}/blob/main/docs/art/posters/{tag}.png",
         f"- Source & full changelog: {REPO_URL}",
         f"- Report an issue: {REPO_URL}/issues",
         f"- Every version: {REPO_URL}/releases",
@@ -441,7 +442,7 @@ def render_links() -> str:
         "| What | Shortcut |",
         "| :--- | :--- |",
         f"| Download jar | <{REPO_URL}/releases/download/{latest}/{jar}> |",
-        f"| Poster (3200×1800) | <{REPO_URL}/releases/download/{latest}/skylla-{latest}-constellation.png> |",
+        f"| Poster (3200×1800) | [`docs/art/posters/{latest}.png`](../docs/art/posters/{latest}.png) |",
         f"| GitHub release | <{REPO_URL}/releases/tag/{latest}> |",
         f"| Changelog (repo) | [`releases/{latest}/release-notes.md`](../releases/{latest}/release-notes.md) |",
         f"| CurseForge changelog copy | [`store/curseforge/{version}-changelog.md`](curseforge/{version}-changelog.md) |",
@@ -721,7 +722,7 @@ def render_upload_sheet(platform: str) -> str:
     lines += [
         "",
         f"- **Download them from:** {REPO_URL}/releases/download/{tag}/<file>",
-        f"- **Preview image for the file/page:** `skylla-{tag}-constellation.png` (3200×1800) on the same release.",
+        f"- **Preview image, if the platform asks for one:** `docs/art/posters/{tag}.png` (3200×1800, in the repo).",
         "",
         "## 2. Fields to fill",
         "",
@@ -759,7 +760,7 @@ def render_upload_sheet(platform: str) -> str:
         "- [ ] Jar downloads and unzips (a jar is a zip — sanity check it once).",
         f"- [ ] Version string in the jar matches `{version}` (`mods.toml` for Forge/NeoForge, `fabric.mod.json` for Fabric).",
         "- [ ] Changelog pasted and previewed in the store editor.",
-        "- [ ] Preview image attached (poster for the page, logo already set on the project).",
+        "- [ ] Preview image only if the platform requires one: use `docs/art/posters/<version>.png`.",
         "- [ ] Game version and loader selected — wrong loader is the #1 upload mistake.",
         "",
         "## 6. After you publish",

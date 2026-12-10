@@ -1,12 +1,15 @@
 name: Release Constellation Art
 
+# Posters are repository assets now (docs/art/posters/<tag>.png), not release downloads. This workflow
+# only re-renders them; it never uploads to a release and never edits a release body.
+
 on:
   workflow_dispatch:
     inputs:
       tags:
-        description: 'Space-separated release tags to upload & embed (blank = all)'
+        description: 'Space-separated release tags to render (blank = every tag)'
         required: false
-        default: 'v0.0.1 v0.0.2 v0.0.3 v0.1.0 v0.1.1 v0.2.0 v0.2.1 v0.2.2 v0.2.3 v0.2.4 v0.2.5 v0.3.0'
+        default: ''
         type: string
 
 permissions:
@@ -18,7 +21,7 @@ concurrency:
 
 jobs:
   publish-art:
-    name: Upload & Embed Constellation Posters
+    name: Render constellation posters
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -34,29 +37,29 @@ jobs:
       - name: Install poster renderer dependencies
         run: python3 -m pip install --disable-pip-version-check "Pillow>=10" "numpy>=1.26"
 
-      - name: Upload posters & embed in release notes
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Render posters into docs/art/posters
         run: |
-          read -r -a TAGS <<< "${{ inputs.tags }}"
-          python3 tools/sync_release_art.py --tags "${TAGS[@]}" --render-missing --update-notes-files --upload
+          TAGS="${{ inputs.tags }}"
+          if [ -z "$TAGS" ]; then
+            python3 tools/render_release_trees.py --out build/release-art --upload
+          else
+            read -r -a LIST <<< "$TAGS"
+            python3 tools/render_release_trees.py --out build/release-art --tags "${LIST[@]}" --upload
+          fi
 
-      - name: Verify every release has its uploaded poster & embedded image
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify every released tag has a poster
         run: |
-          for TAG in ${{ inputs.tags }}; do
-            ASSET="skylla-${TAG}-constellation.png"
-            STATE=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" \
-              --jq ".assets[] | select(.name == \"${ASSET}\") | .state")
-            if [ "$STATE" != "uploaded" ]; then
-              echo "::error::${TAG}: asset ${ASSET} state='${STATE}'"
-              exit 1
-            fi
-            BODY=$(gh release view "$TAG" --json body --jq .body)
-            if ! grep -q "releases/download/${TAG}/${ASSET}" <<< "$BODY"; then
-              echo "::error::${TAG}: release body is missing embedded constellation image"
-              exit 1
-            fi
-            echo "OK ${TAG}: ${ASSET} uploaded and embedded"
-          done
+          TAGS="${{ inputs.tags }}"
+          if [ -z "$TAGS" ]; then
+            python3 tools/sync_release_art.py --verify
+          else
+            read -r -a LIST <<< "$TAGS"
+            python3 tools/sync_release_art.py --tags "${LIST[@]}" --verify
+          fi
+
+      - name: Upload rendered posters
+        uses: actions/upload-artifact@v4
+        with:
+          name: constellation-posters
+          path: build/release-art/*.png
+          if-no-files-found: error

@@ -1,7 +1,5 @@
 ## [0.3.0] - 2026-12-08
 
-![SKYLLA v0.3.0](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.0/skylla-v0.3.0-constellation.png)
-
 SKYLLA becomes a 252-rune endgame: four new categories, two new rarities reached through a server-atomic Resonance economy, three Attunement Sets for switching whole playstyles, and a regenerated 265-node constellation with a tier lens.
 
 ### Runes

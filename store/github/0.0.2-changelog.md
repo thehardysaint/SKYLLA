@@ -1,7 +1,5 @@
 ## [0.0.2] - 2026-12-06
 
-![SKYLLA v0.0.2](https://github.com/thehardysaint/SKYLLA/releases/download/v0.0.2/skylla-v0.0.2-constellation.png)
-
 The Runic Coin loop closes: sell spare loot for coins, then spend them in the Rune Store.
 
 ### Rune Store

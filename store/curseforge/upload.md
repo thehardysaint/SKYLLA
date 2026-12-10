@@ -14,7 +14,7 @@ v0.3.5 ships one jar per loader. Upload them as separate files, each tagged with
 | Fabric | `skylla-0.3.5-fabric-1.20.1.jar` | Minecraft `~1.20.1`; needs Fabric Loader 0.16.x + Fabric API |
 
 - **Download them from:** https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.5/<file>
-- **Preview image for the file/page:** `skylla-v0.3.5-constellation.png` (3200×1800) on the same release.
+- **Preview image, if the platform asks for one:** `docs/art/posters/v0.3.5.png` (3200×1800, in the repo).
 
 ## 2. Fields to fill
 
@@ -52,7 +52,7 @@ platform library and is listed as a dependency in `fabric.mod.json`.
 - [ ] Jar downloads and unzips (a jar is a zip — sanity check it once).
 - [ ] Version string in the jar matches `0.3.5` (`mods.toml` for Forge/NeoForge, `fabric.mod.json` for Fabric).
 - [ ] Changelog pasted and previewed in the store editor.
-- [ ] Preview image attached (poster for the page, logo already set on the project).
+- [ ] Preview image only if the platform requires one: use `docs/art/posters/<version>.png`.
 - [ ] Game version and loader selected — wrong loader is the #1 upload mistake.
 
 ## 6. After you publish

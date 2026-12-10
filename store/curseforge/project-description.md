@@ -10,7 +10,7 @@ Hunt bosses, earn advancements, open Rune Chests, and build a permanent arsenal 
 
 **SKYLLA** is a vanilla-friendly rune collection, ability, and progression mod built for singleplayer worlds, SMPs, and modpacks. Every rune you decipher is saved to your player profile forever. Mix chain lightning, lethal-blow saves, armor-piercing spellblades, kill-streak momentum, burning Cinderwake chains, Tempo combo stacks, Rewind heavy-blow refunds, Singularity pulls, and heavy-hit barriers — all controlled from one clean interface: press **`L`** (sets on **`P`** / **`Ctrl+1–3`**).
 
-![SKYLLA v0.3.0 — 265-Node Organic Constellation](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.0/skylla-v0.3.0-constellation.png)
+![SKYLLA v0.3.5 — 360-rune constellation](https://raw.githubusercontent.com/thehardysaint/SKYLLA/main/docs/art/posters/v0.3.5.png)
 
 ---
 

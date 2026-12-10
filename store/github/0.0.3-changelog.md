@@ -1,7 +1,5 @@
 ## [0.0.3] - 2026-12-06
 
-![SKYLLA v0.0.3](https://github.com/thehardysaint/SKYLLA/releases/download/v0.0.3/skylla-v0.0.3-constellation.png)
-
 The core gameplay loop is complete: sell spare loot for Runic Coins, buy runes outright, or gamble on five tiers of Rune Chests.
 
 ### Rune Chests
