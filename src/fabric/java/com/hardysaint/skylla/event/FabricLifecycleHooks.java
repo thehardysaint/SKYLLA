@@ -12,6 +12,7 @@ import com.hardysaint.skylla.rune.ability.RuneCooldowns;
 import com.hardysaint.skylla.rune.ability.RunePassiveTicker;
 import com.hardysaint.skylla.rune.ability.RuneRewindTracker;
 import com.hardysaint.skylla.rune.ability.RuneTempoTracker;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -64,8 +65,9 @@ public final class FabricLifecycleHooks {
         ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) ->
                 ProfileService.initializeAndSync(newPlayer));
 
-        // Dimension changes keep the same instance on Fabric, so only the derived state is refreshed.
-        ServerPlayerEvents.AFTER_CHANGE_WORLD.register(player -> {
+        // Dimension changes keep the same instance on Fabric (there is no ServerPlayerEvents hook for it),
+        // so only the derived state is refreshed. The shared AttributeModifiers do not survive a level swap.
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
             RunePassiveTicker.refreshPlayer(player);
             ProfileService.sync(player);
             RuneStatusService.sync(player);

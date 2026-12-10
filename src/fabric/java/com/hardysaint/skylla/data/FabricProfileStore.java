@@ -78,7 +78,7 @@ public final class FabricProfileStore implements ProfileAttachment.Provider {
         Path file = profileFile(id);
         if (file != null && Files.isRegularFile(file)) {
             try {
-                CompoundTag tag = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+                CompoundTag tag = NbtIo.readCompressed(file, NbtAccounter.UNLIMITED);
                 profile.loadNBT(tag);
             } catch (IOException | RuntimeException ex) {
                 // A corrupt file must not cost the player their session; start clean and keep the file.
@@ -132,7 +132,7 @@ public final class FabricProfileStore implements ProfileAttachment.Provider {
         }
         try {
             Files.createDirectories(file.getParent());
-            NbtIo.writeCompressed(profile.saveNBT(), file);
+            NbtIo.writeCompressed(profile.saveNBT(), file.toFile());
         } catch (IOException ex) {
             LOGGER.error("Could not save the SKYLLA profile for {} to {}", id, file, ex);
         }
