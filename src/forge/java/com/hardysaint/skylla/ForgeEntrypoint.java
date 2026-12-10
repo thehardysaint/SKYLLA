@@ -67,7 +67,10 @@ public final class ForgeEntrypoint {
     }
 
     private void onCommonSetup(final FMLCommonSetupEvent event) {
-        event.enqueueWork(SkyllaNetwork::register);
+        event.enqueueWork(() -> {
+            SkyllaNetwork.register();
+            ForgeItemRegistration.publish();
+        });
     }
 
     private void onAddReloadListeners(final AddReloadListenerEvent event) {

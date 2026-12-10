@@ -23,7 +23,15 @@ public final class ForgeItemRegistration {
 
     public static void register(final IEventBus modBus) {
         ITEMS.register(modBus);
-        // Shared code stamps tome stacks, so it needs the instance rather than Forge's lazy wrapper.
+    }
+
+    /**
+     * Hands the finished item to shared code. Must run from {@code FMLCommonSetupEvent} (via
+     * {@code enqueueWork}), not from the constructor: a {@code RegistryObject} can only be resolved once
+     * Forge has fired the registry events, and reading it during construction throws "Registry Object not
+     * present".
+     */
+    public static void publish() {
         SkyllaItems.publishSealedRune(SEALED_RUNE.get());
     }
 }
