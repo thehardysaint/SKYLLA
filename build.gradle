@@ -1,3 +1,10 @@
+plugins {
+    // Declared here because Gradle requires plugins {} before any other statement. `apply false` means
+    // Forge/NeoForge builds resolve but never apply it. Keep this version in step with
+    // fabric_loom_version in gradle.properties (tools/check_static.py enforces it).
+    id 'fabric-loom' version '1.7.4' apply false
+}
+
 /*
  * SKYLLA — one repository, one jar per loader.
  *
@@ -22,11 +29,6 @@ buildscript {
     dependencies {
         classpath "net.minecraftforge.gradle:ForgeGradle:${project.findProperty('forge_gradle_version') ?: '6.0.24'}"
     }
-}
-
-plugins {
-    // Only applied for -Ploader=fabric; ForgeGradle is applied imperatively below.
-    id 'fabric-loom' version "${fabric_loom_version}" apply false
 }
 
 if (fabric) {
