@@ -1,5 +1,7 @@
 package com.hardysaint.skylla;
 
+import com.hardysaint.skylla.network.ProtocolVersion;
+
 import com.hardysaint.skylla.network.PacketSender;
 import com.hardysaint.skylla.network.packet.C2SAscendRunePacket;
 import com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket;
@@ -39,8 +41,8 @@ import java.util.function.Function;
  * so the codec types are checked by the compiler instead of by inference.</p>
  */
 public final class SkyllaFabricNetwork {
-    /** Matches {@code SkyllaNetwork.PROTOCOL_VERSION} on the Forge side. */
-    public static final String PROTOCOL_VERSION = "9";
+    /** Single source of truth: the shared {@link ProtocolVersion#CURRENT}. */
+    public static final String PROTOCOL_VERSION = ProtocolVersion.CURRENT;
 
     /** Inbound channels (client → server intents), in registration order. */
     private static final Map<ResourceLocation, Clientbound> INBOUND = new LinkedHashMap<>();

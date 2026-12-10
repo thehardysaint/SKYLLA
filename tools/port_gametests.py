@@ -53,11 +53,19 @@ def main() -> int:
     if "import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;" not in imports:
         imports.append("import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;")
 
+    # The class-level constants (TEMPLATE, EPS) are referenced throughout the test bodies.
+    fields = """    private static final float EPS = 1.0E-4F;
+    private static final String TEMPLATE = EMPTY_STRUCTURE;
+
+"""
+
     private_helpers = re.search(
         r"(    private static ServerPlayer newServerPlayer.*?)\n\n    @GameTest", src, re.S)
     helpers = private_helpers.group(1) if private_helpers else ""
 
-    body = "".join(body_parts)
+    # Loader transport names differ by design; the assertions use the shared constant instead.
+    body = "".join(body_parts).replace("com.hardysaint.skylla.network.SkyllaNetwork.PROTOCOL_VERSION",
+                                       "com.hardysaint.skylla.network.ProtocolVersion.CURRENT")
     body = body.rstrip()
     if body.endswith("}"):
         body = body[:-1].rstrip()  # the source class brace; the template closes the generated class
@@ -86,7 +94,7 @@ def main() -> int:
  */
 public final class SkyllaFabricGameTests implements FabricGameTest {{
 
-{helpers}
+{fields}{helpers}
 
 {body}}}
 '''

@@ -116,6 +116,9 @@ import net.minecraft.world.level.storage.loot.LootTable;
  */
 public final class SkyllaFabricGameTests implements FabricGameTest {
 
+    private static final float EPS = 1.0E-4F;
+    private static final String TEMPLATE = EMPTY_STRUCTURE;
+
     private static ServerPlayer newServerPlayer(GameTestHelper helper) {
         ServerPlayer player = new ServerPlayer(
                 helper.getLevel().getServer(),
@@ -1678,7 +1681,7 @@ public final class SkyllaFabricGameTests implements FabricGameTest {
 
     @GameTest(template = EMPTY_STRUCTURE)
     public void v2_economy_v7_tree_override_wire_roundtrip(GameTestHelper helper) {
-        helper.assertTrue(com.hardysaint.skylla.network.SkyllaNetwork.PROTOCOL_VERSION.equals("9"),
+        helper.assertTrue(com.hardysaint.skylla.network.ProtocolVersion.CURRENT.equals("9"),
                 "v0.3.1 must use network protocol 9");
         S2CSyncEconomyPacket.StoreListing listing = new S2CSyncEconomyPacket.StoreListing(
                 SkyllaRunes.AEGIS_ID, 2200L, true, true, "rune.skylla.aegis.hint",

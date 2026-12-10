@@ -37,7 +37,8 @@ public final class SkyllaNetwork {
      * <p>v8 (v0.3.0): 252-rune I–VII catalog, Resonance + loadout presets in profile sync, AscensionRules in
      * AbilityTuning, C2S Rune Ascension / Loadout Preset intents, and S2C rate-limited HUD proc pulses.</p>
      */
-    public static final String PROTOCOL_VERSION = "9";
+    /** Single source of truth: the shared {@link ProtocolVersion#CURRENT}. */
+    public static final String PROTOCOL_VERSION = ProtocolVersion.CURRENT;
 
     public static final SimpleChannel CHANNEL = NetworkRegistry.ChannelBuilder
             .named(Skylla.id("network"))
