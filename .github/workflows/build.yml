@@ -136,20 +136,19 @@ jobs:
                 "probe-$v-$label.log" | tee -a probe-summary.log
             fi
           }
-          # Is the 47.1.5 crash ours or NeoForge's? Same server, no mod at all.
-          try_boot 47.1.5 nomod --no-mod
-          # Bracket the oldest build that actually installs and boots.
-          try_boot 47.1.55 mod
-          try_boot 47.1.60 mod
-          try_boot 47.1.70 mod
-          try_boot 47.1.77 mod
+          # 47.1.5 crashes even with zero mods: NeoForge's own launcher, not us. Bracket the first build
+          # that installs and boots with the release jar.
+          try_boot 47.1.56 mod
+          try_boot 47.1.57 mod
+          try_boot 47.1.58 mod
+          try_boot 47.1.59 mod
           exit 0
 
       - name: Publish NeoForge probe report
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          LOG_FILES: probe-summary.log,probe-47.1.5-nomod.log,probe-47.1.70-mod.log
+          LOG_FILES: probe-summary.log,probe-47.1.56-mod.log
         run: python3 .github/scripts/publish_check_log.py
 
   oldest-fabric-loader:
