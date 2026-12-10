@@ -2,7 +2,6 @@ package com.hardysaint.skylla.data;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -78,7 +77,7 @@ public final class FabricProfileStore implements ProfileAttachment.Provider {
         Path file = profileFile(id);
         if (file != null && Files.isRegularFile(file)) {
             try {
-                CompoundTag tag = NbtIo.readCompressed(file.toFile(), NbtAccounter.UNLIMITED);
+                CompoundTag tag = NbtIo.readCompressed(file.toFile());
                 profile.loadNBT(tag);
             } catch (IOException | RuntimeException ex) {
                 // A corrupt file must not cost the player their session; start clean and keep the file.
