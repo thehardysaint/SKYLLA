@@ -117,6 +117,13 @@ jobs:
             -Ploader=neoforge -Pneoforge_version=47.1.0 2>&1 | tee neoforge-4710-gametest.log
           python3 .github/scripts/verify_gametest_log.py neoforge-4710-gametest.log --expected 85
 
+      - name: Publish NeoForge 47.1.0 report
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LOG_FILES: neoforge-4710-build.log,neoforge-4710-gametest.log
+        run: python3 .github/scripts/publish_check_log.py
+
   oldest-fabric-loader:
     name: Compat · oldest Fabric loader (0.15.0)
     runs-on: ubuntu-latest
@@ -148,6 +155,13 @@ jobs:
           ./gradlew runGametest --no-daemon --console=plain \
             -Ploader=fabric -Pfabric_loader_version=0.15.0 2>&1 | tee fabric-0150-gametest.log
           python3 .github/scripts/verify_gametest_log.py fabric-0150-gametest.log --expected 75
+
+      - name: Publish Fabric 0.15.0 report
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LOG_FILES: fabric-0150-build.log,fabric-0150-gametest.log
+        run: python3 .github/scripts/publish_check_log.py
 
   # tests against the newest one, which proves nothing about older launchers. This job builds against the
   # OLDEST 1.20.1 Forge (47.0.0) and boots a dedicated server with the resulting jar, so "47.x" is a tested
