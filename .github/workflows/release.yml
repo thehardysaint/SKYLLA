@@ -145,7 +145,10 @@ jobs:
         run: python3 -m pip install --disable-pip-version-check "Pillow>=10" "numpy>=1.26"
 
       - name: Stage release artifacts
+        # Every command below runs under `set -x`: when this step fails, the log says which jar and which
+        # command, instead of only "exit code 1".
         run: |
+          set -x
           mkdir -p out
           MC_VERSION=$(grep -E '^minecraft_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
           for LOADER in forge neoforge fabric; do
