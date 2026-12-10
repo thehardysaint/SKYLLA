@@ -254,6 +254,23 @@ tasks.named('processResources', ProcessResources).configure {
     exclude 'forge/**', 'neoforge/**', 'fabric/**'
 }
 
+// Three jars ship from one repository, so the filename has to say which loader it belongs to -- for the
+// release upload, for the checksums, and for anyone who downloads more than one. Forge/NeoForge set this
+// on `jar`; Fabric's *remapped* jar is the one that ships, and renaming only the base jar leaves
+// remapJar emitting a bare skylla-<version>.jar that is indistinguishable from either sibling.
+def jarClassifier = "${loaderName}-${project.minecraft_version}"
+if (fabric) {
+    tasks.named('remapJar', Jar).configure {
+        archiveClassifier = jarClassifier
+    }
+}
+// Release naming is skylla-<version>-<loader>-<minecraft>.jar (no classifier dot before the loader).
+tasks.withType(Jar).configureEach {
+    if (name == 'jar' || name == 'remapJar') {
+        archiveFileName = "skylla-${project.mod_version}-${jarClassifier}.jar"
+    }
+}
+
 tasks.named('jar', Jar).configure {
     // Produces skylla-<mod_version>-<loader>-<minecraft_version>.jar
     archiveClassifier = "${loaderName}-${project.minecraft_version}"
