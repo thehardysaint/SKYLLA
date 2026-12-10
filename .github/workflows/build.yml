@@ -104,11 +104,19 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build the jar against NeoForge 47.1.0
+      - name: List published NeoForge 1.20.1 builds
+        # The declared floor must be a build that exists: 47.1.0 resolves to nothing on
+        # maven.neoforged.net, so probing the metadata is how the real oldest build is found.
+        run: |
+          set -o pipefail
+          curl -sSfL https://maven.neoforged.net/releases/net/neoforged/forge/maven-metadata.xml \
+            | grep -o '<version>1\.20\.1-[^<]*</version>' | tee neoforge-4710-build.log | head -8
+
+      - name: Build the jar against the oldest NeoForge 1.20.1 build
         run: |
           set -o pipefail
           ./gradlew build --no-daemon --console=plain -Ploader=neoforge -Pneoforge_version=47.1.0 \
-            2>&1 | tee neoforge-4710-build.log
+            2>&1 | tee -a neoforge-4710-build.log
 
       - name: Boot a dedicated NeoForge server on 47.1.0
         run: |
