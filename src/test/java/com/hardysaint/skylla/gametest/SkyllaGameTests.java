@@ -1,6 +1,6 @@
 package com.hardysaint.skylla.gametest;
 
-import com.hardysaint.skylla.compat.ForgeCompat;
+import com.hardysaint.skylla.compat.PlatformCompat;
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.chest.ChestOpenResult;
 import com.hardysaint.skylla.chest.ChestOutcome;
@@ -696,7 +696,7 @@ public final class SkyllaGameTests {
             S2CSyncEconomyPacket decoded = S2CSyncEconomyPacket.decode(buf);
             helper.assertTrue(decoded.storeEnabled() && decoded.sellingEnabled(), "Economy flags lost on wire");
             helper.assertTrue(decoded.itemValues().getOrDefault(
-                    ForgeCompat.id("minecraft", "diamond"), 0L) == 25L,
+                    PlatformCompat.id("minecraft", "diamond"), 0L) == 25L,
                     "Diamond value lost on wire");
             helper.assertTrue(decoded.storeListings().size() == 360, "Expected all 360 rune listings on wire");
             helper.assertTrue(decoded.storeListings().stream().filter(S2CSyncEconomyPacket.StoreListing::purchasable).count() == 144L,
@@ -1447,19 +1447,19 @@ public final class SkyllaGameTests {
         // Seeded roll with 100% test rule over only Stoneguard must always produce 2 bound Stoneguard tomes.
         RuneLootRule guaranteed = new RuneLootRule(
                 Skylla.id("test_guaranteed"), true,
-                java.util.Set.of(ForgeCompat.id("minecraft", "chests/simple_dungeon")),
+                java.util.Set.of(PlatformCompat.id("minecraft", "chests/simple_dungeon")),
                 null, 1.0D, 2, 2,
                 java.util.Map.of(SkyllaRunes.STONEGUARD_ID, 5, Skylla.id("unknown_rune"), 99));
         try {
             RuneLootService.installRulesForTesting(java.util.List.of(guaranteed));
             ItemStack rolled = RuneLootService.rollTomeForTable(
-                    ForgeCompat.id("minecraft", "chests/simple_dungeon"),
+                    PlatformCompat.id("minecraft", "chests/simple_dungeon"),
                     RandomSource.create(7L));
             helper.assertTrue(rolled.getCount() == 2
                             && SealedRuneItem.boundRune(rolled).orElseThrow().equals(SkyllaRunes.STONEGUARD_ID),
                     "Guaranteed rule must skip unknown runes and roll 2 Stoneguard tomes");
             helper.assertTrue(RuneLootService.rollTomeForTable(
-                    ForgeCompat.id("minecraft", "chests/end_city_treasure"),
+                    PlatformCompat.id("minecraft", "chests/end_city_treasure"),
                     RandomSource.create(7L)).isEmpty(), "Non-matching table must roll empty");
             helper.assertTrue(RuneLootService.rollWeightedRune(
                     java.util.Map.of(SkyllaRunes.AEGIS_ID, 10), id -> false, RandomSource.create(1L)).isEmpty(),

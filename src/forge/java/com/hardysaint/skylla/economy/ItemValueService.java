@@ -1,6 +1,6 @@
 package com.hardysaint.skylla.economy;
 
-import com.hardysaint.skylla.compat.ForgeCompat;
+import com.hardysaint.skylla.compat.PlatformCompat;
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import net.minecraft.core.registries.Registries;
@@ -313,7 +313,7 @@ public final class ItemValueService {
 
         Set<ResourceLocation> blacklistItems = new LinkedHashSet<>();
         Set<ResourceLocation> blacklistTags = new LinkedHashSet<>();
-        blacklistItems.add(ForgeCompat.id("minecraft", "air"));
+        blacklistItems.add(PlatformCompat.id("minecraft", "air"));
         for (String entry : blacklist) {
             ItemSelector selector = ItemSelector.parse(entry);
             if (selector == null) {

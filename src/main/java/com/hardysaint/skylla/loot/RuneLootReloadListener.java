@@ -1,6 +1,6 @@
 package com.hardysaint.skylla.loot;
 
-import com.hardysaint.skylla.compat.ForgeCompat;
+import com.hardysaint.skylla.compat.PlatformCompat;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
@@ -54,12 +54,12 @@ public final class RuneLootReloadListener extends SimpleJsonResourceReloadListen
 
                 Set<ResourceLocation> tables = new LinkedHashSet<>();
                 if (obj.has("loot_table")) {
-                    tables.add(ForgeCompat.parse(GsonHelper.getAsString(obj, "loot_table")));
+                    tables.add(PlatformCompat.parse(GsonHelper.getAsString(obj, "loot_table")));
                 }
                 if (obj.has("loot_tables")) {
                     JsonArray array = GsonHelper.getAsJsonArray(obj, "loot_tables");
                     for (JsonElement entry : array) {
-                        tables.add(ForgeCompat.parse(GsonHelper.convertToString(entry, "loot_table")));
+                        tables.add(PlatformCompat.parse(GsonHelper.convertToString(entry, "loot_table")));
                     }
                 }
                 String prefix = obj.has("loot_table_prefix")

@@ -1,6 +1,6 @@
 package com.hardysaint.skylla.rune;
 
-import com.hardysaint.skylla.compat.ForgeCompat;
+import com.hardysaint.skylla.compat.PlatformCompat;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
@@ -52,7 +52,7 @@ public final class RuneMetadataReloadListener extends SimpleJsonResourceReloadLi
                 Skylla.LOGGER.warn("Ignoring rune metadata {}: root must be a JSON object", fileId);
                 return;
             }
-            ResourceLocation runeId = ForgeCompat.id(fileId.getNamespace(), fileId.getPath());
+            ResourceLocation runeId = PlatformCompat.id(fileId.getNamespace(), fileId.getPath());
             if (!RuneRegistry.contains(runeId)) {
                 Skylla.LOGGER.warn("Ignoring rune metadata {}: no implemented rune {}", fileId, runeId);
                 return;

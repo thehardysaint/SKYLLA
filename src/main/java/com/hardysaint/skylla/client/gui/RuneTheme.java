@@ -1,6 +1,6 @@
 package com.hardysaint.skylla.client.gui;
 
-import com.hardysaint.skylla.compat.ForgeCompat;
+import com.hardysaint.skylla.compat.PlatformCompat;
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.client.HudLayoutMath;
 import com.hardysaint.skylla.config.SkyllaClientConfig;
@@ -218,7 +218,7 @@ public final class RuneTheme {
             if (cached != null) {
                 return cached;
             }
-            ResourceLocation built = ForgeCompat.id(
+            ResourceLocation built = PlatformCompat.id(
                     categoryId.getNamespace(), "textures/gui/categories/" + categoryId.getPath() + ".png");
             CATEGORY_ICON_CACHE.put(categoryId, built);
             return built;

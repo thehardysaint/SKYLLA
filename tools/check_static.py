@@ -616,12 +616,11 @@ def main() -> int:
     # Forge line compatibility: these helpers only exist in newer 47.x builds (Forge backported them from
     # 1.21). forge_version_range is [47,), so any use in compiled code breaks the 47.0.0 compat job.
     backported_only = (
-        ("ResourceLocation.fromNamespaceAndPath(", "ForgeCompat.id("),
-        ("ResourceLocation.parse(", "ForgeCompat.parse("),
-        ("FMLJavaModLoadingContext#getContainer", "ForgeCompat.modContainer()"),
+        ("ResourceLocation.fromNamespaceAndPath(", "PlatformCompat.id("),
+        ("ResourceLocation.parse(", "PlatformCompat.parse("),
     )
     for java in sorted(SHARED_JAVA.rglob("*.java")):
-        if java.name == "ForgeCompat.java":
+        if java.name == "PlatformCompat.java":
             continue
         text = java.read_text(encoding="utf-8")
         for needle, replacement in backported_only:

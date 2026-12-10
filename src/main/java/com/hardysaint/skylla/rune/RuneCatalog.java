@@ -1,6 +1,6 @@
 package com.hardysaint.skylla.rune;
 
-import com.hardysaint.skylla.compat.ForgeCompat;
+import com.hardysaint.skylla.compat.PlatformCompat;
 import com.hardysaint.skylla.Skylla;
 import net.minecraft.resources.ResourceLocation;
 
@@ -424,7 +424,7 @@ public final class RuneCatalog {
         if (clamped == 1) {
             return familyId;
         }
-        return ForgeCompat.id(familyId.getNamespace(), familyId.getPath() + "_" + clamped);
+        return PlatformCompat.id(familyId.getNamespace(), familyId.getPath() + "_" + clamped);
     }
 
     public static List<ResourceLocation> runeIdsInCategory(final ResourceLocation categoryId) {

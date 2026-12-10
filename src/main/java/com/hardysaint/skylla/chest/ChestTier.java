@@ -1,6 +1,6 @@
 package com.hardysaint.skylla.chest;
 
-import com.hardysaint.skylla.compat.ForgeCompat;
+import com.hardysaint.skylla.compat.PlatformCompat;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.Collections;
@@ -63,7 +63,7 @@ public record ChestTier(
     }
 
     public ResourceLocation icon() {
-        return ForgeCompat.id(id.getNamespace(), "textures/gui/chests/" + id.getPath() + ".png");
+        return PlatformCompat.id(id.getNamespace(), "textures/gui/chests/" + id.getPath() + ".png");
     }
 
     public String translationKey() {
