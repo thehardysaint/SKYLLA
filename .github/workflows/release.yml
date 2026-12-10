@@ -169,8 +169,9 @@ jobs:
               tail -5 verify.err | sed 's/^/::error::verify '"$LOADER"': /'
               exit 1
             fi
+            # Jars only. Nothing publishes a .sha256: a checksum nobody asked for is an extra
+            # download that looks mandatory, and the jar is the thing that gets installed.
             cp "build/libs/$JAR" "out/$JAR"
-            sha256sum "out/$JAR" > "out/$JAR.sha256"
           done
           TAG="${{ steps.meta.outputs.tag }}"
           if ! python3 tools/sync_release_art.py --tags "$TAG" --render-missing --update-notes-files 2> art.err; then

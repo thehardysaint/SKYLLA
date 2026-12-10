@@ -59,8 +59,7 @@ The Fabric job does not take the build on trust. It unzips the jar and fails if 
 access widener or the main entrypoint class is missing — a jar that Fabric silently ignores had shipped
 once, and that is now a gate rather than something a log has to reveal.
 
-Each jar is audited by `tools/verify_release_jar.py --loader forge|neoforge|fabric` before upload and gets
-a `.sha256` alongside it.
+Each jar is audited by `tools/verify_release_jar.py --loader forge|neoforge|fabric` before upload.
 
 ### Bugs this release fixed in shared code
 

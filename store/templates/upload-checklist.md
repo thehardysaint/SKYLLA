@@ -18,7 +18,7 @@ publish.
 ## After the GitHub release
 
 - [ ] Release is published (not a draft), the poster is embedded at the top, and three assets are attached:
-      `skylla-<version>-forge-1.20.1.jar`, `…jar.sha256`, `skylla-v<version>-constellation.png`.
+      `skylla-<version>-forge-1.20.1.jar` and `skylla-v<version>-constellation.png`.
 - [ ] `main` is green after the merge and the tag points at the merge commit.
 
 ## CurseForge

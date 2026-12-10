@@ -57,13 +57,11 @@ whether a sync went wrong.
 
 **Links**
 
-- GitHub release (jar + `.sha256` + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/vX.Y.Z
+- GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/vX.Y.Z
 - Source & full changelog: https://github.com/thehardysaint/SKYLLA
 - Report an issue: https://github.com/thehardysaint/SKYLLA/issues
 - Every version: https://github.com/thehardysaint/SKYLLA/releases
 
-Verify your download with `sha256sum -c skylla-X.Y.Z-forge-1.20.1.jar.sha256`, or on Windows
-`certutil -hashfile skylla-X.Y.Z-forge-1.20.1.jar SHA256`.
 ```
 
 **Length guidance**

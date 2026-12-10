@@ -309,20 +309,15 @@ def primary_jar(version: str) -> str:
 
 
 def store_footer(tag: str) -> list[str]:
-    version = tag.lstrip("v")
-    jar = primary_jar(version)
     return [
         "---",
         "",
         "**Links**",
         "",
-        f"- GitHub release (jar + `.sha256` + 3200×1800 poster): {REPO_URL}/releases/tag/{tag}",
+        f"- GitHub release (jar + 3200×1800 poster): {REPO_URL}/releases/tag/{tag}",
         f"- Source & full changelog: {REPO_URL}",
         f"- Report an issue: {REPO_URL}/issues",
         f"- Every version: {REPO_URL}/releases",
-        "",
-        f"Verify your download with `sha256sum -c {jar}.sha256`, or on Windows "
-        f"`certutil -hashfile {jar} SHA256`.",
     ]
 
 
@@ -382,7 +377,6 @@ def render_links() -> str:
         "| What | Shortcut |",
         "| :--- | :--- |",
         f"| Download jar | <{REPO_URL}/releases/download/{latest}/{jar}> |",
-        f"| Checksum | <{REPO_URL}/releases/download/{latest}/{jar}.sha256> |",
         f"| Poster (3200×1800) | <{REPO_URL}/releases/download/{latest}/skylla-{latest}-constellation.png> |",
         f"| GitHub release | <{REPO_URL}/releases/tag/{latest}> |",
         f"| Changelog (repo) | [`releases/{latest}/release-notes.md`](../releases/{latest}/release-notes.md) |",
@@ -392,12 +386,6 @@ def render_links() -> str:
         "### Paste-in commands",
         "",
         "```bash",
-        f"# Verify a download (Linux / macOS)",
-        f"sha256sum -c {jar}.sha256",
-        "",
-        "# Verify a download (Windows PowerShell)",
-        f"Get-FileHash {jar} -Algorithm SHA256",
-        "",
         "# Re-render every store copy after editing releases/<tag>/release-notes.md",
         "python3 tools/sync_release_platforms.py --all",
         "",
@@ -674,7 +662,6 @@ def render_upload_sheet(platform: str) -> str:
         f"| Fabric | `{jar_names(version)[2]}` | Minecraft `~1.20.1`; needs Fabric Loader 0.16.x + Fabric API |",
         "",
         f"- **Download them from:** {REPO_URL}/releases/download/{tag}/<file>",
-        f"- **Checksums:** a `.sha256` sits beside each jar on the same release page.",
         f"- **Preview image for the file/page:** `skylla-{tag}-constellation.png` (3200×1800) on the same release.",
         "",
         "## 2. Fields to fill",

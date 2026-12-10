@@ -42,7 +42,7 @@
 ### Upgrading
 
 1. Fully close Minecraft, then **delete every older SKYLLA jar** from `mods/` so only one remains.
-2. Drop in `skylla-X.Y.Z-forge-1.20.1.jar`, verify it against the attached `.sha256`, and install it on
+2. Drop in `skylla-X.Y.Z-forge-1.20.1.jar` and install it on
    **both the client and the server** for multiplayer.
 3. Requires **Minecraft 1.20.1**, **Forge 47.4.27+**, and **Java 17**. No library mods are required.
 
@@ -54,7 +54,5 @@
   summarize the new suites in one line each.
 - **`tools/verify_release_jar.py`** audits manifest/`mods.toml`, counts, assets, and datapacks inside the
   published jar.
-- Verify your download with `sha256sum -c skylla-X.Y.Z-forge-1.20.1.jar.sha256` (or
-  `certutil -hashfile skylla-X.Y.Z-forge-1.20.1.jar SHA256` on Windows).
 
 **Full changelog:** [`vPREV...vX.Y.Z`](https://github.com/thehardysaint/SKYLLA/compare/vPREV...vX.Y.Z)

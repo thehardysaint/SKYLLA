@@ -72,11 +72,8 @@ SKYLLA targets **Forge 47.4.27+ on 1.20.1** without OptiFine (OptiFine replaces 
 
 1. **Close Minecraft completely** before replacing the jar — a leaked OpenGL scissor state from an older build only clears on client restart.
 2. In `mods/`, **delete every older SKYLLA jar** (`skylla-0.2.1` / `0.2.2` / `0.2.3` / `0.2.4`) so only **one** remains.
-3. Download **`skylla-0.2.5-forge-1.20.1.jar`** below, verify it against the attached `.sha256`, and place it in `mods/` on **both the client and the server** for multiplayer (singleplayer only needs it in the client's `mods/`).
+3. Download **`skylla-0.2.5-forge-1.20.1.jar`** below, and place it in `mods/` on **both the client and the server** for multiplayer (singleplayer only needs it in the client's `mods/`).
 4. Requires **Minecraft 1.20.1**, **Forge 47.4.27+**, and **Java 17**. Existing `config/skylla-client.toml`, `config/skylla-server.toml`, world saves, runes, and Runic Coins carry over unchanged.
 
 v0.2.0 and older use protocol `6` and cannot cross-connect; v0.2.0 profiles/tomes still auto-migrate to schema `2`.
-
-Verify your download with `sha256sum -c skylla-0.2.5-forge-1.20.1.jar.sha256` (or `certutil -hashfile skylla-0.2.5-forge-1.20.1.jar SHA256` on Windows).
-
 **Full changelog:** [`v0.2.4...v0.2.5`](https://github.com/thehardysaint/SKYLLA/compare/v0.2.4...v0.2.5)

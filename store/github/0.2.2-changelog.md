@@ -73,7 +73,7 @@ The tree was rebuilt around strict back-to-front painter's-order passes grouped 
 ### Upgrading
 
 1. Install **Minecraft 1.20.1** with **Minecraft Forge 47.4.27** (or newer 47.x) and **Java 17**.
-2. Download **`skylla-0.2.2-forge-1.20.1.jar`** below and verify it against the attached `.sha256`.
+2. Download **`skylla-0.2.2-forge-1.20.1.jar`** below.
 3. Place it in `mods/` on **both client and server** for multiplayer.
 
 **Seamless upgrade from v0.2.1:** drop-in replacement. Player profiles (schema `2`), Sealed Rune tomes, `skylla-server.toml`, `skylla-client.toml`, and datapacks carry over unchanged, and network protocol remains **`7`** — though running the same version on client and server is always recommended. v0.2.0 saves still migrate automatically through the v0.2.1 schema `1` → `2` upgrader.

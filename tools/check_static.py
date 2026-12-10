@@ -664,6 +664,19 @@ def main() -> int:
     for workflow in (".github/workflows/build.yml", ".github/workflows/release.yml"):
         errors.extend(gametest_counts.check_workflow(pathlib.Path(workflow)))
 
+    # Releases ship jars and a poster, nothing else. A .sha256 was published for 17 releases and removed
+    # on request: it is an extra download that reads as mandatory next to the jar people actually need.
+    # Keep the pipeline honest about that — the release workflow must not generate one, and no shipped
+    # copy may tell people to verify against one.
+    release_workflow = pathlib.Path(".github/workflows/release.yml").read_text(encoding="utf-8")
+    if re.search(r"^\s*sha256sum\b", release_workflow, re.M):
+        errors.append(".github/workflows/release.yml still runs sha256sum; releases ship jars only")
+    for copy in sorted(pathlib.Path("releases").glob("v*/release-notes.md")) + sorted(
+            pathlib.Path("store").rglob("*.md")):
+        text = copy.read_text(encoding="utf-8")
+        if ".sha256" in text or "sha256sum" in text:
+            errors.append(f"{copy}: mentions a .sha256, which no release publishes any more")
+
     # A release directory is published by the staging step, which copies
     # releases/<tag>/constellation.png to out/skylla-<tag>-constellation.png. render_release_trees.py
     # writes a file already named skylla-<tag>-constellation.png, so rendering straight into the

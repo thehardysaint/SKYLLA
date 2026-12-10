@@ -26,7 +26,7 @@ server-authoritative for multiplayer and dedicated servers.
 | **Fabric** | `skylla-0.3.4-fabric-1.20.1.jar` | Minecraft `~1.20.1` | Loader 0.16.14, Fabric API 0.92.3 |
 
 [Release page](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.4) (all three jars, their
-`.sha256` files, and a 3200×1800 constellation poster). Install on both client and server for multiplayer.
+a 3200×1800 constellation poster). Install on both client and server for multiplayer.
 Network protocol **`9`**, profile schema **`3`**, Sealed Rune item schema **`2`**. A Forge client and a
 Fabric server are **not** a supported pairing.
 
@@ -48,7 +48,7 @@ Fabric server are **not** a supported pairing.
 > assert on exactly that mutation. Details: [`docs/FABRIC_PORT.md`](docs/FABRIC_PORT.md).
 
 > **Upgrading from v0.3.3 or earlier:** fully close Minecraft, **delete every older SKYLLA jar** from
-> `mods/`, drop in the jar for your loader (verify against `.sha256`), and launch on client **and**
+> `mods/`, drop in the jar for your loader, and launch on client **and**
 > server. Profiles, coins, Resonance, and Attunement Sets carry over untouched — there are no data or
 > config migrations in this release. Full details:
 > [`releases/v0.3.4/release-notes.md`](releases/v0.3.4/release-notes.md).

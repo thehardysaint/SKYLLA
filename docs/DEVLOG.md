@@ -164,7 +164,7 @@ without losing context. Nothing is marked "verified" here until an actual build/
   - `build.yml` runs `check_static.py` before Gradle and sets `if-no-files-found: error` on jar upload.
   - `release.yml` triggers on `v*` tags (or `workflow_dispatch`), validates `releases/v<version>/release-notes.md`
     and `gradle.properties` `mod_version` against the tag, runs static checks + `build` + `runGameTestServer`,
-    verifies `skylla-<version>-forge-<mc>.jar` exists, generates `.sha256`, and publishes via
+    verifies `skylla-<version>-forge-<mc>.jar` exists, and publishes via
     `softprops/action-gh-release@v2`.
   - ForgeGradle cache key hashes `build.gradle`, `settings.gradle`, and `gradle-wrapper.properties` (not
     `gradle.properties`) so version bumps reuse the decompiled MC/Forge & asset cache.
@@ -182,7 +182,7 @@ without losing context. Nothing is marked "verified" here until an actual build/
 - PR #1 (`arena/a93df8f5-skylla` → `main`): merged at `ffec0a1` after runs `47627556321` (push) and
   `47627559400` (PR) passed (12/12 GameTests, 55s build with reused FG cache).
 - Release run `47627876151` (tag `v0.0.1` on `ffec0a1`): **PASS** — 12/12 GameTests, published
-  `skylla-0.0.1-forge-1.20.1.jar` (116,268 bytes) + `.sha256` to GitHub Release `v0.0.1`.
+  `skylla-0.0.1-forge-1.20.1.jar` (116,268 bytes) to GitHub Release `v0.0.1`.
 
 ---
 
@@ -326,7 +326,7 @@ without losing context. Nothing is marked "verified" here until an actual build/
 - Release run `47637619674` (tag `v0.0.3` on `6c4d4a7`): **PASS** — all steps green (static checks, build,
   18/18 GameTests, inline `zipfile` verification of manifest/`mods.toml`/lang/all 5 chest PNGs/all 5 chest
   datapack JSONs/chest classes, SHA-256 checksum, GitHub Release upload). Published
-  `skylla-0.0.3-forge-1.20.1.jar` (223,626 bytes) + `.sha256`.
+  `skylla-0.0.3-forge-1.20.1.jar` (223,626 bytes).
 
 ### Known Limitations / Not Yet Implemented (v0.0.3)
 - **Manual client GUI / 2-player dedicated-server playtest (M6):** headless CI cannot open an OpenGL
@@ -622,7 +622,7 @@ works without weakening any server-authoritative gameplay/economy rule.
   2-player SMP playtest remain recommended before public modpack distribution.
 - `929c299` (Build **`47670133592`**) & PR #6 checks: **PASS** (43/43 GameTests). PR #6 merged into `main` @
   **`6016b88`** (Build **`47670462212`** PASS); tag **`v0.2.0`** pushed; Release **`47670483551`** **SUCCESS**
-  (`skylla-0.2.0-forge-1.20.1.jar`, 470,886 bytes + `.sha256` uploaded and verified `uploaded`).
+  (`skylla-0.2.0-forge-1.20.1.jar`, 470,886 bytes, uploaded and verified `uploaded`).
 
 ---
 
@@ -689,7 +689,7 @@ works without weakening any server-authoritative gameplay/economy rule.
   **PASS**); annotated tag **`v0.2.1`** pushed on `cc77aff`; Release **`47733999073`** **SUCCESS** —
   `verify_release_jar.py` validated manifest/`mods.toml` `0.2.1`, 120 rune icons/lang keys, 8 category sigils,
   256² logo/pack, 5 loot rules, 52 discovery rules & 5 chests; published
-  **`skylla-0.2.1-forge-1.20.1.jar` (748,559 bytes)** + `.sha256` at
+  **`skylla-0.2.1-forge-1.20.1.jar` (748,559 bytes)** at
   `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.1`.
 ---
 
@@ -809,7 +809,7 @@ works without weakening any server-authoritative gameplay/economy rule.
   **`All 61 required tests passed :)`**, `verify_release_jar.py` jar audit (manifest/`mods.toml` `0.2.2`,
   120 runes + 8 sigils + 5 chests, 11 tree sprites with exact dimensions, 134-slot atlas PNG/index UV
   bounds, all new render/atlas/spring classes), published **`skylla-0.2.2-forge-1.20.1.jar`
-  (981,249 bytes)** + `.sha256` (100 bytes), both `uploaded`, at
+  (981,249 bytes)**, `uploaded`, at
   `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.2`.
 - Manual in-client OpenGL visual QA (pan/zoom across `0.12x`–`2.40x`, resource-pack reloads, GUI scales
   1–4, Reduced Motion toggle, and high-refresh monitors) remains recommended before CurseForge featuring.
@@ -928,7 +928,7 @@ works without weakening any server-authoritative gameplay/economy rule.
   **SUCCESS** — static checks, clean build, **`All 65 required tests passed :)`**, `Stage release artifacts`
   (`verify_release_jar.py` hard gate: manifest/`mods.toml` `0.2.3`, `ClientLang.class`, `>=940` lang keys,
   120 runes + 8 sigils + 5 chests, 11 tree sprites, 134-slot atlas PNG/index UV bounds), published
-  **`skylla-0.2.3-forge-1.20.1.jar` (1,014,976 bytes)** + `.sha256` (100 bytes), both `uploaded`, at
+  **`skylla-0.2.3-forge-1.20.1.jar` (1,014,976 bytes)**, `uploaded`, at
   `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.3`.
 - Manual in-client visual QA recommended before CurseForge featuring: drag/scroll ⚙ Preferences at GUI
   scales 1–4 & window resize, Glass/Minimal HUD against bright sky & caves, F3 auto-hide, live-world
@@ -1010,7 +1010,7 @@ works without weakening any server-authoritative gameplay/economy rule.
   Annotated tag **`v0.2.4`** pushed on `33134cd`: tag Build **`47846554771`** **SUCCESS**; Release **`47846554962`**
   **SUCCESS** — version/metadata gate (`0.2.4` == `mod_version`), static checks, clean build,
   **`All 67 required tests passed :)`**, `verify_release_jar.py` hard gate, and all three assets **`uploaded`**:
-  **`skylla-0.2.4-forge-1.20.1.jar` (1,023,868 B)**, **`skylla-0.2.4-forge-1.20.1.jar.sha256` (100 B)**, and
+  **`skylla-0.2.4-forge-1.20.1.jar` (1,023,868 B)** and
   **`skylla-v0.2.4-constellation.png` (1,379,085 B)**. Live release body matches
   `releases/v0.2.4/release-notes.md` with the versioned poster embed at
   `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.4`.
@@ -1072,7 +1072,7 @@ works without weakening any server-authoritative gameplay/economy rule.
   - Annotated tag **`v0.2.5`** pushed on `25535d0`: tag Build **`48070597745`** **SUCCESS**; Release **`48070597797`**
     **SUCCESS** — `0.2.5` version/metadata gate, static checks, clean build, **`All 68 required tests passed :)`**,
     `verify_release_jar.py` hard gate (including `ScissorMath.class`), and all assets **`uploaded`**:
-    `skylla-0.2.5-forge-1.20.1.jar` (**1,027,864 B**), `skylla-0.2.5-forge-1.20.1.jar.sha256` (**100 B**),
+    `skylla-0.2.5-forge-1.20.1.jar` (**1,027,864 B**),
     `skylla-v0.2.5-constellation.png` (**1,373,925 B**). `python3 tools/sync_release_art.py --tags v0.2.5` confirms
     live release body + poster parity at `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.5`.
 
@@ -1191,7 +1191,7 @@ works without weakening any server-authoritative gameplay/economy rule.
     — version/notes gate, static checks, clean build, **`All 84 required tests passed :)`**, `verify_release_jar.py` + poster
     staging hard gates, and public release published at `https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.0` with
     poster-embedded notes and all three assets: `skylla-0.3.0-forge-1.20.1.jar` (**1,392,566 B**),
-    `skylla-0.3.0-forge-1.20.1.jar.sha256` (**100 B**), and `skylla-v0.3.0-constellation.png` (**1,765,722 B**, matching
+    `skylla-v0.3.0-constellation.png` (**1,765,722 B**, matching
     `releases/v0.3.0/constellation.png`). (Sandbox SNI allowlist blocks `release-assets.githubusercontent.com`, so direct
     asset re-download runs on GitHub-hosted CI.)
 
@@ -1611,7 +1611,7 @@ shape. It is worth re-reading every "required" list against what each loader can
 
 ### Result
 
-`v0.3.4` is published with `skylla-0.3.4-{forge,neoforge,fabric}-1.20.1.jar`, a `.sha256` for each, and the
+`v0.3.4` is published with `skylla-0.3.4-{forge,neoforge,fabric}-1.20.1.jar` and the
 three-loader poster. The tag points at the merged `main` commit; the staging fixes above are on top of it and
 came after the release was published, which is exactly the ordering that should be avoided next time — they
 should have been in the tag, and only the missing `::error::` reporting kept them from being.
@@ -1700,3 +1700,25 @@ to do with the mod:
 
 The common shape: each was a fact known in two places with nothing asserting they agreed. That is now three
 small checks rather than three paragraphs of lesson.
+
+## Releases ship jars, not checksums
+
+`v0.0.1` through `v0.3.5` each published a `.sha256` beside every jar — 24 files across 17 releases. Removed
+on request, from the release pages and from the pipeline:
+
+- **Deleted** all 24 assets from the published releases. Each release now has its jars and its poster.
+- `release.yml` no longer runs `sha256sum`; the staging step copies jars and the poster and nothing else.
+- `tools/sync_release_platforms.py` no longer writes the "verify with `sha256sum -c …`" line into the
+  CurseForge/Modrinth changelogs, the `links.md` shortcut table or the upload sheets.
+- The release-note templates, `docs/CURSEFORGE.md`, `docs/RELEASING.md`, the README and every shipped
+  release-note file were cleaned to match — 10 of the 17 had a step whose only purpose was pointing at a
+  checksum.
+- `check_static.py` fails if `release.yml` grows a `sha256sum` back, or if any shipped notes or store copy
+  mentions one.
+
+The reasoning, for the next time someone proposes it: a checksum is only useful to a reader who is going to
+verify a download by hand, and it must then be fetched from the *same* origin that served the jar, which
+proves nothing an attacker who could serve a bad jar could not also forge. GitHub, CurseForge and Modrinth
+all serve from HTTPS origins. The cost is real: it sits next to the jar in the download list and reads as a
+required second file. If integrity verification is ever wanted for real, it needs a detached signature with
+a published key, not a hash next to the thing it hashes.

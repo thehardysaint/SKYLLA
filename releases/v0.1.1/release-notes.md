@@ -62,13 +62,13 @@ A substantive feature and audit-hardening release: **Sealed Rune Tomes** start d
 
 - Static checks (`tools/check_static.py`): **86 Java classes** plus JSON syntax, PNG IHDR integrity across all textures, package/import resolution, client-only class leak checks, the client `SkyllaConfig` desync guard, translatable keys and `%s`/`%d` argument counts, dynamic rune/category/chest lang keys and icons, registered item model/texture/lang/blacklist checks, GLM manifest resolution, and world-loot rule schema validation.
 - Headless Forge dedicated server: **33/33 automated GameTests** (+11 new tests covering Sealed Rune NBT and sale protection, decipher/salvage atomicity and overflow, survival consumption rules, all 20 loot tables verified against the live server `LootDataManager` with seeded rolls, ArmorStand/pet/team anti-farming, per-rune discovery fallback and single-roll-per-kill, NBT/monotonic `revision`, `AbilityTuning` wire round-trip and stat-line order, `RuneListFilter` spoiler safety and all sort modes, HUD countdown/format/surge math, and `nextLongBounded` uniformity plus effective cashback odds).
-- The release workflow additionally verifies Sealed Rune classes/model/texture, GLM JSONs, and all 5 world-loot rules inside the reobfuscated jar before attaching the jar and SHA-256 checksum.
+- The release workflow additionally verifies Sealed Rune classes/model/texture, GLM JSONs, and all 5 world-loot rules inside the reobfuscated jar before attaching the jar.
 - Headless CI cannot render an OpenGL window, so interactive visual QA (HUD placement against other mods' hotbar overlays, search typing, narrow-window Sell) and a human 2-player playtest remain recommended before public modpack distribution.
 
 ### Upgrading
 
 1. Install **Minecraft 1.20.1** with **Minecraft Forge 47.4.27** (or newer 47.x) and **Java 17**.
-2. Download **`skylla-0.1.1-forge-1.20.1.jar`** below and verify it against the attached `.sha256`.
+2. Download **`skylla-0.1.1-forge-1.20.1.jar`** below.
 3. Place it in `mods/` on **both client and server**.
 
 > **⚠ Breaking:** network protocol is now `5` (v0.1.0 and v0.1.1 cannot cross-connect) because v0.1.1 adds the `skylla:sealed_rune` item, `AbilityTuning` sync fields, and `S2CSyncRuneStatusPacket`. Existing profiles upgrade automatically (`Revision` is now persisted), and new `[discovery]`/`[discovery.tomes]` keys plus `config/skylla-client.toml` are written with defaults.

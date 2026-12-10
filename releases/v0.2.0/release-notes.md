@@ -79,13 +79,13 @@ Server datapacks can place runes or rewire prerequisite edges in `data/<namespac
 
 - `tools/check_static.py`: **105 Java classes** checked for JSON syntax, package/import resolution, client-only import leaks, the client `SkyllaConfig` desync guard, all 345 `en_us.json` keys and format argument counts, item/chest/loot/GLM schemas, **9 new constellation/category PNG sprites** (IHDR dimensions), pure-headless math isolation, and duplicate `@GameTest` detection.
 - Headless Forge dedicated server: **43/43 automated GameTests** (+10 new tests covering deterministic default tree layout, 36-node coincident collision with 3-cycle/self-loop repair, spatial navigation and culling, camera round-trips/anchored zoom/NaN guards, 30 Hz vs 120 Hz convergence with soft/hard bounds, minimap round-trip and starfield LOD, HUD anchors/scales on 80×60–427×240 windows, coin formatting with `Long.MIN_VALUE` delta safety, enchanted Sell All confirm expiry/disarm, protocol-6 wire round-trip, and spoiler-safe spotlight filtering).
-- The release workflow additionally asserts all new tree/camera/view classes and UI sprites inside the reobfuscated jar before attaching the jar and SHA-256 checksum.
+- The release workflow additionally asserts all new tree/camera/view classes and UI sprites inside the reobfuscated jar before attaching the jar.
 - Headless CI cannot open an OpenGL window, so an interactive client pass (drag/zoom feel, GUI scale 1–4, modded HUD overlap) and a 2-player SMP smoke test remain recommended before modpack distribution.
 
 ### Upgrading
 
 1. Install **Minecraft 1.20.1** with **Minecraft Forge 47.4.27** (or newer 47.x) and **Java 17**.
-2. Download **`skylla-0.2.0-forge-1.20.1.jar`** below and verify it against the attached `.sha256`.
+2. Download **`skylla-0.2.0-forge-1.20.1.jar`** below.
 3. Place it in `mods/` on **both client and server**.
 
 > **⚠ Breaking:** network protocol is now `6` (v0.1.x and v0.2.0 cannot cross-connect) because `S2CSyncEconomyPacket` now carries optional server datapack constellation overrides. Existing profiles, `skylla-server.toml`, and `config/skylla-client.toml` upgrade automatically, and new `[hud]`/`[ui]` keys are written with defaults on first load.
