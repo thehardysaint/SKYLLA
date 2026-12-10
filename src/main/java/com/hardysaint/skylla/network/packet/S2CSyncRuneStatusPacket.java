@@ -4,14 +4,10 @@ import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.client.ClientPacketHandlers;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.function.Supplier;
 
 /**
  * Event-driven server → client ability status snapshot (sent on login, respawn, dimension change,
@@ -23,7 +19,7 @@ public record S2CSyncRuneStatusPacket(
         long serverGameTime,
         Map<ResourceLocation, Long> cooldowns,
         Map<ResourceLocation, Long> totalCooldowns,
-        Map<ResourceLocation, Long> gauges) {
+        Map<ResourceLocation, Long> gauges) implements PacketContext.ClientBound{
     private static final int MAX_ENTRIES = 128;
     private static final long MAX_TICKS = 1_440_000L;
 
@@ -120,11 +116,7 @@ public record S2CSyncRuneStatusPacket(
         return new S2CSyncRuneStatusPacket(gameTime, rem, tot, gauges);
     }
 
-    public void handle(final Supplier<NetworkEvent.Context> contextSupplier) {
-        NetworkEvent.Context ctx = contextSupplier.get();
-        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(
-                Dist.CLIENT,
-                () -> () -> ClientPacketHandlers.handleRuneStatusSync(this)));
-        ctx.setPacketHandled(true);
+    public void onClient() {
+        com.hardysaint.skylla.client.ClientPacketHandlers.handleRuneStatusSync(this);
     }
 }

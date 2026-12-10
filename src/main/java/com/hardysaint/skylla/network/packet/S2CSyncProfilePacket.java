@@ -4,15 +4,11 @@ import com.hardysaint.skylla.client.ClientPacketHandlers;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Supplier;
 
 /**
  * Authoritative server → client snapshot of the receiving player's SKYLLA profile.
@@ -28,7 +24,7 @@ public record S2CSyncProfilePacket(
         Map<ResourceLocation, Long> discoveryProgress,
         long resonance,
         java.util.List<com.hardysaint.skylla.rune.LoadoutPreset> loadoutPresets
-) {
+) implements PacketContext.ClientBound{
     public S2CSyncProfilePacket {
         loadoutPresets = sanitizePresets(loadoutPresets);
     }
@@ -113,11 +109,7 @@ public record S2CSyncProfilePacket(
                 resonance, presets);
     }
 
-    public void handle(final Supplier<NetworkEvent.Context> contextSupplier) {
-        NetworkEvent.Context ctx = contextSupplier.get();
-        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(
-                Dist.CLIENT,
-                () -> () -> ClientPacketHandlers.handleProfileSync(this)));
-        ctx.setPacketHandled(true);
+    public void onClient() {
+        com.hardysaint.skylla.client.ClientPacketHandlers.handleProfileSync(this);
     }
 }

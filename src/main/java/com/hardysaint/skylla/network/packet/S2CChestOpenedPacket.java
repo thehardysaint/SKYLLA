@@ -4,13 +4,9 @@ import com.hardysaint.skylla.chest.ChestOutcome;
 import com.hardysaint.skylla.client.ClientPacketHandlers;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
 
 import javax.annotation.Nullable;
 import java.util.Objects;
-import java.util.function.Supplier;
 
 /**
  * Server → client reveal of an authoritative Rune Chest outcome so the Chests view can display a
@@ -24,7 +20,7 @@ public record S2CChestOpenedPacket(
         int cashbackPercent,
         boolean duplicateRefund,
         long resonanceGranted
-) {
+) implements PacketContext.ClientBound{
     public S2CChestOpenedPacket(
             final ResourceLocation tierId,
             final boolean runeUnlocked,
@@ -92,11 +88,7 @@ public record S2CChestOpenedPacket(
                 duplicateRefund, resonanceGranted);
     }
 
-    public void handle(final Supplier<NetworkEvent.Context> contextSupplier) {
-        NetworkEvent.Context ctx = contextSupplier.get();
-        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(
-                Dist.CLIENT,
-                () -> () -> ClientPacketHandlers.handleChestOpened(this)));
-        ctx.setPacketHandled(true);
+    public void onClient() {
+        com.hardysaint.skylla.client.ClientPacketHandlers.handleChestOpened(this);
     }
 }

@@ -19,6 +19,9 @@ public final class SkyllaClient {
 
     public static void init(final IEventBus modBus, final ModContainer container) {
         SkyllaClientConfig.register(container);
+        // Client intents (purchase/activate/ascend/sell/open-chest) go through the shared transport.
+        com.hardysaint.skylla.network.PacketSender.installClient(
+                packet -> com.hardysaint.skylla.network.SkyllaNetwork.CHANNEL.sendToServer(packet));
         modBus.addListener((ModConfigEvent.Loading event) -> SkyllaClientConfig.onConfigEvent(event));
         modBus.addListener((ModConfigEvent.Reloading event) -> SkyllaClientConfig.onConfigEvent(event));
         modBus.addListener((ModConfigEvent.Unloading event) -> SkyllaClientConfig.onConfigEvent(event));

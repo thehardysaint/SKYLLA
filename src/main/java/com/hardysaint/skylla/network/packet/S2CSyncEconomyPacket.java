@@ -8,9 +8,6 @@ import com.hardysaint.skylla.rune.ability.AbilityTuning;
 import com.hardysaint.skylla.rune.tree.SkillTreeGraph;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
-import net.minecraftforge.network.NetworkEvent;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -20,7 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.function.Supplier;
 
 /**
  * Authoritative server → client snapshot of Rune Store listings, Rune Chest tiers, and item-selling
@@ -42,7 +38,7 @@ public record S2CSyncEconomyPacket(
         Set<ResourceLocation> blacklistedItems,
         Set<ResourceLocation> blacklistedTags,
         AbilityTuning tuning
-) {
+) implements PacketContext.ClientBound{
     public static final int MAX_LISTINGS = 4096;
     public static final int MAX_ITEM_VALUES = 65536;
 
@@ -353,11 +349,7 @@ public record S2CSyncEconomyPacket(
                 Set.copyOf(blacklist.blacklistItems()), Set.copyOf(blacklist.blacklistTags()), tuning);
     }
 
-    public void handle(final Supplier<NetworkEvent.Context> contextSupplier) {
-        NetworkEvent.Context ctx = contextSupplier.get();
-        ctx.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(
-                Dist.CLIENT,
-                () -> () -> ClientPacketHandlers.handleEconomySync(this)));
-        ctx.setPacketHandled(true);
+    public void onClient() {
+        com.hardysaint.skylla.client.ClientPacketHandlers.handleEconomySync(this);
     }
 }

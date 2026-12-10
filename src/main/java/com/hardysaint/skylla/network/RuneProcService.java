@@ -6,7 +6,6 @@ import com.hardysaint.skylla.rune.RuneLevelSpec;
 import com.hardysaint.skylla.rune.RuneMechanic;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.PacketDistributor;
 
 import javax.annotation.Nullable;
 import java.util.Arrays;
@@ -54,9 +53,7 @@ public final class RuneProcService {
         }
         sent[idx] = now;
         int rarityOrder = RuneLevelSpec.runeRarityForLevel(Math.max(1, level)).sortOrder();
-        SkyllaNetwork.CHANNEL.send(
-                PacketDistributor.PLAYER.with(() -> player),
-                new S2CRuneProcPacket(family.id(), rarityOrder, now));
+        PacketSender.toPlayer(player, new S2CRuneProcPacket(family.id(), rarityOrder, now));
     }
 
     public static void clearPlayer(@Nullable final UUID playerId) {

@@ -4,18 +4,16 @@ import com.hardysaint.skylla.data.ProfileService;
 import com.hardysaint.skylla.rune.LoadoutPreset;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
 
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Supplier;
 
 /**
  * v0.3.0 intent-only loadout-preset request. Clients never submit rune ID lists: SAVE snapshots the
  * server's current active set; APPLY re-filters the stored preset against ownership &amp; enabled rules.
  */
-public record C2SLoadoutPresetPacket(int slot, Action action, String name) {
+public record C2SLoadoutPresetPacket(int slot, Action action, String name) implements PacketContext.ServerBound{
     public enum Action {
         SAVE,
         APPLY,
@@ -66,28 +64,24 @@ public record C2SLoadoutPresetPacket(int slot, Action action, String name) {
         LAST_TICK.clear();
     }
 
-    public void handle(final Supplier<NetworkEvent.Context> contextSupplier) {
-        NetworkEvent.Context ctx = contextSupplier.get();
-        ServerPlayer sender = ctx.getSender();
+    @Override
+    public void onServer(final ServerPlayer sender) {
         if (sender != null && LoadoutPreset.isValidSlot(slot)) {
-            ctx.enqueueWork(() -> {
-                UUID id = sender.getUUID();
-                int now = sender.tickCount;
-                if (!passRateLimit(LAST_TICK.get(id), now)) {
-                    return;
+            UUID id = sender.getUUID();
+            int now = sender.tickCount;
+            if (!passRateLimit(LAST_TICK.get(id), now)) {
+                return;
+            }
+            LAST_TICK.put(id, now);
+            switch (action) {
+                case SAVE -> {
+                    // Default label keeps presets identifiable; custom names keep their sanitized case.
+                    String label = name.isEmpty() ? "Set " + slot : name;
+                    ProfileService.saveLoadoutPreset(sender, slot, label);
                 }
-                LAST_TICK.put(id, now);
-                switch (action) {
-                    case SAVE -> {
-                        // Default label keeps presets identifiable; custom names keep their sanitized case.
-                        String label = name.isEmpty() ? "Set " + slot : name;
-                        ProfileService.saveLoadoutPreset(sender, slot, label);
-                    }
-                    case APPLY -> ProfileService.applyLoadoutPreset(sender, slot);
-                    case CLEAR -> ProfileService.clearLoadoutPreset(sender, slot);
-                }
-            });
+                case APPLY -> ProfileService.applyLoadoutPreset(sender, slot);
+                case CLEAR -> ProfileService.clearLoadoutPreset(sender, slot);
+            };
         }
-        ctx.setPacketHandled(true);
     }
 }

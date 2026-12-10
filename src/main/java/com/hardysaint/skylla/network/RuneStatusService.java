@@ -8,7 +8,6 @@ import com.hardysaint.skylla.rune.ability.RuneRewindTracker;
 import com.hardysaint.skylla.rune.ability.RuneTempoTracker;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.PacketDistributor;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -23,10 +22,8 @@ public final class RuneStatusService {
             return;
         }
         long now = player.level().getGameTime();
-        SkyllaNetwork.CHANNEL.send(
-                PacketDistributor.PLAYER.with(() -> player),
-                new S2CSyncRuneStatusPacket(now, RuneCooldowns.activeCooldowns(player),
-                        RuneCooldowns.activeTotals(player), snapshotGauges(player, now)));
+        PacketSender.toPlayer(player, new S2CSyncRuneStatusPacket(now, RuneCooldowns.activeCooldowns(player),
+                RuneCooldowns.activeTotals(player), snapshotGauges(player, now)));
     }
 
     /** Pure-ish server gauge snapshot: only non-empty, non-expired Tempo / Rewind states are included. */

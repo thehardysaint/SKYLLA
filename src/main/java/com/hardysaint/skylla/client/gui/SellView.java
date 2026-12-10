@@ -8,7 +8,7 @@ import com.hardysaint.skylla.economy.CoinFormat;
 import com.hardysaint.skylla.economy.SaleQuote;
 import com.hardysaint.skylla.economy.SaleResult;
 import com.hardysaint.skylla.economy.SellConfirmationPolicy;
-import com.hardysaint.skylla.network.SkyllaNetwork;
+import com.hardysaint.skylla.network.PacketSender;
 import com.hardysaint.skylla.network.packet.C2SSellItemsPacket;
 import net.minecraft.ChatFormatting;
 import net.minecraft.Util;
@@ -231,7 +231,7 @@ public final class SellView implements MenuView {
         if (mode != C2SSellItemsPacket.Mode.SELL_ALL_VALUABLES && (slot < 0 || slot >= 36)) {
             return;
         }
-        SkyllaNetwork.CHANNEL.sendToServer(new C2SSellItemsPacket(mode, slot));
+        PacketSender.toServer(new C2SSellItemsPacket(mode, slot));
         confirmArmedAtMs = -1L;
     }
 

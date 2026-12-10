@@ -8,7 +8,7 @@ import com.hardysaint.skylla.client.UiAnimMath;
 import com.hardysaint.skylla.client.UiClock;
 import com.hardysaint.skylla.config.SkyllaClientConfig;
 import com.hardysaint.skylla.economy.CoinFormat;
-import com.hardysaint.skylla.network.SkyllaNetwork;
+import com.hardysaint.skylla.network.PacketSender;
 import com.hardysaint.skylla.network.packet.C2SOpenChestPacket;
 import com.hardysaint.skylla.network.packet.S2CChestOpenedPacket;
 import com.hardysaint.skylla.network.packet.S2CSyncEconomyPacket;
@@ -261,7 +261,7 @@ public final class ChestsView implements MenuView {
     private void openSelectedChest() {
         S2CSyncEconomyPacket.ChestTierInfo tier = selectedTier();
         if (tier != null && cooldownTicks == 0) {
-            SkyllaNetwork.CHANNEL.sendToServer(new C2SOpenChestPacket(tier.id()));
+            PacketSender.toServer(new C2SOpenChestPacket(tier.id()));
             cooldownTicks = CHEST_OPEN_CLIENT_COOLDOWN_TICKS;
         }
     }

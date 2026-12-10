@@ -4,18 +4,16 @@ import com.hardysaint.skylla.rune.ascension.AscensionService;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraftforge.network.NetworkEvent;
 
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.Supplier;
 
 /**
  * v0.3.0 intent-only Rune Ascension request (V→VI Relic or VI→VII Transcendent). Carries no prices;
  * {@link AscensionService} re-quotes and validates every prerequisite, balance, and config rule.
  */
-public record C2SAscendRunePacket(ResourceLocation runeId) {
+public record C2SAscendRunePacket(ResourceLocation runeId) implements PacketContext.ServerBound{
     private static final int MIN_INTERVAL_TICKS = 4;
     private static final Map<UUID, Integer> LAST_TICK = new ConcurrentHashMap<>();
 
@@ -42,20 +40,16 @@ public record C2SAscendRunePacket(ResourceLocation runeId) {
         LAST_TICK.clear();
     }
 
-    public void handle(final Supplier<NetworkEvent.Context> contextSupplier) {
-        NetworkEvent.Context ctx = contextSupplier.get();
-        ServerPlayer sender = ctx.getSender();
+    @Override
+    public void onServer(final ServerPlayer sender) {
         if (sender != null && runeId != null) {
-            ctx.enqueueWork(() -> {
-                UUID id = sender.getUUID();
-                int now = sender.tickCount;
-                if (!passRateLimit(LAST_TICK.get(id), now)) {
-                    return;
-                }
-                LAST_TICK.put(id, now);
-                AscensionService.ascend(sender, runeId);
-            });
+            UUID id = sender.getUUID();
+            int now = sender.tickCount;
+            if (!passRateLimit(LAST_TICK.get(id), now)) {
+                return;
+            }
+            LAST_TICK.put(id, now);
+            AscensionService.ascend(sender, runeId);
         }
-        ctx.setPacketHandled(true);
     }
 }
