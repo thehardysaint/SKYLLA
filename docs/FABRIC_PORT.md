@@ -127,6 +127,48 @@ the damage number**; everything else in the suite passes.
 | Gap | Consequence |
 | :--- | :--- |
 | Damage mutation (above) | Amplify/mitigate runes do not change the hit on Fabric |
-| `/skylla` commands | No command surface on Fabric |
-| 4 tuning values | `lifestealKillChancePercent`, `shuraKillChancePercent`, `worldLootEnabled`, `globalChanceMultiplier` are stored and defaulted correctly but their call sites are still in Forge's discovery/loot adapters |
+
+`/skylla` commands and the four tuning values were closed in 0.3.5 — see below.
+
+### Closed in 0.3.5
+
+**`/skylla` had no Fabric surface.** The tree lived in `src/forge` and was registered from Forge's
+`RegisterCommandsEvent`; its only Forge-bound members were that event, `@SubscribeEvent` and
+`@Mod.EventBusSubscriber`. It now lives in `src/main/java/com/hardysaint/skylla/command/SkyllaCommand.java`
+as a plain `register(CommandDispatcher)` method, Forge calls it from its event bus and Fabric from
+`CommandRegistrationCallback`. `SkyllaFabricConfigTests.skylla_command_is_registered` asserts on a live
+Fabric server that `/skylla`, its subcommands and the rune-management leaves reached the dispatcher the
+server serves from. A missing command produces no error, which is why the gap survived a release.
+
+**The four tuning values were not read, and neither was anything else under a table.** Both loaders use
+`skylla-server.toml`, but Forge's spec writes nested tables (`[discovery.tomes]` + `worldLootEnabled`)
+while the Fabric accessors read flat keys (`tomeWorldLootEnabled`). The Fabric reader kept the section
+header and stored `discovery.tomes.worldLootEnabled`, so the value parsed and was then never read. Every
+sectioned key was affected, not just the four: `[economy.selling]`, `[ascension]` and `[discovery]` too.
+
+Three fixes:
+
+- One `KEY_PATHS` table maps Forge's qualified path to the accessor key in both directions; the reader
+  applies it, and `writeDefaultFile` emits Forge's sectioned shape so a config can move between loaders.
+- Two defaults were wrong: `lifestealKillChancePercent` defaulted to `0.02` and was read as a fraction
+  (2%) where Forge's spec holds `0.5` as a **percentage** → 0.5%; `shuraKillChancePercent` was `0.02`
+  where Forge has `4.0` → 4%. Both now mirror the spec and divide by 100.
+- Duplicate salvage used `price * percent / 100`, which overflows `long` to a negative product near
+  `Long.MAX_VALUE`; Fabric now uses Forge's overflow-safe `floorPercent`.
+
+`tools/check_config_parity.py` runs in CI and fails on a Forge key with no Fabric route, a mapped pair
+whose defaults disagree, an accessor reading a key with no default, or a default nothing can reach.
+`SkyllaFabricConfigTests.config_reads_a_forge_authored_file` stages a real Forge-shaped file on a live
+Fabric server and asserts the values arrive.
+
+### Optimisations in 0.3.5
+
+All on the per-hit path, so they matter under load rather than in a benchmark:
+
+| Change | Before |
+| :--- | :--- |
+| `RuneRegistry` is copy-on-write behind a `volatile` snapshot | every lookup took a class-level monitor, for all players at once |
+| `RuneRegistry.byId` returns the definition directly | every rune in every combat/kill/passive loop allocated an `Optional` |
+| `all()` returns a pre-sorted view | re-sorted 360 entries and copied the list on every call |
+| `RuneCatalog.familyOf`, `RuneLoadout.mechanicOf` | the phase partition allocated an `Optional` per rune, three times per hit |
 

@@ -106,7 +106,10 @@ def forge_keys() -> dict[str, object]:
             families_seen = True
         for match in DEFINE_RE.finditer(line):
             name, default = match.group(1), match.group(2)
-            if families_seen and stack and len(stack) > 1 and stack[-2] == "families":
+            if families_seen and "families" in stack:
+                # One table per family, generated in a loop: record the template key
+                # ("families.<family>.<leaf>") once instead of 36 concrete tables.
+                keys[".".join(stack + ["<family>", name])] = parse_java_literal(default)
                 continue
             keys[".".join(stack + [name])] = parse_java_literal(default)
         for _ in POP_RE.finditer(line):
@@ -203,9 +206,15 @@ def main() -> int:
     aliases = fabric_aliases()
     accessors = fabric_accessor_keys()
 
+    # The Forge spec pops "runes" before it pushes "families", so the per-family tables are top-level:
+    # [families.<family>] with the four keys below. They are generated in a loop, so record the template
+    # rather than 36 concrete keys.
+    family_template = {k for k in forge if k.startswith("families.<family>.")}
     for key, expected in sorted(forge.items()):
-        if key.startswith("families."):
-            continue  # read by table path; covered by the section test below
+        if key.startswith("families.<family>."):
+            # Per-family tuning is one table per family, generated in a loop, so it has no fixed key.
+            # The template is checked separately below.
+            continue
         target = aliases.get(key, key.rsplit(".", 1)[-1])
         if key in accessors:
             # Accessors may read the qualified name directly (families.*); no default is required
@@ -232,6 +241,16 @@ def main() -> int:
     reachable |= {k.rsplit(".", 1)[-1] for k in forge}
     for key in sorted(set(defaults) - reachable):
         problems.append(f"DEAD DEFAULT    {key}: no Forge key maps to it and no accessor reads it")
+
+    if not family_template:
+        problems.append("FAMILIES       no [families.*] keys found on the Forge side")
+    else:
+        expected_leaves = {"enabled", "powerMultiplier", "cooldownMultiplier", "allowProjectiles"}
+        seen_leaves = {k.rsplit(".", 1)[-1] for k in family_template}
+        if seen_leaves != expected_leaves:
+            problems.append(
+                f"FAMILIES       Forge family tables define {sorted(seen_leaves)}, "
+                f"the reader looks up {sorted(expected_leaves)}")
 
     for problem in problems:
         print(problem)

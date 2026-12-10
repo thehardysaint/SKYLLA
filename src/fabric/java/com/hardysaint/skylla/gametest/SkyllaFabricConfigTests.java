@@ -43,7 +43,7 @@ public final class SkyllaFabricConfigTests implements FabricGameTest {
                     "maxActiveRunes = 7",
                     "maxTotalDamageReductionPercent = 65.0",
                     "",
-                    "[runes.families.lifesteal]",
+                    "[families.lifesteal]",
                     "enabled = false",
                     "powerMultiplier = 2.5",
                     "",
@@ -99,7 +99,7 @@ public final class SkyllaFabricConfigTests implements FabricGameTest {
 
             // Per-family tuning lives under a generated table name; it must not collapse onto one key.
             helper.assertTrue(!SkyllaConfig.runeEnabled(com.hardysaint.skylla.rune.SkyllaRunes.LIFESTEAL_ID),
-                    "[runes.families.lifesteal] enabled was ignored");
+                    "[families.lifesteal] enabled was ignored");
             // Salvage floors come from the tomes table too, and the payout must stay overflow-safe.
             helper.assertTrue(SkyllaConfig.tomeMinimumSalvageCoins() == 10L,
                     "[discovery.tomes] minimumSalvageCoins was ignored");
@@ -149,13 +149,20 @@ public final class SkyllaFabricConfigTests implements FabricGameTest {
         helper.assertTrue(skylla.getChild("profile") != null, "/skylla profile must be registered");
         helper.assertTrue(skylla.getChild("rune") != null, "/skylla rune must be registered");
         var rune = skylla.getChild("rune");
-        for (String leaf : new String[] {"list", "info", "activate", "deactivate", "toggle", "unlock", "discover"}) {
+        for (String leaf : new String[] {"list", "info", "activate", "deactivate", "toggle",
+                "unlock", "discover", "revoke", "buy", "ascend"}) {
             helper.assertTrue(rune.getChild(leaf) != null, "/skylla rune " + leaf + " must be registered");
         }
-        helper.assertTrue(rune.getChild("loadout") != null, "/skylla rune loadout must be registered");
-        helper.assertTrue(skylla.getChild("coins") != null, "/skylla coins must be registered");
-        helper.assertTrue(skylla.getChild("chest") != null, "/skylla chest must be registered");
-        helper.assertTrue(skylla.getChild("ascend") != null, "/skylla ascend must be registered");
+        // Loadout presets and the rest hang off the root, not off "rune".
+        for (String rootChild : new String[] {"loadout", "coins", "chest", "tome", "sell", "value",
+                "resonance"}) {
+            helper.assertTrue(skylla.getChild(rootChild) != null,
+                    "/skylla " + rootChild + " must be registered");
+        }
+        for (String slot : new String[] {"save", "apply", "clear"}) {
+            helper.assertTrue(skylla.getChild("loadout").getChild(slot) != null,
+                    "/skylla loadout " + slot + " must be registered");
+        }
         helper.succeed();
     }
 }

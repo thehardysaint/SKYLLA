@@ -39,14 +39,13 @@ Fabric server are **not** a supported pairing.
 > booted on a real dedicated server and gated on its own GameTest run before upload.
 
 > **Fabric is real, and it differs in one way.** The port registers its item, config, network channels,
-> all five datapack listeners and per-player profile storage, and runs **73 of the 85** shared GameTests on
-> a Fabric server. The difference: Forge hands SKYLLA a damage event it can rewrite, so amplify/mitigate
-> runes change the hit before it lands. Fabric's pre-damage callback receives the amount **by value**, so
-> the port applies the difference as follow-up damage on the next tick — same tick, suppressed so it
-> cannot re-trigger runes, clamped so mitigation never adds damage — but knockback and invulnerability
-> frames are not identical. The 12 tests that do not run on Fabric assert on exactly that mutation.
-> Not on Fabric yet: `/skylla` commands, and four tuning values whose call sites are still in Forge's
-> discovery and loot adapters. Details: [`docs/FABRIC_PORT.md`](docs/FABRIC_PORT.md).
+> all five datapack listeners, per-player profile storage and the full `/skylla` command tree, and runs
+> **75 of the 85** shared GameTests on a Fabric server. The difference: Forge hands SKYLLA a damage event
+> it can rewrite, so amplify/mitigate runes change the hit before it lands. Fabric's pre-damage callback
+> receives the amount **by value**, so the port applies the difference as follow-up damage on the next
+> tick — same tick, suppressed so it cannot re-trigger runes, clamped so mitigation never adds damage —
+> but knockback and invulnerability frames are not identical. The 12 tests that do not run on Fabric
+> assert on exactly that mutation. Details: [`docs/FABRIC_PORT.md`](docs/FABRIC_PORT.md).
 
 > **Upgrading from v0.3.3 or earlier:** fully close Minecraft, **delete every older SKYLLA jar** from
 > `mods/`, drop in the jar for your loader (verify against `.sha256`), and launch on client **and**
@@ -368,7 +367,9 @@ server and synced to clients automatically.
   - `minimumSalvageCoins` (`25`, range `0`–`1,000,000,000`)
 
 All numeric values are range-validated by Forge and defensively clamped at read time (including NaN
-protection) so invalid edits cannot corrupt balances or crash gameplay. Live edits to
+protection) so invalid edits cannot corrupt balances or crash gameplay. Every target reads the same
+`skylla-server.toml` and the same table/key names, so a config can be moved between loaders unchanged;
+`tools/check_config_parity.py` fails the build if the two descriptions drift. Live edits to
 `world/serverconfig/skylla-server.toml` (both `Loading` and `Reloading`) re-sync economy/tuning and ability
 status to all online players and immediately re-normalize active rune loadouts if `maxActiveRunes` shrinks.
 

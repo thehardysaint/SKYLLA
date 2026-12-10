@@ -426,6 +426,8 @@ public final class SkyllaConfig {
             // Per-family toggles and tuning, mirroring the Forge snapshot line for line. Reading only the
             // family defaults here meant every rune was always enabled at 1.0x on Fabric, so the server's
             // family config silently did nothing.
+            // Forge pops "runes" before pushing "families", so the file spells these
+            // [families.<family>] — the same path the reader stores, hence no alias needed.
             String key = "families." + family.id();
             boolean famEnabled = !isLoaded || !hasKey(key + ".enabled") || rawBool(key + ".enabled");
             boolean famProj = !isLoaded || !hasKey(key + ".allowProjectiles")
