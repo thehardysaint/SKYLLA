@@ -114,6 +114,18 @@ public final class SkyllaClientConfig {
         markDirty();
     }
 
+    /**
+     * Marks a debounced write as pending and drops the read cache so the next getter rebuilds from the new
+     * values. The write itself happens from the client tick pump, which coalesces scroll-wheel bursts.
+     */
+    private static void markDirty() {
+        invalidateReadCache();
+        if (loaded) {
+            savePending = true;
+            saveDeadlineNanos = System.nanoTime() + SAVE_DEBOUNCE_NANOS;
+        }
+    }
+
     /** Writes pending values to disk. Called from the client tick pump and on menu close. */
     private static void saveIfLoaded() {
         invalidateReadCache();
@@ -227,39 +239,39 @@ public final class SkyllaClientConfig {
         if (cached != null && !readCacheDirty && readCacheLoaded == loadedNow) {
             return cached;
         }
-        boolean surges = !loadedNow || Boolean.TRUE.equals(HUD_SHOW_SURGES.get());
-        boolean cooldowns = !loadedNow || Boolean.TRUE.equals(HUD_SHOW_COOLDOWNS.get());
-        boolean stances = !loadedNow || Boolean.TRUE.equals(HUD_SHOW_STANCES.get());
+        boolean surges = !loadedNow || Boolean.TRUE.equals(HUD_SHOW_SURGES());
+        boolean cooldowns = !loadedNow || Boolean.TRUE.equals(HUD_SHOW_COOLDOWNS());
+        boolean stances = !loadedNow || Boolean.TRUE.equals(HUD_SHOW_STANCES());
         ReadCache built = new ReadCache(
-                !loadedNow || Boolean.TRUE.equals(HUD_ENABLED.get()),
-                loadedNow ? HUD_OFFSET_X.get() : 0,
-                loadedNow ? HUD_OFFSET_Y.get() : 0,
-                loadedNow ? HUD_ANCHOR.get() : HudLayoutMath.Anchor.BOTTOM_RIGHT,
-                loadedNow ? HUD_ORIENTATION.get() : HudLayoutMath.Orientation.VERTICAL,
-                HudLayoutMath.snapScale(loadedNow ? HUD_SCALE.get() : 1.0D),
-                loadedNow && Boolean.TRUE.equals(HUD_COMPACT.get()),
-                !loadedNow || Boolean.TRUE.equals(HUD_SHOW_READY_COOLDOWNS.get()),
-                HudLayoutMath.clampHudOpacityPercent(loadedNow ? HUD_BACKGROUND_OPACITY.get() : 88),
-                loadedNow && Boolean.TRUE.equals(HUD_TEXT_SHADOW.get()),
-                !loadedNow || Boolean.TRUE.equals(HUD_SHOW_TIMERS.get()),
-                !loadedNow || Boolean.TRUE.equals(HUD_SHOW_PROGRESS.get()),
-                HudLayoutMath.clampMaxChips(loadedNow ? HUD_MAX_CHIPS.get() : 6),
+                !loadedNow || Boolean.TRUE.equals(HUD_ENABLED()),
+                loadedNow ? HUD_OFFSET_X() : 0,
+                loadedNow ? HUD_OFFSET_Y() : 0,
+                loadedNow ? HUD_ANCHOR() : HudLayoutMath.Anchor.BOTTOM_RIGHT,
+                loadedNow ? HUD_ORIENTATION() : HudLayoutMath.Orientation.VERTICAL,
+                HudLayoutMath.snapScale(loadedNow ? HUD_SCALE() : 1.0D),
+                loadedNow && Boolean.TRUE.equals(HUD_COMPACT()),
+                !loadedNow || Boolean.TRUE.equals(HUD_SHOW_READY_COOLDOWNS()),
+                HudLayoutMath.clampHudOpacityPercent(loadedNow ? HUD_BACKGROUND_OPACITY() : 88),
+                loadedNow && Boolean.TRUE.equals(HUD_TEXT_SHADOW()),
+                !loadedNow || Boolean.TRUE.equals(HUD_SHOW_TIMERS()),
+                !loadedNow || Boolean.TRUE.equals(HUD_SHOW_PROGRESS()),
+                HudLayoutMath.clampMaxChips(loadedNow ? HUD_MAX_CHIPS() : 6),
                 surges,
                 cooldowns,
                 stances,
-                !loadedNow || Boolean.TRUE.equals(HUD_HIDE_IN_DEBUG.get()),
-                loadedNow ? HUD_SKIN.get() : HudLayoutMath.Skin.ABYSSAL,
-                !loadedNow || Boolean.TRUE.equals(HUD_PROC_FLASHES.get()),
-                !loadedNow || Boolean.TRUE.equals(HUD_RARITY_RIMS.get()),
-                loadedNow ? HUD_WALLET.get() : HudLayoutMath.WalletMode.ON_CHANGE,
+                !loadedNow || Boolean.TRUE.equals(HUD_HIDE_IN_DEBUG()),
+                loadedNow ? HUD_SKIN() : HudLayoutMath.Skin.ABYSSAL,
+                !loadedNow || Boolean.TRUE.equals(HUD_PROC_FLASHES()),
+                !loadedNow || Boolean.TRUE.equals(HUD_RARITY_RIMS()),
+                loadedNow ? HUD_WALLET() : HudLayoutMath.WalletMode.ON_CHANGE,
                 HudLayoutMath.kindMask(surges, cooldowns, stances),
-                loadedNow && Boolean.TRUE.equals(UI_REDUCED_MOTION.get()),
-                !loadedNow || Boolean.TRUE.equals(UI_REMEMBER_CAMERA.get()),
-                !loadedNow || Boolean.TRUE.equals(UI_TREE_LABELS.get()),
-                HudLayoutMath.clampMenuOpacityPercent(loadedNow ? UI_MENU_OPACITY.get() : 96),
-                loadedNow && Boolean.TRUE.equals(UI_TRANSPARENT_BACKDROP.get()),
-                !loadedNow || Boolean.TRUE.equals(UI_ATMOSPHERE_FX.get()),
-                !loadedNow || Boolean.TRUE.equals(UI_TREE_VIGNETTE.get()));
+                loadedNow && Boolean.TRUE.equals(UI_REDUCED_MOTION()),
+                !loadedNow || Boolean.TRUE.equals(UI_REMEMBER_CAMERA()),
+                !loadedNow || Boolean.TRUE.equals(UI_TREE_LABELS()),
+                HudLayoutMath.clampMenuOpacityPercent(loadedNow ? UI_MENU_OPACITY() : 96),
+                loadedNow && Boolean.TRUE.equals(UI_TRANSPARENT_BACKDROP()),
+                !loadedNow || Boolean.TRUE.equals(UI_ATMOSPHERE_FX()),
+                !loadedNow || Boolean.TRUE.equals(UI_TREE_VIGNETTE()));
         readCacheLoaded = loadedNow;
         readCache = built;
         readCacheDirty = false;

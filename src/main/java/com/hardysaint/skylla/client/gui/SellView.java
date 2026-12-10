@@ -548,7 +548,7 @@ public final class SellView implements MenuView {
                 lines.add(Component.translatable(quote.result().translationKey()).withStyle(ChatFormatting.RED));
             }
         }
-        g.renderTooltip(host.uiFont(), lines, stack.getTooltipImage(), stack, mouseX, mouseY);
+        g.renderComponentTooltip(host.uiFont(), lines, mouseX, mouseY);
     }
 
     @Override

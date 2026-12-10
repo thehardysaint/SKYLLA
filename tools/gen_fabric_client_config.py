@@ -207,6 +207,18 @@ persistence = '''
         markDirty();
     }
 
+    /**
+     * Marks a debounced write as pending and drops the read cache so the next getter rebuilds from the new
+     * values. The write itself happens from the client tick pump, which coalesces scroll-wheel bursts.
+     */
+    private static void markDirty() {
+        invalidateReadCache();
+        if (loaded) {
+            savePending = true;
+            saveDeadlineNanos = System.nanoTime() + SAVE_DEBOUNCE_NANOS;
+        }
+    }
+
     /** Writes pending values to disk. Called from the client tick pump and on menu close. */
     private static void saveIfLoaded() {
         invalidateReadCache();
@@ -237,6 +249,10 @@ for name, key in setter_rewrites.items():
 
 # `scheduleSave()` (debounce + invalidate) maps onto our markDirty(); `CLIENT_SPEC.isLoaded()` -> loaded.
 out = out.replace("scheduleSave();", "markDirty();").replace("CLIENT_SPEC.isLoaded()", "loaded")
+# The ReadCache rebuild still reads the old Forge field objects (`HUD_SCALE.get()`); those are now the
+# map-backed accessors of the same name, so the `.get()` receiver call has to go.
+for name in setter_rewrites:
+    out = re.sub(r"\b" + name + r"\.get\(\)", name + "()", out)
 # The Forge helper itself is now unreachable; drop it.
 out = out.replace(
     """    private static void scheduleSave() {
