@@ -126,6 +126,11 @@ if (fabric) {
         mappings loom.officialMojangMappings()
         modImplementation "net.fabricmc:fabric-loader:${project.fabric_loader_version}"
         modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+        // The shared core annotates nullable returns with javax.annotation.Nullable (37 files). Forge ships
+        // that via its own dependency tree; Loom does not, so it is declared explicitly here. compileOnly:
+        // the annotations are CLASS-retained and never needed at runtime. Keep this in step with
+        // jsr305_version in gradle.properties (tools/check_static.py enforces it).
+        compileOnly "com.google.code.findbugs:jsr305:${project.jsr305_version}"
     }
 
     tasks.named('processResources', ProcessResources).configure {

@@ -21,8 +21,6 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -160,14 +158,14 @@ public final class SealedRuneItem extends Item {
     }
 
     /**
-     * Client-only tooltip state resolved behind DistExecutor. ClientProfileCache/ClientEconomyCache hold
+     * Client-only tooltip state resolved behind {@link Platform#isClientSide()}. ClientProfileCache/ClientEconomyCache hold
      * no client-only Minecraft types, so the target class can never pull in rendering code.
      */
     private static ClientView clientView(final ResourceLocation runeId) {
         RuneDefinition def = RuneRegistry.get(runeId).orElse(null);
         long defaultSalvage = def != null ? SkyllaConfig.tomeSalvageCoins(RuneMetadataService.storePrice(def)) : 0L;
         long defaultSalvageRes = def != null ? SkyllaConfig.tomeSalvageResonance(def.level()) : 0L;
-        ClientView resolved = DistExecutor.unsafeCallWhenOn(Dist.CLIENT, () -> () -> {
+        if (Platform.isClientSide()) {
             var profile = ClientProfileCache.get();
             var economy = ClientEconomyCache.get();
             long price = economy.synced()
@@ -180,8 +178,8 @@ public final class SealedRuneItem extends Item {
                     economy.isRuneEnabled(runeId),
                     economy.displayTuning().tomeSalvageCoins(price),
                     def != null ? economy.displayTuning().tomeSalvageResonance(def.level()) : 0L);
-        });
-        return resolved != null ? resolved
-                : new ClientView(false, true, false, true, defaultSalvage, defaultSalvageRes);
+        }
+        // Dedicated server: no client caches exist, so fall back to the server-authoritative defaults.
+        return new ClientView(false, true, false, true, defaultSalvage, defaultSalvageRes);
     }
 }

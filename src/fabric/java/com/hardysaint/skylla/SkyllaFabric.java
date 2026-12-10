@@ -1,8 +1,11 @@
 package com.hardysaint.skylla;
 
 import com.hardysaint.skylla.config.SkyllaConfig;
+import com.hardysaint.skylla.platform.Platform;
 import com.hardysaint.skylla.rune.SkyllaRunes;
+import net.fabricmc.api.EnvType;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,7 +25,10 @@ public final class SkyllaFabric implements ModInitializer {
     @Override
     public void onInitialize() {
         LOGGER.info("SKYLLA bootstrap (Fabric)");
-        SkyllaConfig.register();
+        // Shared code reads Platform.isClientSide() instead of the loader-specific dist checks.
+        Platform.setClientSide(FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT);
+        SkyllaConfig.register(FabricLoader.getInstance().getConfigDir());
         SkyllaRunes.bootstrap();
+        SkyllaFabricNetwork.register();
     }
 }
