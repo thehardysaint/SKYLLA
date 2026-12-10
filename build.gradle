@@ -53,6 +53,11 @@ java {
 }
 
 // Allow src/test/java to compile against main and host the GameTest suites.
+//
+// The suite uses Forge's GameTest harness (`@GameTestHolder`, `MinecraftForge.EVENT_BUS`) and the Forge
+// combat adapter, so it is only meaningful for the Forge/NeoForge targets. Fabric gets its own test
+// source set: compiling Forge-only tests against Fabric cannot succeed, and failing there hides the
+// question that actually matters -- whether the Fabric jar builds and boots.
 sourceSets {
     test {
         compileClasspath += sourceSets.main.output
@@ -71,6 +76,13 @@ sourceSets {
  * A file whose package+name exists in both src/main/java and a loader dir would be a duplicate class,
  * so the compiler enforces the split rather than convention doing it.
  */
+// The Forge-only GameTest suite lives in src/test/java; Fabric compiles src/fabricTest/java instead, so
+// `./gradlew build -Ploader=fabric` never tries to compile Forge events against Loom. Reusing the `test`
+// source set (rather than declaring a new one) keeps Loom's own Minecraft wiring on the classpath.
+if (fabric) {
+    sourceSets.test.java.setSrcDirs(['src/fabricTest/java'])
+}
+
 def loaderJavaDir = file(fabric ? 'src/fabric/java' : 'src/forge/java')
 if (loaderJavaDir.isDirectory()) {
     sourceSets.main.java.srcDir loaderJavaDir
