@@ -1,6 +1,6 @@
 ## [0.3.6] - 2026-12-10
 
-A loader-range hotfix. The NeoForge jar rejected every 1.20.1 NeoForge build older than 47.1.106, and the Fabric jar advertised the exact loader build it was compiled on (0.16.14) as its minimum, so 0.15.x and early 0.16.x users were told their loader was too old. Neither was true — both were declarations narrower than the code.
+A loader-range hotfix. The NeoForge jar rejected every 1.20.1 NeoForge build older than 47.1.106, and the Fabric jar advertised the exact loader build it was compiled on (0.16.14) as its minimum, so users on 0.15.6–0.16.13 were told their loader was too old. Neither was true — both were declarations narrower than the code.
 
 ### Fixed
 
