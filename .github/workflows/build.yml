@@ -82,10 +82,12 @@ jobs:
 
   # SKYLLA declares `forge_version_range=[47,)`, i.e. every 1.20.1 Forge build. The main job compiles and
   # Range declarations are only worth what is tested. v0.3.6 opened the NeoForge range to [47.1,) and
-  # lowered the Fabric loader floor to 0.15.6 (Fabric API 0.92.3's own floor), so both are exercised here:
-  # 47.1.5 — the oldest NeoForge 1.20.1 artifact that exists on maven.neoforged.net — and loader 0.15.6.
+  # lowered the Fabric loader floor to 0.15.6 (Fabric API 0.92.3's own floor), so both boundaries are
+  # exercised here. NeoForge 47.1.5 is the oldest 1.20.1 artifact that exists on maven.neoforged.net
+  # (47.1.0-47.1.4 were never published); its ForgeGradle userdev is broken (it names an unpublished FML
+  # build), so the jar is booted on a real installed server instead — which is what players run anyway.
   oldest-neoforge:
-    name: Compat · oldest NeoForge 1.20.1 (47.1.5)
+    name: Compat · oldest NeoForge 1.20.1 (47.1.5, real server)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -103,23 +105,40 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Probe which NeoForge 1.20.1 builds boot in userdev
+      - name: Build the release jar
+        # The jar is compiled once, on 47.1.106. What this job varies is the *runtime* it is booted on:
+        # that is the only thing the declared [47.1,) range promises.
         run: |
-          : > probe-summary.log
-          for v in 47.1.54 47.1.78 47.1.90; do
-            echo "=== $v ===" | tee -a probe-summary.log
-            ./gradlew runGameTestServer --no-daemon --console=plain \
-              -Ploader=neoforge -Pneoforge_version=$v > "probe-$v.log" 2>&1 || true
-            grep -m1 -o "fml.forgeVersion, [0-9.]*, --fml.fmlVersion, [0-9.]*" "probe-$v.log" | tee -a probe-summary.log
-            grep -m1 -oE "Could not find [^ ]+ in classpath|All [0-9]+ required tests passed|BUILD SUCCESSFUL" "probe-$v.log" | tee -a probe-summary.log
-          done
-          exit 0
+          set -o pipefail
+          ./gradlew build --no-daemon --console=plain -Ploader=neoforge 2>&1 | tee neoforge-4710-build.log
 
-      - name: Publish NeoForge probe report
+      - name: Install a real NeoForge 47.1.5 server
+        # Not runGameTestServer: ForgeGradle's userdev for 47.1.5 points at an FML build that was never
+        # published ("Could not find forge-1.20.1-47.1.37 in classpath"), which is a dev-tooling defect,
+        # not a player-facing one. 47.1.5 is the oldest 1.20.1 build on maven.neoforged.net, so it is
+        # installed the way a player installs it and the built jar is dropped into mods/.
+        run: |
+          set -euo pipefail
+          mkdir -p server/mods
+          curl -sSfL -o server/installer.jar \
+            "https://maven.neoforged.net/releases/net/neoforged/forge/1.20.1-47.1.5/forge-1.20.1-47.1.5-installer.jar"
+          ( cd server && java -jar installer.jar --installServer )
+          cp build/libs/skylla-*-neoforge-1.20.1.jar server/mods/
+          echo "eula=true" > server/eula.txt
+          echo "level-type=minecraft\\:flat" >> server/server.properties
+          echo "online-mode=false" >> server/server.properties
+
+      - name: Boot it on 47.1.5 with the release jar
+        run: |
+          set -o pipefail
+          python3 .github/scripts/boot_neoforge_server.py \
+            --server-dir server --log neoforge-4710-gametest.log --timeout 420 --expect-mod skylla
+
+      - name: Publish NeoForge 47.1.5 report
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          LOG_FILES: probe-summary.log,probe-47.1.54.log
+          LOG_FILES: neoforge-4710-build.log,neoforge-4710-gametest.log
         run: python3 .github/scripts/publish_check_log.py
 
   oldest-fabric-loader:
