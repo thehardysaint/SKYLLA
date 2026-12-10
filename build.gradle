@@ -264,14 +264,22 @@ def jarClassifier = "${loaderName}-${project.minecraft_version}"
 // Matched by task name, not type: Loom's RemapJarTask is not a Jar subclass, and asking for it as one
 // fails the whole build at configuration time.
 if (fabric) {
+    // remapJar -- the jar that ships -- takes the release name.
     tasks.matching { it.name == 'remapJar' }.configureEach {
         archiveClassifier = jarClassifier
         archiveFileName = "skylla-${project.mod_version}-${jarClassifier}.jar"
     }
-}
-tasks.withType(Jar).configureEach {
-    if (name == 'jar') {
-        archiveFileName = "skylla-${project.mod_version}-${jarClassifier}.jar"
+    // The intermediate `jar` must NOT share that name: remapJar reads it as input and writes the same
+    // path, so one task would overwrite the other's file.
+    tasks.matching { it.name == 'jar' }.configureEach {
+        archiveClassifier = jarClassifier
+        archiveFileName = "skylla-${project.mod_version}-${jarClassifier}-dev.jar"
+    }
+} else {
+    tasks.withType(Jar).configureEach {
+        if (name == 'jar') {
+            archiveFileName = "skylla-${project.mod_version}-${jarClassifier}.jar"
+        }
     }
 }
 
