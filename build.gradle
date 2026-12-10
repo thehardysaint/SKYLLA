@@ -117,6 +117,16 @@ if (fabric) {
     // ---------------------------------------------------------------------------------------------
     loom {
         accessWidenerPath = file('src/fabric/resources/skylla.accesswidener')
+
+        // Without this the dev runs start with Fabric API alone: the loader never sees SKYLLA as a mod,
+        // so its entrypoints never run and `fabric-gametest` reports "No test batches were given!".
+        // The jar itself was fine; the run simply had nothing of ours on it.
+        mods {
+            skylla {
+                sourceSet sourceSets.main
+            }
+        }
+
         runs {
             gametest {
                 server()
