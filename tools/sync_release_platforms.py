@@ -339,19 +339,33 @@ def _section_lines(blocks, name: str) -> list[str]:
     return []
 
 
-# v0.3.3 onwards ships one jar per loader. Keep the list here so every generated surface (footers,
-# links table, upload sheets) stays in step; a stale single-jar name would point users at a file
-# that no longer exists.
-LOADER_JARS = ("forge", "neoforge", "fabric")
+# One jar per loader since 0.3.3 (two since 0.3.3, three since 0.3.4). Keep the list here so every
+# generated surface (links table, upload sheets) stays in step; a stale jar name would point users at
+# a download that does not exist. History is 0.0.1–0.3.2 forge only, 0.3.3 forge+neoforge.
 LOADER_LABELS = {
     "forge": "Forge 47.x (any 1.20.1 build)",
     "neoforge": "NeoForge 47.1.x (1.20.1)",
     "fabric": "Fabric Loader 0.16.x + Fabric API (1.20.1)",
 }
+LOADER_TITLES = {"forge": "Forge", "neoforge": "NeoForge", "fabric": "Fabric"}
+LOADER_RANGES = {
+    "forge": "`[47,)` — any 1.20.1 Forge build",
+    "neoforge": "`[47.1,47.2)` — NeoForge stopped at 47.1.106",
+    "fabric": "Minecraft `~1.20.1`; needs Fabric Loader 0.16.x + Fabric API",
+}
+
+
+def loaders_for_version(version: str) -> tuple[str, ...]:
+    parsed = _version_tuple(f"v{version}")
+    if parsed < (0, 3, 3):
+        return ("forge",)
+    if parsed < (0, 3, 4):
+        return ("forge", "neoforge")
+    return ("forge", "neoforge", "fabric")
 
 
 def jar_names(version: str) -> list[str]:
-    return [f"skylla-{version}-{loader}-1.20.1.jar" for loader in LOADER_JARS]
+    return [f"skylla-{version}-{loader}-1.20.1.jar" for loader in loaders_for_version(version)]
 
 
 def primary_jar(version: str) -> str:
@@ -701,9 +715,10 @@ def render_upload_sheet(platform: str) -> str:
         "",
         "| Loader | File | Declared range |",
         "| :--- | :--- | :--- |",
-        f"| Forge | `{jar_names(version)[0]}` | `[47,)` — any 1.20.1 Forge build |",
-        f"| NeoForge | `{jar_names(version)[1]}` | `[47.1,47.2)` — NeoForge stopped at 47.1.106 |",
-        f"| Fabric | `{jar_names(version)[2]}` | Minecraft `~1.20.1`; needs Fabric Loader 0.16.x + Fabric API |",
+    ]
+    for loader, name in zip(loaders_for_version(version), jar_names(version)):
+        lines.append(f"| {LOADER_TITLES[loader]} | `{name}` | {LOADER_RANGES[loader]} |")
+    lines += [
         "",
         f"- **Download them from:** {REPO_URL}/releases/download/{tag}/<file>",
         f"- **Preview image for the file/page:** `skylla-{tag}-constellation.png` (3200×1800) on the same release.",
