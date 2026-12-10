@@ -2,6 +2,11 @@ pluginManagement {
     repositories {
         gradlePluginPortal()
         mavenCentral()
+        // Fabric Loom, resolved only when -Ploader=fabric is used.
+        maven {
+            name = 'Fabric'
+            url = 'https://maven.fabricmc.net/'
+        }
     }
 }
 
