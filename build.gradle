@@ -259,21 +259,23 @@ tasks.named('processResources', ProcessResources).configure {
 // on `jar`; Fabric's *remapped* jar is the one that ships, and renaming only the base jar leaves
 // remapJar emitting a bare skylla-<version>.jar that is indistinguishable from either sibling.
 def jarClassifier = "${loaderName}-${project.minecraft_version}"
+// Release naming is skylla-<version>-<loader>-<minecraft>.jar (no classifier dot before the loader).
+// Matched by task name, not type: Loom's RemapJarTask is not a Jar subclass, and asking for it as one
+// fails the whole build at configuration time.
 if (fabric) {
-    tasks.named('remapJar', Jar).configure {
+    tasks.matching { it.name == 'remapJar' }.configureEach {
         archiveClassifier = jarClassifier
+        archiveFileName = "skylla-${project.mod_version}-${jarClassifier}.jar"
     }
 }
-// Release naming is skylla-<version>-<loader>-<minecraft>.jar (no classifier dot before the loader).
 tasks.withType(Jar).configureEach {
-    if (name == 'jar' || name == 'remapJar') {
+    if (name == 'jar') {
         archiveFileName = "skylla-${project.mod_version}-${jarClassifier}.jar"
     }
 }
 
 tasks.named('jar', Jar).configure {
-    // Produces skylla-<mod_version>-<loader>-<minecraft_version>.jar
-    archiveClassifier = "${loaderName}-${project.minecraft_version}"
+    // Produces skylla-<mod_version>-<loader>-<minecraft_version>.jar (named above).
     manifest {
         attributes([
                 'Specification-Title'   : project.mod_id,
