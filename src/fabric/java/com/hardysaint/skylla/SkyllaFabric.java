@@ -1,8 +1,15 @@
 package com.hardysaint.skylla;
 
 import com.hardysaint.skylla.config.SkyllaConfig;
+import com.hardysaint.skylla.data.FabricProfileStore;
+import com.hardysaint.skylla.event.FabricCombatHooks;
+import com.hardysaint.skylla.event.FabricLifecycleHooks;
+import com.hardysaint.skylla.item.FabricItemRegistration;
+import com.hardysaint.skylla.platform.Platform;
 import com.hardysaint.skylla.rune.SkyllaRunes;
+import net.fabricmc.api.EnvType;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,7 +29,17 @@ public final class SkyllaFabric implements ModInitializer {
     @Override
     public void onInitialize() {
         LOGGER.info("SKYLLA bootstrap (Fabric)");
-        SkyllaConfig.register();
+        // Shared code reads Platform.isClientSide() instead of the loader-specific dist checks.
+        Platform.setClientSide(FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT);
+        SkyllaConfig.register(FabricLoader.getInstance().getConfigDir());
+        // Fabric has no FakePlayer subclass; nothing on this target needs automation players rejected.
         SkyllaRunes.bootstrap();
+        FabricItemRegistration.register();
+        // Shared code resolves profiles through ProfileAttachment; point it at the Fabric store.
+        FabricProfileStore.install();
+        SkyllaFabricNetwork.register();
+        // Server-authoritative gameplay: combat, player lifecycle, and the passive-rune tick.
+        FabricCombatHooks.register();
+        FabricLifecycleHooks.register();
     }
 }

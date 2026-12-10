@@ -53,6 +53,11 @@ java {
 }
 
 // Allow src/test/java to compile against main and host the GameTest suites.
+//
+// The suite uses Forge's GameTest harness (`@GameTestHolder`, `MinecraftForge.EVENT_BUS`) and the Forge
+// combat adapter, so it is only meaningful for the Forge/NeoForge targets. Fabric gets its own test
+// source set: compiling Forge-only tests against Fabric cannot succeed, and failing there hides the
+// question that actually matters -- whether the Fabric jar builds and boots.
 sourceSets {
     test {
         compileClasspath += sourceSets.main.output
@@ -71,6 +76,16 @@ sourceSets {
  * A file whose package+name exists in both src/main/java and a loader dir would be a duplicate class,
  * so the compiler enforces the split rather than convention doing it.
  */
+// The Forge-only GameTest suite lives in src/test/java and cannot compile against Loom, so the Fabric
+// target gets an empty test tree instead of a red compileTestJava.
+//
+// Fabric's suite ships in src/fabric/java: the game only loads a mod's own sources as the mod, so a
+// GameTest class kept in a side source set is never seen by `fabric-gametest` and the run dies with
+// "No test batches were given!". The classes are inert unless the gametest entrypoint asks for them.
+if (fabric) {
+    sourceSets.test.java.setSrcDirs(['src/fabricTest/java'])
+}
+
 def loaderJavaDir = file(fabric ? 'src/fabric/java' : 'src/forge/java')
 if (loaderJavaDir.isDirectory()) {
     sourceSets.main.java.srcDir loaderJavaDir
@@ -93,15 +108,33 @@ def replaceProperties = [
         mod_license            : project.mod_license,
         mod_version            : project.mod_version,
         mod_authors            : project.mod_authors,
-        mod_description        : project.mod_description
+        mod_description        : project.mod_description,
+        // Only fabric.mod.json uses these, but processResources is shared by all three targets: whichever
+        // loader is building, Groovy expansion needs every key the metadata files mention.
+        fabric_loader_version  : project.fabric_loader_version,
+        fabric_minecraft_version: project.fabric_minecraft_version
 ]
 
 if (fabric) {
     // ---------------------------------------------------------------------------------------------
     // Fabric target (Fabric Loom)
     // ---------------------------------------------------------------------------------------------
+    // Loader metadata is a resource, not a source: without this the jar carries no fabric.mod.json and
+    // Fabric refuses to treat SKYLLA as a mod at all. The access widener must ship in the jar too.
+    sourceSets.main.resources.srcDir 'src/fabric/resources'
+
     loom {
         accessWidenerPath = file('src/fabric/resources/skylla.accesswidener')
+
+        // Without this the dev runs start with Fabric API alone: the loader never sees SKYLLA as a mod,
+        // so its entrypoints never run and `fabric-gametest` reports "No test batches were given!".
+        // The jar itself was fine; the run simply had nothing of ours on it.
+        mods {
+            skylla {
+                sourceSet sourceSets.main
+            }
+        }
+
         runs {
             gametest {
                 server()
@@ -126,6 +159,11 @@ if (fabric) {
         mappings loom.officialMojangMappings()
         modImplementation "net.fabricmc:fabric-loader:${project.fabric_loader_version}"
         modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+        // The shared core annotates nullable returns with javax.annotation.Nullable (37 files). Forge ships
+        // that via its own dependency tree; Loom does not, so it is declared explicitly here. compileOnly:
+        // the annotations are CLASS-retained and never needed at runtime. Keep this in step with
+        // jsr305_version in gradle.properties (tools/check_static.py enforces it).
+        compileOnly "com.google.code.findbugs:jsr305:${project.jsr305_version}"
     }
 
     tasks.named('processResources', ProcessResources).configure {
@@ -217,9 +255,36 @@ tasks.named('processResources', ProcessResources).configure {
     exclude 'forge/**', 'neoforge/**', 'fabric/**'
 }
 
+// Three jars ship from one repository, so the filename has to say which loader it belongs to -- for the
+// release upload, for the checksums, and for anyone who downloads more than one. Forge/NeoForge set this
+// on `jar`; Fabric's *remapped* jar is the one that ships, and renaming only the base jar leaves
+// remapJar emitting a bare skylla-<version>.jar that is indistinguishable from either sibling.
+def jarClassifier = "${loaderName}-${project.minecraft_version}"
+// Release naming is skylla-<version>-<loader>-<minecraft>.jar (no classifier dot before the loader).
+// Matched by task name, not type: Loom's RemapJarTask is not a Jar subclass, and asking for it as one
+// fails the whole build at configuration time.
+if (fabric) {
+    // remapJar -- the jar that ships -- takes the release name.
+    tasks.matching { it.name == 'remapJar' }.configureEach {
+        archiveClassifier = jarClassifier
+        archiveFileName = "skylla-${project.mod_version}-${jarClassifier}.jar"
+    }
+    // The intermediate `jar` must NOT share that name: remapJar reads it as input and writes the same
+    // path, so one task would overwrite the other's file.
+    tasks.matching { it.name == 'jar' }.configureEach {
+        archiveClassifier = jarClassifier
+        archiveFileName = "skylla-${project.mod_version}-${jarClassifier}-dev.jar"
+    }
+} else {
+    tasks.withType(Jar).configureEach {
+        if (name == 'jar') {
+            archiveFileName = "skylla-${project.mod_version}-${jarClassifier}.jar"
+        }
+    }
+}
+
 tasks.named('jar', Jar).configure {
-    // Produces skylla-<mod_version>-<loader>-<minecraft_version>.jar
-    archiveClassifier = "${loaderName}-${project.minecraft_version}"
+    // Produces skylla-<mod_version>-<loader>-<minecraft_version>.jar (named above).
     manifest {
         attributes([
                 'Specification-Title'   : project.mod_id,

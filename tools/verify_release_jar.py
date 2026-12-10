@@ -23,6 +23,9 @@ CHEST_TIERS = ("worn", "runic", "arcane", "exalted", "mythical", "relic", "trans
 EXPECTED_RANGES = {
     "forge": "[47,)",
     "neoforge": "[47.1,47.2)",
+    # Fabric declares a semver predicate on Minecraft, not a Forge range. Recorded here so the release
+    # loop can treat all three jars uniformly; the assertion below checks the right metadata file for it.
+    "fabric": "~1.20.1",
 }
 # Builds a jar legitimately targets; none may leak into the declared dependency range.
 KNOWN_BUILD_PINS = ("47.0.", "47.1.5", "47.1.10", "47.4.2", "47.4.27", "47.4.28", "47.4.29")
@@ -36,13 +39,13 @@ def parse_args(argv: list[str]) -> tuple[str, str, str]:
         if argv[i] == "--loader":
             i += 1
             if i >= len(argv):
-                raise SystemExit("--loader needs a value (forge|neoforge)")
+                raise SystemExit("--loader needs a value (forge|neoforge|fabric)")
             loader = argv[i].lower()
         else:
             rest.append(argv[i])
         i += 1
     if len(rest) != 2:
-        raise SystemExit("Usage: verify_release_jar.py <jar_path> <version> [--loader forge|neoforge]")
+        raise SystemExit("Usage: verify_release_jar.py <jar_path> <version> [--loader forge|neoforge|fabric]")
     if loader not in EXPECTED_RANGES:
         raise SystemExit(f"Unknown loader '{loader}'; expected one of {sorted(EXPECTED_RANGES)}")
     return rest[0], rest[1], loader
@@ -70,17 +73,33 @@ def main() -> None:
     with zipfile.ZipFile(jar_path) as z:
         names = set(z.namelist())
         manifest = z.read("META-INF/MANIFEST.MF").decode("utf-8")
-        mods = z.read("META-INF/mods.toml").decode("utf-8")
+        # Fabric ships fabric.mod.json instead of mods.toml; normalise so the checks below are shared.
+        if loader == "fabric":
+            fabric_mod = json.loads(z.read("fabric.mod.json").decode("utf-8"))
+            assert fabric_mod["id"] == "skylla", "fabric.mod.json id mismatch"
+            assert fabric_mod["version"] == version, (
+                f"fabric.mod.json version mismatch: {fabric_mod['version']} != {version}")
+            assert fabric_mod["depends"]["minecraft"] == expected_range, (
+                f"fabric jar must declare minecraft {expected_range!r}, "
+                f"found {fabric_mod['depends']['minecraft']!r}")
+            assert "com.hardysaint.skylla.SkyllaFabric" in fabric_mod["entrypoints"]["main"], (
+                "missing Fabric main entrypoint")
+            assert "skylla.accesswidener" in names, "fabric jar is missing its access widener"
+            assert "com/hardysaint/skylla/data/FabricProfileStore.class" in names, (
+                "fabric jar is missing the profile store")
+            mods = f'version="{version}"\n'
+        else:
+            mods = z.read("META-INF/mods.toml").decode("utf-8")
         lang = json.loads(z.read("assets/skylla/lang/en_us.json").decode("utf-8"))
         assert f"Implementation-Version: {version}" in manifest, "MANIFEST Implementation-Version mismatch"
         assert f'version="{version}"' in mods, "mods.toml version mismatch"
         # Each jar must promise the loader line it was built for, not just the build it was compiled on.
         # This guards against the interpolation silently collapsing to a pinned `${forge_version}`.
-        assert f'versionRange="{expected_range}"' in mods, (
+        assert loader == "fabric" or f'versionRange="{expected_range}"' in mods, (
             f"{loader} jar must declare the Forge dependency as versionRange=\"{expected_range}\", "
             f"found something else in mods.toml"
         )
-        deps_block = mods.split("[[dependencies")[1]
+        deps_block = "" if loader == "fabric" else mods.split("[[dependencies")[1]
         for pin in KNOWN_BUILD_PINS:
             assert pin not in deps_block, (
                 f"{loader} jar pins a specific build ('{pin}') in the declared Forge dependency range"

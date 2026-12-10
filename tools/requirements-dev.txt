@@ -1,0 +1,4 @@
+# Local verification tooling for the three-loader port. See docs/VERIFYING.md.
+# These run without a JDK, which is why they carry the load locally: CI is the only place that compiles.
+tree-sitter==0.25.*
+tree-sitter-java==0.23.*

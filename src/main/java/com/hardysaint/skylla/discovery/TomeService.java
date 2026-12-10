@@ -1,7 +1,7 @@
 package com.hardysaint.skylla.discovery;
 
 import com.hardysaint.skylla.config.SkyllaConfig;
-import com.hardysaint.skylla.data.PlayerProfileCapability;
+import com.hardysaint.skylla.data.ProfileAttachment;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.data.ProfileService;
 import com.hardysaint.skylla.item.SealedRuneItem;
@@ -43,7 +43,7 @@ public final class TomeService {
                     player.containerMenu.broadcastChanges();
                 }
             }
-            player.awardStat(Stats.ITEM_USED.get(SkyllaItems.SEALED_RUNE.get()));
+            player.awardStat(Stats.ITEM_USED.get(SkyllaItems.sealedRune()));
             return InteractionResultHolder.consume(stack);
         }
         return InteractionResultHolder.fail(stack);
@@ -88,7 +88,7 @@ public final class TomeService {
                 return DecipherResult.BALANCE_FULL;
             }
             // Credit coins + Resonance in ONE profile mutation/sync via the capability.
-            PlayerRuneProfile mutable = PlayerProfileCapability.get(player).orElse(profile);
+            PlayerRuneProfile mutable = ProfileAttachment.get(player).orElse(profile);
             long credited = mutable.addCoins(salvage);
             if (credited <= 0L) {
                 sendRejection(player, DecipherResult.BALANCE_FULL, def);

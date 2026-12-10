@@ -338,10 +338,12 @@ def main() -> int:
             )
 
     # Registered items: model JSON, layer0 texture, base lang key, and sale-blacklist protection.
-    items_src = pathlib.Path("src/main/java/com/hardysaint/skylla/item/SkyllaItems.java")
-    if items_src.exists() and lang_path.exists():
+    # Item registration lives in the loader root now (shared SkyllaItems only builds the item), and the
+    # config that owns the sell blacklist lives there too, because config is inherently loader-specific.
+    items_src = next(iter(sorted(pathlib.Path(".").glob("src/*/java/com/hardysaint/skylla/item/*ItemRegistration.java"))), None)
+    if items_src is not None and items_src.exists() and lang_path.exists():
         lang = json.loads(lang_path.read_text(encoding="utf-8"))
-        cfg_src = pathlib.Path("src/main/java/com/hardysaint/skylla/config/SkyllaConfig.java").read_text(encoding="utf-8")
+        cfg_src = next(iter(sorted(pathlib.Path(".").glob("src/*/java/com/hardysaint/skylla/config/SkyllaConfig.java")))).read_text(encoding="utf-8")
         for item_id in sorted(set(re.findall(r'ITEMS\.register\("([\w/]+)"', items_src.read_text(encoding="utf-8")))):
             key = f"item.skylla.{item_id}"
             if key not in lang:
@@ -603,7 +605,7 @@ def main() -> int:
     # Every loader must resolve an entry point and ship metadata inside its own source set, so a jar can
     # never be produced that silently has no @Mod entry point (Fabric would launch and do nothing).
     entry_points = {
-        "forge": ("src/forge/java/com/hardysaint/skylla/Skylla.java", "@Mod("),
+        "forge": ("src/forge/java/com/hardysaint/skylla/ForgeEntrypoint.java", "@Mod("),
         "fabric": ("src/fabric/java/com/hardysaint/skylla/SkyllaFabric.java", "implements ModInitializer"),
     }
     for loader, (path_str, marker) in entry_points.items():
@@ -616,12 +618,11 @@ def main() -> int:
     # Forge line compatibility: these helpers only exist in newer 47.x builds (Forge backported them from
     # 1.21). forge_version_range is [47,), so any use in compiled code breaks the 47.0.0 compat job.
     backported_only = (
-        ("ResourceLocation.fromNamespaceAndPath(", "ForgeCompat.id("),
-        ("ResourceLocation.parse(", "ForgeCompat.parse("),
-        ("FMLJavaModLoadingContext#getContainer", "ForgeCompat.modContainer()"),
+        ("ResourceLocation.fromNamespaceAndPath(", "PlatformCompat.id("),
+        ("ResourceLocation.parse(", "PlatformCompat.parse("),
     )
     for java in sorted(SHARED_JAVA.rglob("*.java")):
-        if java.name == "ForgeCompat.java":
+        if java.name == "PlatformCompat.java":
             continue
         text = java.read_text(encoding="utf-8")
         for needle, replacement in backported_only:
@@ -632,6 +633,29 @@ def main() -> int:
         for needle, replacement in backported_only:
             if needle in text:
                 errors.append(f"{java}: '{needle}' is absent from early 47.x builds; use {replacement}")
+
+    # Loader source roots are exclusive, not cumulative: a build uses src/main + exactly one loader root
+    # (plus src/neoforge as a *delta* on the NeoForge build). A class defined in both src/forge and
+    # src/fabric therefore duplicates only if someone copies it into the neoforge delta - but a class in
+    # src/main and a loader root, or the same class in forge and the neoforge delta, is always a duplicate.
+    def classes_under(root: pathlib.Path) -> dict[str, pathlib.Path]:
+        found = {}
+        for java in sorted(root.rglob("*.java")):
+            found[java.stem] = java
+        return found
+
+    shared_classes = classes_under(SHARED_JAVA)
+    for loader_dir in ("src/forge/java", "src/fabric/java", "src/neoforge/java"):
+        for name, java in classes_under(pathlib.Path(loader_dir)).items():
+            if name in shared_classes:
+                errors.append(f"{java}: duplicates shared class {shared_classes[name].name} "
+                              f"({shared_classes[name]}); loader roots never overlay src/main")
+    # The neoforge root is a delta on top of src/forge, so the two must not define the same class.
+    forge_classes = classes_under(pathlib.Path("src/forge/java"))
+    for name, java in classes_under(pathlib.Path("src/neoforge/java")).items():
+        if name in forge_classes:
+            errors.append(f"{java}: duplicates src/forge class {forge_classes[name]}; "
+                          "src/neoforge is a delta, not a replacement")
 
     if errors:
         print("\n".join(errors))

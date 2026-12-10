@@ -1,6 +1,6 @@
 package com.hardysaint.skylla.gametest;
 
-import com.hardysaint.skylla.compat.ForgeCompat;
+import com.hardysaint.skylla.compat.PlatformCompat;
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.chest.ChestOpenResult;
 import com.hardysaint.skylla.chest.ChestOutcome;
@@ -17,7 +17,7 @@ import com.hardysaint.skylla.client.RuneLiveStatus;
 import com.hardysaint.skylla.client.UiAnimMath;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.ActivationResult;
-import com.hardysaint.skylla.data.PlayerProfileCapability;
+import com.hardysaint.skylla.data.ProfileAttachment;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.data.ProfileService;
 import com.hardysaint.skylla.discovery.DecipherResult;
@@ -38,6 +38,7 @@ import com.hardysaint.skylla.economy.SaleResult;
 import com.hardysaint.skylla.economy.SaleSummary;
 import com.hardysaint.skylla.economy.SellConfirmationPolicy;
 import com.hardysaint.skylla.event.CombatEventHandler;
+import com.hardysaint.skylla.event.CombatRules;
 import com.hardysaint.skylla.network.packet.C2SOpenChestPacket;
 import com.hardysaint.skylla.network.packet.C2SPurchaseRunePacket;
 import com.hardysaint.skylla.network.packet.C2SSellItemsPacket;
@@ -102,7 +103,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 
@@ -136,7 +136,7 @@ public final class SkyllaGameTests {
     }
 
     private static PlayerRuneProfile profileOf(final GameTestHelper helper, final ServerPlayer player) {
-        PlayerRuneProfile profile = PlayerProfileCapability.get(player).orElse(null);
+        PlayerRuneProfile profile = ProfileAttachment.get(player).orElse(null);
         helper.assertTrue(profile != null, "Player capability was not attached");
         return profile;
     }
@@ -472,14 +472,12 @@ public final class SkyllaGameTests {
     public static void shura_restores_full_health_when_procced(final GameTestHelper helper) {
         ServerPlayer player = mockPlayerAt(helper);
         Zombie zombie = helper.spawn(EntityType.ZOMBIE, 1, 1, 2);
-        DamageSource attack = player.damageSources().playerAttack(player);
-        LivingDeathEvent killEvent = new LivingDeathEvent(zombie, attack);
         var shura = (LeveledRuneAbility) RuneRegistry.get(SkyllaRunes.id("shura", 5)).orElseThrow().ability();
 
         int procs = 0;
         for (int i = 0; i < 2000; i++) {
             player.setHealth(5.0F);
-            shura.onValidKill(player, zombie, killEvent);
+            shura.onValidKill(player, zombie, zombie);
             float hp = player.getHealth();
             helper.assertTrue(Math.abs(hp - 5.0F) < EPS || Math.abs(hp - player.getMaxHealth()) < EPS,
                     "Shura must leave HP at 5 or restore to max (20); got " + hp);
@@ -493,7 +491,7 @@ public final class SkyllaGameTests {
         // Already at full health: must never exceed max health.
         player.setHealth(player.getMaxHealth());
         for (int i = 0; i < 200; i++) {
-            shura.onValidKill(player, zombie, killEvent);
+            shura.onValidKill(player, zombie, zombie);
             helper.assertTrue(player.getHealth() <= player.getMaxHealth(), "Shura overhealed player");
         }
         helper.succeed();
@@ -696,7 +694,7 @@ public final class SkyllaGameTests {
             S2CSyncEconomyPacket decoded = S2CSyncEconomyPacket.decode(buf);
             helper.assertTrue(decoded.storeEnabled() && decoded.sellingEnabled(), "Economy flags lost on wire");
             helper.assertTrue(decoded.itemValues().getOrDefault(
-                    ForgeCompat.id("minecraft", "diamond"), 0L) == 25L,
+                    PlatformCompat.id("minecraft", "diamond"), 0L) == 25L,
                     "Diamond value lost on wire");
             helper.assertTrue(decoded.storeListings().size() == 360, "Expected all 360 rune listings on wire");
             helper.assertTrue(decoded.storeListings().stream().filter(S2CSyncEconomyPacket.StoreListing::purchasable).count() == 144L,
@@ -1331,7 +1329,7 @@ public final class SkyllaGameTests {
     @GameTest(template = TEMPLATE)
     public static void sealed_rune_binding_nbt_and_sell_protection(final GameTestHelper helper) {
         ItemStack tome = SealedRuneItem.forRune(SkyllaRunes.STONEGUARD_ID, 4);
-        helper.assertTrue(tome.getItem() == SkyllaItems.SEALED_RUNE.get() && tome.getCount() == 4,
+        helper.assertTrue(tome.getItem() == SkyllaItems.sealedRune() && tome.getCount() == 4,
                 "SealedRuneItem.forRune must create 4 bound tomes");
         helper.assertTrue(SealedRuneItem.boundRune(tome).orElseThrow().equals(SkyllaRunes.STONEGUARD_ID),
                 "Bound rune NBT round-trip failed");
@@ -1340,7 +1338,7 @@ public final class SkyllaGameTests {
         helper.assertTrue(SealedRuneItem.forRune(SkyllaRunes.AEGIS_ID, 0).getCount() == 1,
                 "Tome stack count must clamp minimum to 1");
         helper.assertTrue(tome.hasFoil(), "Bound Sealed Rune must have enchant glint");
-        helper.assertTrue(SealedRuneItem.boundRune(new ItemStack(SkyllaItems.SEALED_RUNE.get())).isEmpty(),
+        helper.assertTrue(SealedRuneItem.boundRune(new ItemStack(SkyllaItems.sealedRune())).isEmpty(),
                 "Unbound tome must have no bound rune");
 
         // Default sale blacklist must protect Sealed Runes even if someone gives them a datapack value.
@@ -1380,7 +1378,7 @@ public final class SkyllaGameTests {
                 "Salvage must count toward lifetime earned coins");
 
         // Unbound & unknown-rune tomes are safe no-ops.
-        helper.assertTrue(TomeService.decipher(player, new ItemStack(SkyllaItems.SEALED_RUNE.get()))
+        helper.assertTrue(TomeService.decipher(player, new ItemStack(SkyllaItems.sealedRune()))
                 == DecipherResult.UNBOUND, "Blank tome must report UNBOUND");
         helper.assertTrue(TomeService.decipher(player, SealedRuneItem.forRune(Skylla.id("removed_rune"), 1))
                 == DecipherResult.UNKNOWN_RUNE, "Unknown rune tome must report UNKNOWN_RUNE");
@@ -1409,7 +1407,7 @@ public final class SkyllaGameTests {
         helper.assertTrue(second.getResult().consumesAction() && held.getCount() == 1,
                 "Successful salvage must consume 1 tome in survival (2 -> 1)");
 
-        ItemStack blank = new ItemStack(SkyllaItems.SEALED_RUNE.get(), 2);
+        ItemStack blank = new ItemStack(SkyllaItems.sealedRune(), 2);
         var rejected = TomeService.use(player, InteractionHand.MAIN_HAND, blank);
         helper.assertTrue(!rejected.getResult().consumesAction() && blank.getCount() == 2,
                 "Rejected blank tome must fail use without consuming any items");
@@ -1447,19 +1445,19 @@ public final class SkyllaGameTests {
         // Seeded roll with 100% test rule over only Stoneguard must always produce 2 bound Stoneguard tomes.
         RuneLootRule guaranteed = new RuneLootRule(
                 Skylla.id("test_guaranteed"), true,
-                java.util.Set.of(ForgeCompat.id("minecraft", "chests/simple_dungeon")),
+                java.util.Set.of(PlatformCompat.id("minecraft", "chests/simple_dungeon")),
                 null, 1.0D, 2, 2,
                 java.util.Map.of(SkyllaRunes.STONEGUARD_ID, 5, Skylla.id("unknown_rune"), 99));
         try {
             RuneLootService.installRulesForTesting(java.util.List.of(guaranteed));
             ItemStack rolled = RuneLootService.rollTomeForTable(
-                    ForgeCompat.id("minecraft", "chests/simple_dungeon"),
+                    PlatformCompat.id("minecraft", "chests/simple_dungeon"),
                     RandomSource.create(7L));
             helper.assertTrue(rolled.getCount() == 2
                             && SealedRuneItem.boundRune(rolled).orElseThrow().equals(SkyllaRunes.STONEGUARD_ID),
                     "Guaranteed rule must skip unknown runes and roll 2 Stoneguard tomes");
             helper.assertTrue(RuneLootService.rollTomeForTable(
-                    ForgeCompat.id("minecraft", "chests/end_city_treasure"),
+                    PlatformCompat.id("minecraft", "chests/end_city_treasure"),
                     RandomSource.create(7L)).isEmpty(), "Non-matching table must roll empty");
             helper.assertTrue(RuneLootService.rollWeightedRune(
                     java.util.Map.of(SkyllaRunes.AEGIS_ID, 10), id -> false, RandomSource.create(1L)).isEmpty(),
@@ -1477,16 +1475,16 @@ public final class SkyllaGameTests {
         profileOf(helper, alice);
 
         Zombie zombie = new Zombie(helper.getLevel());
-        helper.assertTrue(CombatEventHandler.isValidOffensiveTarget(alice, zombie), "Zombie must be a valid target");
-        helper.assertTrue(CombatEventHandler.isValidOffensiveTarget(alice, bob),
+        helper.assertTrue(CombatRules.isValidOffensiveTarget(alice, zombie), "Zombie must be a valid target");
+        helper.assertTrue(CombatRules.isValidOffensiveTarget(alice, bob),
                 "Un-teamed opposing players must remain valid PvP targets");
 
         ArmorStand stand = new ArmorStand(helper.getLevel(), 0.0D, 0.0D, 0.0D);
-        helper.assertTrue(!CombatEventHandler.isValidOffensiveTarget(alice, stand), "ArmorStand must be rejected");
+        helper.assertTrue(!CombatRules.isValidOffensiveTarget(alice, stand), "ArmorStand must be rejected");
 
         Wolf pet = new Wolf(EntityType.WOLF, helper.getLevel());
         pet.setOwnerUUID(alice.getUUID());
-        helper.assertTrue(!CombatEventHandler.isValidOffensiveTarget(alice, pet), "Own tamed wolf must be rejected");
+        helper.assertTrue(!CombatRules.isValidOffensiveTarget(alice, pet), "Own tamed wolf must be rejected");
 
         // Full event pipeline: Lifesteal must NOT heal when hitting an ArmorStand.
         ProfileService.unlockRune(alice, SkyllaRunes.LIFESTEAL_ID, DiscoverySource.COMMAND);
@@ -1502,7 +1500,7 @@ public final class SkyllaGameTests {
         try {
             scoreboard.addPlayerToTeam(alice.getScoreboardName(), team);
             scoreboard.addPlayerToTeam(bob.getScoreboardName(), team);
-            helper.assertTrue(!CombatEventHandler.isValidOffensiveTarget(alice, bob),
+            helper.assertTrue(!CombatRules.isValidOffensiveTarget(alice, bob),
                     "Scoreboard teammate must be rejected for offensive runes");
             LivingDamageEvent hitAlly = new LivingDamageEvent(bob, alice.damageSources().playerAttack(alice), 4.0F);
             MinecraftForge.EVENT_BUS.post(hitAlly);
@@ -2170,7 +2168,7 @@ public final class SkyllaGameTests {
                 "Only Lifesteal IV may remain active");
 
         // Sealed tomes: pre-v0.2.1 NBT (no schema stamp) upgrades; new v2 level-I tomes keep level I.
-        ItemStack legacyTome = new ItemStack(SkyllaItems.SEALED_RUNE.get(), 1);
+        ItemStack legacyTome = new ItemStack(SkyllaItems.sealedRune(), 1);
         legacyTome.getOrCreateTag().putString(SealedRuneItem.TAG_RUNE, "skylla:shura");
         helper.assertTrue(SealedRuneItem.boundRune(legacyTome).orElseThrow().equals(SkyllaRunes.id("shura", 5)),
                 "Legacy v1 Shura tome must resolve to Shura V");

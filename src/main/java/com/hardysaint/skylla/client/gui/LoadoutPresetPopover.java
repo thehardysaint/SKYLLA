@@ -4,7 +4,7 @@ import com.hardysaint.skylla.client.ClientEconomySnapshot;
 import com.hardysaint.skylla.client.ClientLang;
 import com.hardysaint.skylla.client.ClientRuneSnapshot;
 import com.hardysaint.skylla.client.LoadoutPreview;
-import com.hardysaint.skylla.network.SkyllaNetwork;
+import com.hardysaint.skylla.network.PacketSender;
 import com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket;
 import com.hardysaint.skylla.rune.LoadoutPreset;
 import com.hardysaint.skylla.rune.RuneDefinition;
@@ -165,7 +165,7 @@ public final class LoadoutPresetPopover {
             }
         }
         String label = action == C2SLoadoutPresetPacket.Action.SAVE ? "Set " + slot : "";
-        SkyllaNetwork.CHANNEL.sendToServer(new C2SLoadoutPresetPacket(slot, action, label));
+        PacketSender.toServer(new C2SLoadoutPresetPacket(slot, action, label));
         int toastCol = action == C2SLoadoutPresetPacket.Action.CLEAR ? RuneTheme.TEXT_MUTED
                 : action == C2SLoadoutPresetPacket.Action.SAVE ? RuneTheme.COIN_GOLD : RuneTheme.STATUS_ACTIVE;
         String toastKey = action == C2SLoadoutPresetPacket.Action.APPLY ? "gui.skylla.loadout.sent_apply"

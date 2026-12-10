@@ -10,7 +10,7 @@ import com.hardysaint.skylla.client.UiClock;
 import com.hardysaint.skylla.client.keybind.SkyllaKeyBindings;
 import com.hardysaint.skylla.config.SkyllaClientConfig;
 import com.hardysaint.skylla.economy.CoinFormat;
-import com.hardysaint.skylla.network.SkyllaNetwork;
+import com.hardysaint.skylla.network.PacketSender;
 import com.hardysaint.skylla.client.AscensionPreview;
 import com.hardysaint.skylla.network.packet.C2SAscendRunePacket;
 import com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket;
@@ -687,7 +687,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             playUiClick(0.65F);
             return;
         }
-        SkyllaNetwork.CHANNEL.sendToServer(new C2SAscendRunePacket(preview.target().id()));
+        PacketSender.toServer(new C2SAscendRunePacket(preview.target().id()));
         showToast(Component.translatable("gui.skylla.ascend.sent", targetName), col);
         playUiClick(1.4F);
     }
@@ -731,7 +731,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
             return;
         }
         boolean next = !profile.isExplicitlyActive(def.id());
-        SkyllaNetwork.CHANNEL.sendToServer(new C2SSetRuneActivePacket(def.id(), next));
+        PacketSender.toServer(new C2SSetRuneActivePacket(def.id(), next));
         playUiClick(next ? 1.1F : 0.75F);
         showToast(Component.translatable(next ? "gui.skylla.toast.activating" : "gui.skylla.toast.deactivating", name),
                 next ? RuneTheme.STATUS_ACTIVE : RuneTheme.TEXT_SECONDARY);
@@ -763,7 +763,7 @@ public class RuneMenuScreen extends Screen implements RuneInspectorPanel.Host {
                     CoinFormat.exact(listing.price() - profile.runicCoins())), RuneTheme.DANGER);
             return;
         }
-        SkyllaNetwork.CHANNEL.sendToServer(new C2SPurchaseRunePacket(def.id()));
+        PacketSender.toServer(new C2SPurchaseRunePacket(def.id()));
         playUiClick(1.25F);
     }
 

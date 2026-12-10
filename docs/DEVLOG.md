@@ -1503,3 +1503,90 @@ made as small as possible, because it fails globally and costs a full CI cycle.
   supported pairing in general — users must match their loader — but 0.3.2 ↔ 0.3.3 remain wire-compatible.
 - **No data or config migration.** Profile schema 3, sealed rune schema 2, both TOMLs, all progression carry over.
 - Fabric work starts after this release; nothing in v0.3.3 pretends otherwise.
+
+---
+
+## v0.3.4 — Third Loader (Fabric) (2026-12-06)
+
+### 1. The Fabric jar was not a Fabric mod
+
+The port compiled for the first time and the CI job still failed with `No test batches were given!`. The
+loader log held the answer: `Loading 45 mods`, every one of them Fabric API, and **no skylla**.
+
+`src/fabric/resources` had never been added as a resource directory. Every Fabric build produced a jar of
+classes with nothing that identifies it to the loader — so the access widener was not in the jar either.
+Nothing in the code was wrong; the jar simply was not a mod. There is now a CI step that unzips the built
+jar and fails on a missing `fabric.mod.json`, access widener or main entrypoint class.
+
+The follow-on was equally quiet: `remapJar`, the jar that actually ships for Fabric, kept its default name
+`skylla-0.3.4.jar` while the other two were loader-qualified. Three jars cannot have a shared naming scheme
+two thirds of the time, and `release.yml` was already looking for the full name.
+
+### 2. The port's shape
+
+`src/main/java` already held everything loader-neutral, so the Fabric side is adapters, not a second
+implementation:
+
+| Concern | Fabric approach |
+| :--- | :--- |
+| Profile storage | per-UUID NBT under `<world>/skylla/`; 1.20.1 has no attachment API and a mixin was not worth it for state `PlayerRuneProfile` already serialises |
+| Item | `BuiltInRegistries.ITEM` directly (no deferred registry) |
+| Datapacks | five vanilla listeners bridged onto `ResourceManagerHelper` |
+| Combat | `ALLOW_DAMAGE` for abilities, `AFTER_DEATH` for kill discovery |
+| Lifecycle | join / disconnect / respawn / world change / server start & stop |
+| Client | `HudRenderCallback`, `ClientTickEvents`, keybind helper, logout cache reset |
+
+`DiscoveryReloadListener` and `SellValueReloadListener` were loader-locked only by one
+`ForgeRegistries.containsKey` call each, so they moved to `src/main/java`. **One loader-only class remains
+in the whole mod**: Forge's `CombatEventHandler`.
+
+### 3. Running the suite on Fabric
+
+The 85-test suite looked Forge-locked. It has five Forge imports, all about how a *test delivers an
+event*; the assertions are shared code and vanilla entities. `tools/port_gametests.py` rewrites the harness
+plumbing and leaves the assertions alone, so **73 tests** run on both loaders from one source.
+
+The 12 that stay on Forge assert that a damage amount was mutated. Fabric's pre-damage callback receives the
+amount **by value**, so a ported copy could only assert on a local variable — a test that cannot fail.
+
+### 4. What the ported tests caught in shared code
+
+Worth recording, because none of it was Fabric-specific:
+
+1. **An empty sell-value datapack wiped the price table.** The listener replaced the built-in values with an
+   empty map, so *every* item became unsellable. "No datapack" has to mean "no overrides".
+2. **The Fabric config had drifted badly**: `allowEnchantedItems` defaulted to `true` (Forge protects
+   enchanted gear on purpose), the sell blacklist was missing nine vanilla entries, salvage was 25%/5 instead
+   of 35%/25, four tuning values did not exist, and the TOML parser discarded `[section]` headers so every
+   rune family's settings collapsed onto one another.
+3. **The protocol version was written down twice**, once per loader transport. It now lives in
+   `ProtocolVersion.CURRENT`.
+
+`tools/check_api_parity.py` was extended to compare *default values*, not just member names, and to alias
+Forge's unprefixed TOML keys to Fabric's prefixed ones. Re-introducing the 25/5 salvage defaults now fails
+the build rather than shipping.
+
+### 5. The one honest behavioural difference
+
+Forge gives SKYLLA a damage event it can rewrite, so amplify/mitigate runes change the hit before it lands.
+Fabric cannot do that. The port opens a per-hit frame, accumulates the delta, and applies the *positive*
+difference as follow-up magic damage on the next tick — suppressed so it cannot re-trigger runes, unattributed
+so it cannot earn kill credit, clamped so mitigation never becomes extra damage.
+
+That is close, not equal: knockback and invulnerability frames differ from a single mutated hit. An exact
+fix is a `LivingEntity` mixin, which this release does not add. `DamageContext.mutable()` exists so the
+difference is visible in the code rather than implied.
+
+### 6. A flake that was called a flake
+
+The Compat job failed once on `discovery_per_rune_fallback_and_single_roll_per_kill` and passed on a rerun
+of the **same commit**. Nothing in that change touched discovery, and the failing branch is a synthetic
+`new Zombie(level)` entity that never ticked. It is logged here as an unexplained failure rather than
+silently dismissed, because "it passed the second time" is not a diagnosis.
+
+### Notes
+
+- **Protocol stays `9`.** Forge and NeoForge 0.3.3 ↔ 0.3.4 interoperate; Forge client to Fabric server does not.
+- **No data or config migration.**
+- **Fabric gaps, stated:** damage mutation (above), `/skylla` commands, and four tuning values stored but
+  not yet read. `docs/FABRIC_PORT.md` tracks them.
