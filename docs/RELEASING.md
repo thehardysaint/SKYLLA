@@ -74,12 +74,17 @@ git push origin vX.Y.Z
 The **Release** workflow then:
 
 1. runs the static checks,
-2. builds `skylla-X.Y.Z-forge-1.20.1.jar` and runs the GameTests,
-3. runs `tools/verify_release_jar.py` against the staged jar,
-4. writes `skylla-X.Y.Z-forge-1.20.1.jar.sha256`,
-5. stages `releases/vX.Y.Z/constellation.png` as `skylla-vX.Y.Z-constellation.png`,
-6. runs `tools/sync_release_art.py` so the poster is embedded in the release body,
-7. publishes the GitHub release using `releases/vX.Y.Z/release-notes.md` as the body.
+2. builds `skylla-X.Y.Z-forge-1.20.1.jar` and runs the GameTests (85/85),
+3. builds `skylla-X.Y.Z-neoforge-1.20.1.jar` with `-Ploader=neoforge` and runs 85/85 on a NeoForge server,
+4. runs `tools/verify_release_jar.py --loader <name>` against **each** staged jar, which checks the jar's
+   declared Forge range matches its loader,
+5. writes a `.sha256` beside each jar,
+6. stages `releases/vX.Y.Z/constellation.png` as `skylla-vX.Y.Z-constellation.png`,
+7. runs `tools/sync_release_art.py` so the poster is embedded in the release body,
+8. publishes the GitHub release using `releases/vX.Y.Z/release-notes.md` as the body.
+
+Since v0.3.3 a release ships **one jar per loader**. Both must appear on every platform; a release with only
+one of them is incomplete, because a user on the other loader has nothing to download.
 
 If the release lands as a draft or without assets, fix the workflow or the tag — never re-tag a published
 version.
@@ -90,7 +95,8 @@ For each platform:
 
 1. Open `store/curseforge/upload.md` or `store/modrinth/upload.md` — it already contains the file name,
    download URL, title, version number, and every compatibility dropdown.
-2. Download the jar from the GitHub release page.
+2. Download both jars from the GitHub release page and upload each as its own file, tagged with its
+   loader (Forge file on Forge, NeoForge file on NeoForge). Never tag the NeoForge jar as Forge or vice versa.
 3. Create the file/version, paste `store/<platform>/X.Y.Z-changelog.md` into the changelog field.
 4. Attach the poster as the preview image if you want per-file artwork.
 5. Publish, then tick through [`store/templates/upload-checklist.md`](../store/templates/upload-checklist.md).
@@ -109,5 +115,6 @@ For each platform:
 | Verify store copy is current | `python3 tools/sync_release_platforms.py --check` |
 | Store copy sizes | `python3 tools/sync_release_platforms.py --stats` |
 | Embed posters in changelogs | `python3 tools/sync_release_art.py --update-notes-files` |
-| Audit a built jar | `python3 tools/verify_release_jar.py build/libs/<jar> <version>` |
+| Build the NeoForge jar | `./gradlew build -Ploader=neoforge` |
+| Audit a built jar | `python3 tools/verify_release_jar.py build/libs/<jar> <version> --loader forge\|neoforge` |
 | Re-render a poster | `python3 tools/render_release_trees.py --out build/release-art --tags vX.Y.Z` |

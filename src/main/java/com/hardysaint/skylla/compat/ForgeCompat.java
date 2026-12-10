@@ -36,12 +36,14 @@ public final class ForgeCompat {
     }
 
     /**
-     * Backport-safe equivalent of {@code FMLJavaModLoadingContext#getContainer()} (added in 47.4.x).
+     * Backport-safe equivalent of {@code FMLJavaModLoadingContext#getContainer()} (added in Forge 47.4.x,
+     * never present in NeoForge's 47.1.x line).
      *
      * <p>Deliberately resolved through {@link ModList} instead of {@code ModLoadingContext}: the latter
      * depends on which container happens to be "active" on the calling thread, and a config owning the
-     * wrong {@link ModContainer} would write to the wrong TOML. The registry lookup is unambiguous,
-     * needs no thread-local state, and exists in 47.0.0.</p>
+     * wrong {@link ModContainer} would write to the wrong TOML. The registry lookup is unambiguous, needs
+     * no thread-local state, and exists in every 47.x build on both loaders — which is why the NeoForge
+     * target needs no separate shim here.</p>
      */
     public static ModContainer modContainer(final String modId) {
         return ModList.get().getModContainerById(modId)

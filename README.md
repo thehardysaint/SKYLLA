@@ -13,61 +13,53 @@ and spend them in the Rune Store or on ten tiers of **Rune Chests**. Unlock Myth
 between **three Attunement Sets** on the fly. All progression is per-player, persistent, and
 server-authoritative for multiplayer and dedicated servers.
 
-## Current Release — v0.3.2 (Whole-Line Forge)
+## Current Release — v0.3.3 (Second Forge)
 
-![SKYLLA v0.3.2 — Whole-Line Forge](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.2/skylla-v0.3.2-constellation.png)
+![SKYLLA v0.3.3 — Second Forge](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.3/skylla-v0.3.3-constellation.png)
 
-Artifact: **[`skylla-0.3.2-forge-1.20.1.jar`](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.2)**
-(+ `.sha256` and 3200×1800 constellation poster; install on both client and server for multiplayer;
-network protocol **`9`**, profile schema **`3`**, Sealed Rune item schema **`2`**). v0.3.0 uses
-protocol `8` and v0.2.1–v0.2.5 use `7`, so clients and servers must both run v0.3.2 to connect.
+**Two jars, one mod.** Pick the one for your loader — they are not interchangeable:
 
-> **Forge requirement widened:** the jar now declares `forge_version_range=[47,)`, so it loads on **every**
-> Minecraft 1.20.1 Forge build — **47.0.0 through 47.4.29** — instead of refusing anything older than
-> 47.4.27. It is compiled against **47.4.29**, and CI boots a dedicated server on **47.0.0** with 85/85
-> GameTests on every push, so the range is tested rather than assumed. Keep your current Forge build; no
-> upgrade is required. Widening the range also uncovered three post-47.0.0 helpers (and a constructor
-> signature) the mod had been compiled against; those are gone, so the promise holds at runtime, not just
-> at load time.
+| Loader | File | Declared Forge range | Built against |
+| :--- | :--- | :--- | :--- |
+| **Forge** | `skylla-0.3.3-forge-1.20.1.jar` | `[47,)` — every 1.20.1 Forge build | 47.4.29 |
+| **NeoForge** | `skylla-0.3.3-neoforge-1.20.1.jar` | `[47.1,47.2)` — NeoForge 1.20.1 only | 47.1.106 |
 
-> **Upgrading from v0.3.1 or earlier:** fully close Minecraft, **delete every older SKYLLA jar** from
-> `mods/`, drop in `skylla-0.3.2-forge-1.20.1.jar` (verify against `.sha256`), and launch on client **and**
+[Release page](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.3) (both jars, both `.sha256`
+files, and a 3200×1800 constellation poster). Install on both client and server for multiplayer.
+Network protocol **`9`**, profile schema **`3`**, Sealed Rune item schema **`2`**. v0.3.0 uses protocol
+`8` and v0.2.1–v0.2.5 use `7`, so clients and servers must both run v0.3.3 to connect.
+
+> **Why two jars?** On 1.20.1, NeoForge is a fork of Forge 47.1 that kept the `net.minecraftforge`
+> packages and the `forge` mod ID, but its builds stop at **47.1.106**. The Forge jar's `[47,)` promise
+> — built and tested up to 47.4.29 — is one NeoForge cannot honour, so the NeoForge jar is capped at
+> `[47.1,47.2)` and only claims what it was tested against. Both are built from the same sources via
+> `-Ploader=forge|neoforge`; each is compiled, booted on a real dedicated server and gated on
+> **85/85 GameTests** before upload.
+
+> **Fabric is v0.4.0, not this release.** 42 of 104 non-client source files import Forge directly, and
+> the client layer is 14,215 lines of Forge-only UI. That is a genuine port, so it gets its own release
+> with full parity — every screen, every mechanic, all 85 tests — rather than a stub that crashes on
+> launch. From v0.4.0 onward Forge, NeoForge and Fabric ship together.
+
+> **Upgrading from v0.3.2 or earlier:** fully close Minecraft, **delete every older SKYLLA jar** from
+> `mods/`, drop in the jar for your loader (verify against `.sha256`), and launch on client **and**
 > server. Profiles, coins, Resonance, and Attunement Sets carry over untouched — there are no data or
 > config migrations in this release. Full details:
-> [`releases/v0.3.2/release-notes.md`](releases/v0.3.2/release-notes.md).
+> [`releases/v0.3.3/release-notes.md`](releases/v0.3.3/release-notes.md).
 
-**What's new in v0.3.2:**
-- **Loads on all 47.x.** `forge_version_range` relaxed from `[47.4.27,)` to **`[47,)`** — a 1.20.1 server
-  pinned to any Forge 47 build (47.0.0, 47.1.x, 47.2.x, 47.3.x, 47.4.x) now accepts the mod. No code changes
-  were required: SKYLLA only uses Forge APIs present since 47.0.0, and the loader range was already `[47,)`.
-- **Compiled against 47.4.29**, the newest 1.20.1 Forge release, so the build checks the newest API surface
-  while the declared range covers the whole line.
-- **New CI job `Compat · oldest 1.20.1 Forge (47.0.0)`** builds against 47.0.0 and runs the full 85-test
-  GameTest suite on a dedicated server — a regression here fails the build instead of shipping a jar that
-  breaks older servers.
-- **Static guard:** `tools/check_static.py` now fails if `forge_version_range` leaves `[47,)`, if
-  `forge_version` leaves the 47.x line, if the Minecraft range widens past the tested `[1.20.1,1.21)`, or if
-  `mods.toml` stops interpolating `${forge_version_range}`. Verified by reintroducing the old value.
-- **No gameplay, protocol, data, or config changes.** This is exactly the v0.3.1 content (360 runes, I–X
-  lineages) with a wider loader range.
-
-**Previous releases (retained in full):**
-- **v0.2.5:** root-fix for the bottom-left / whole-screen freeze on opening `L` — nested minimap scissor
-  previously re-pushed `parent ∩ child = minimap` onto 1.20.1's `ScissorStack`; `GuiDraw.withScissor` now
-  pairs every `enableScissor` with exactly one `disableScissor()` pop in `finally`, `ScissorMath` clips
-  pose-exact outward-rounded bounds, `RuneMenuScreen.render` unwinds scissor in `finally`, HUD/Sell poses
-  are `try/finally`-guarded, non-finite `GuiDraw` inputs are rejected, and HUD errors log at most once/10s.
-- **v0.2.4:** `SkillTreeGraphCache` (build & relax once per rules snapshot), O(1) category chips, shared
-  `RuneUiStateCache`, atlas fast-path icon checks, layout-before-`fitAll(true)`, volatile
-  `SkyllaClientConfig.ReadCache`, color-only depth masks, FX/overdraw culling, and 250 ms coalesced
-  `skylla-client.toml` saves.
-- **v0.2.3:** 0%–100% HUD & 35%–100% menu glass opacity, Live World Backdrop, Constellation FX / Vignette
-  toggles, draggable split-terrain HUD preview, Classic / Glass / Minimal HUD & Solid / Glass / Lite UI
-  presets, live language switching, and camera/resize/cooldown fixes.
-- **v0.2.2:** batched 2D render pipeline (`SkyllaRenderTypes` + `GuiDraw`), single-bind rune icon atlas,
-  Abyssal Constellation renderer, and native-refresh-rate motion (`UiClock` + `UiAnimMath`).
-
----
+**What's new in v0.3.3:**
+- **Two loader targets from one source set.** `./gradlew build` produces the Forge jar;
+  `./gradlew build -Ploader=neoforge` produces the NeoForge jar. The Java sources are shared, so there is no
+  duplicated code to drift apart. The switch selects the dependency coordinate (`net.minecraftforge:forge` vs
+  `net.neoforged:forge`), the jar name, and the declared Forge range.
+- **Honest per-loader ranges.** The Forge jar keeps `[47,)`; the NeoForge jar declares `[47.1,47.2)` because
+  NeoForge's 1.20.1 builds stop at 47.1.106. A `[47,)` NeoForge jar would promise 47.4 APIs that loader never had.
+- **Three CI jobs, three real boots.** 85/85 GameTests on Forge 47.4.29, on Forge 47.0.0, and on a NeoForge
+  47.1.106 dedicated server. "It compiles" is not treated as evidence that a jar loads.
+- **Release-time audit per jar.** `tools/verify_release_jar.py --loader forge|neoforge` fails if a jar declares
+  the wrong range for its loader or leaks a single build number into the dependency range.
+- **No gameplay, protocol, data, or config changes.** This is exactly the v0.3.2 content (360 runes I–X, 373
+  tree nodes, 85 GameTests) on a second runtime; protocol stays `9`, so 0.3.2 and 0.3.3 interoperate.
 
 ## Roster, Tiers & Progression
 

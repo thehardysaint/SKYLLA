@@ -83,7 +83,7 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build release jar
+      - name: Build Forge release jar
         run: |
           set -o pipefail
           ./gradlew build --no-daemon --console=plain 2>&1 | tee build-output.log
@@ -93,6 +93,21 @@ jobs:
           set -o pipefail
           ./gradlew runGameTestServer --no-daemon --console=plain 2>&1 | tee gametest-output.log
           python3 .github/scripts/verify_gametest_log.py gametest-output.log --expected 85
+
+      # NeoForge's 1.20.1 line is Forge 47.1 forked, so it is built from the same sources but against
+      # net.neoforged:forge and with a [47.1,47.2) declared range. It gets its own build AND its own
+      # server boot, because "it compiles" has never been the same claim as "it loads".
+      - name: Build NeoForge release jar
+        run: |
+          set -o pipefail
+          ./gradlew build --no-daemon --console=plain -Ploader=neoforge 2>&1 | tee neoforge-build.log
+
+      - name: Run NeoForge GameTests on dedicated server
+        run: |
+          set -o pipefail
+          ./gradlew runGameTestServer --no-daemon --console=plain \
+            -Ploader=neoforge 2>&1 | tee neoforge-gametest.log
+          python3 .github/scripts/verify_gametest_log.py neoforge-gametest.log --expected 85
 
       - name: Save ForgeGradle cache
         if: always() && steps.fg-cache.outputs.cache-hit != 'true'
@@ -119,15 +134,18 @@ jobs:
         run: |
           mkdir -p out
           MC_VERSION=$(grep -E '^minecraft_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
-          JAR="skylla-${{ steps.meta.outputs.version }}-forge-${MC_VERSION}.jar"
-          if [ ! -f "build/libs/$JAR" ]; then
-            echo "::error::Expected release jar build/libs/$JAR was not produced"
-            ls -la build/libs/
-            exit 1
-          fi
-          python3 tools/verify_release_jar.py "build/libs/$JAR" "${{ steps.meta.outputs.version }}"
-          cp "build/libs/$JAR" "out/$JAR"
-          sha256sum "out/$JAR" > "out/$JAR.sha256"
+          for LOADER in forge neoforge; do
+            JAR="skylla-${{ steps.meta.outputs.version }}-${LOADER}-${MC_VERSION}.jar"
+            if [ ! -f "build/libs/$JAR" ]; then
+              echo "::error::Expected release jar build/libs/$JAR was not produced"
+              ls -la build/libs/
+              exit 1
+            fi
+            # Audits metadata/version and the declared loader range each jar actually ships.
+            python3 tools/verify_release_jar.py "build/libs/$JAR" "${{ steps.meta.outputs.version }}" --loader "$LOADER"
+            cp "build/libs/$JAR" "out/$JAR"
+            sha256sum "out/$JAR" > "out/$JAR.sha256"
+          done
           TAG="${{ steps.meta.outputs.tag }}"
           python3 tools/sync_release_art.py --tags "$TAG" --render-missing --update-notes-files
           cp "releases/${TAG}/constellation.png" "out/skylla-${TAG}-constellation.png"

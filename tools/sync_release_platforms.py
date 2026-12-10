@@ -289,9 +289,27 @@ def _section_lines(blocks, name: str) -> list[str]:
     return []
 
 
+# v0.3.3 onwards ships one jar per loader. Keep the list here so every generated surface (footers,
+# links table, upload sheets) stays in step; a stale single-jar name would point users at a file
+# that no longer exists.
+LOADER_JARS = ("forge", "neoforge")
+LOADER_LABELS = {
+    "forge": "Forge 47.x (any 1.20.1 build)",
+    "neoforge": "NeoForge 47.1.x (1.20.1)",
+}
+
+
+def jar_names(version: str) -> list[str]:
+    return [f"skylla-{version}-{loader}-1.20.1.jar" for loader in LOADER_JARS]
+
+
+def primary_jar(version: str) -> str:
+    return jar_names(version)[0]
+
+
 def store_footer(tag: str) -> list[str]:
     version = tag.lstrip("v")
-    jar = f"skylla-{version}-forge-1.20.1.jar"
+    jar = primary_jar(version)
     return [
         "---",
         "",
@@ -350,7 +368,7 @@ def render_links() -> str:
     tags = release_tags()
     latest = tags[-1]
     version = latest.lstrip("v")
-    jar = f"skylla-{version}-forge-1.20.1.jar"
+    jar = primary_jar(version)
 
     lines = [
         f"# {MOD_NAME} — release shortcuts",
@@ -408,7 +426,9 @@ def render_links() -> str:
             f"| [GitHub](../releases/{tag}/release-notes.md) · "
             f"[CF](curseforge/{ver}-changelog.md) · "
             f"[MR](modrinth/{ver}-changelog.md) "
-            f"| [`skylla-{ver}-forge-1.20.1.jar`]({REPO_URL}/releases/download/{tag}/skylla-{ver}-forge-1.20.1.jar) "
+            f"| " + " · ".join(
+                f"[`{name}`]({REPO_URL}/releases/download/{tag}/{name})" for name in jar_names(ver)
+            ) + " "
             f"| <{CURSEFORGE_URL}/files/{ver}> "
             f"| <{MODRINTH_URL}/version/{ver}> |"
         )
@@ -632,7 +652,7 @@ def render_upload_sheet(platform: str) -> str:
     version = tag.lstrip("v")
     meta, _blocks = parse(read_notes(tag))
     title = _release_title(tag)
-    jar = f"skylla-{version}-forge-1.20.1.jar"
+    jar = primary_jar(version)
     store_changelog = f"store/{platform}/{version}-changelog.md"
     label = "CurseForge" if platform == "curseforge" else "Modrinth"
 
@@ -642,11 +662,17 @@ def render_upload_sheet(platform: str) -> str:
         "Generated from the newest GitHub release by `tools/sync_release_platforms.py`. Every value below is",
         "copied from the repository, so the only things left are the platform's own dropdowns.",
         "",
-        "## 1. The file",
+        "## 1. The files",
         "",
-        f"- **Upload this file:** `{jar}`",
-        f"- **Download it from:** {REPO_URL}/releases/download/{tag}/{jar}",
-        f"- **Checksum:** `{jar}.sha256` sits beside the jar on the same release page.",
+        "v0.3.3 ships one jar per loader. Upload them as separate files, each tagged with its own loader:",
+        "",
+        "| Loader | File | Declared range |",
+        "| :--- | :--- | :--- |",
+        f"| Forge | `{jar_names(version)[0]}` | `[47,)` — any 1.20.1 Forge build |",
+        f"| NeoForge | `{jar_names(version)[1]}` | `[47.1,47.2)` — NeoForge stopped at 47.1.106 |",
+        "",
+        f"- **Download them from:** {REPO_URL}/releases/download/{tag}/<file>",
+        f"- **Checksums:** a `.sha256` sits beside each jar on the same release page.",
         f"- **Preview image for the file/page:** `skylla-{tag}-constellation.png` (3200×1800) on the same release.",
         "",
         "## 2. Fields to fill",
@@ -663,7 +689,7 @@ def render_upload_sheet(platform: str) -> str:
         "| Dropdown | Selection |",
         "| :--- | :--- |",
         "| Game version | `1.20.1` |",
-        "| Mod loader | Forge |",
+        "| Mod loader | Forge for the forge jar, NeoForge for the neoforge jar (two files, two loaders) |",
         "| Forge version | leave empty / \"all\" — the jar declares `forge_version_range=[47,)` |",
         "| Environment / side | Client and server (required on both) |",
         "| Java | 17 |",
