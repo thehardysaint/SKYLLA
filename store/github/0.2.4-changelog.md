@@ -56,11 +56,8 @@ Profiling the v0.2.2–v0.2.3 UI found **no infinite loop**. The hitch came from
 ### Upgrading
 
 1. Install **Minecraft 1.20.1** with **Minecraft Forge 47.4.27** (or newer 47.x) and **Java 17**.
-2. Download **`skylla-0.2.4-forge-1.20.1.jar`** below, verify it against the attached `.sha256`, and place it in `mods/` on **both client and server** for multiplayer (recommended so both sides report `0.2.4`).
+2. Download **`skylla-0.2.4-forge-1.20.1.jar`** below, and place it in `mods/` on **both client and server** for multiplayer (recommended so both sides report `0.2.4`).
 3. **Seamless upgrade from v0.2.1–v0.2.3:** drop-in replacement; existing `skylla-client.toml` values load unchanged.
 
 Protocol stays **`7`** (v0.2.0 and older use protocol `6` and cannot cross-connect; v0.2.0 profiles and tomes still auto-migrate to schema `2`).
-
-Verify your download with `sha256sum -c skylla-0.2.4-forge-1.20.1.jar.sha256` (or `certutil -hashfile skylla-0.2.4-forge-1.20.1.jar SHA256` on Windows).
-
 **Full changelog:** [`v0.2.3...v0.2.4`](https://github.com/thehardysaint/SKYLLA/compare/v0.2.3...v0.2.4)

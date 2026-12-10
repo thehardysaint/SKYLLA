@@ -78,10 +78,9 @@ The **Release** workflow then:
 3. builds `skylla-X.Y.Z-neoforge-1.20.1.jar` with `-Ploader=neoforge` and runs 85/85 on a NeoForge server,
 4. runs `tools/verify_release_jar.py --loader <name>` against **each** staged jar, which checks the jar's
    declared Forge range matches its loader,
-5. writes a `.sha256` beside each jar,
-6. stages `releases/vX.Y.Z/constellation.png` as `skylla-vX.Y.Z-constellation.png`,
-7. runs `tools/sync_release_art.py` so the poster is embedded in the release body,
-8. publishes the GitHub release using `releases/vX.Y.Z/release-notes.md` as the body.
+5. stages `releases/vX.Y.Z/constellation.png` as `skylla-vX.Y.Z-constellation.png`,
+6. runs `tools/sync_release_art.py` so the poster is embedded in the release body,
+7. publishes the GitHub release using `releases/vX.Y.Z/release-notes.md` as the body.
 
 Since v0.3.3 a release ships **one jar per loader**. Both must appear on every platform; a release with only
 one of them is incomplete, because a user on the other loader has nothing to download.

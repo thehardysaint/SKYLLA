@@ -67,11 +67,8 @@ A customization, quality-of-life, and stability release. Both the in-world Abili
 ### Upgrading
 
 1. Install **Minecraft 1.20.1** with **Minecraft Forge 47.4.27** (or newer 47.x) and **Java 17**.
-2. Download **`skylla-0.2.3-forge-1.20.1.jar`** below, verify it against the attached `.sha256`, and place it in `mods/` on **both client and server** for multiplayer.
+2. Download **`skylla-0.2.3-forge-1.20.1.jar`** below, and place it in `mods/` on **both client and server** for multiplayer.
 3. **Seamless upgrade from v0.2.1 / v0.2.2:** drop-in replacement. Existing `skylla-client.toml` files keep every setting and gain the new v0.2.3 keys with safe defaults.
 
 Network protocol stays **`7`** — matching client/server versions are recommended. v0.2.0 and older use protocol `6` and cannot cross-connect, and v0.2.0 profiles/tomes still auto-migrate to schema `2`.
-
-Verify your download with `sha256sum -c skylla-0.2.3-forge-1.20.1.jar.sha256` (or `certutil -hashfile skylla-0.2.3-forge-1.20.1.jar SHA256` on Windows).
-
 **Full changelog:** [`v0.2.2...v0.2.3`](https://github.com/thehardysaint/SKYLLA/compare/v0.2.2...v0.2.3)

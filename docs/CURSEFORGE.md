@@ -173,7 +173,7 @@ You don't have to spend a single coin to complete your collection — **86 built
 ## 📦 Installation & Upgrading
 
 1. Install **Minecraft 1.20.1**, **any Minecraft Forge 47.x build (47.0.0 – 47.4.29)**, and **Java 17**.
-2. Close Minecraft, **delete every older SKYLLA jar** from `mods/`, and drop **`skylla-0.3.0-forge-1.20.1.jar`** into your `mods/` folder (verify against the release `.sha256`).
+2. Close Minecraft, **delete every older SKYLLA jar** from `mods/`, and drop **`skylla-0.3.0-forge-1.20.1.jar`** into your `mods/` folder.
 3. **Multiplayer:** install on **both the server and every client**. v0.3.0 uses network **protocol `8`** (v0.2.1–v0.2.5 use protocol `7`; v0.2.0 and older use protocol `6`), so clients and servers cannot cross-connect across protocol versions.
 4. **Upgrading from v0.2.1–v0.2.5:** your profiles automatically migrate from **schema `2` → `3`** (keeping all runes, coins, and active loadouts while adding Resonance, lifetime Resonance counters, keystone rebates, and 3 Attunement Set slots). Sealed Rune tomes (item schema `2`) carry over unchanged, and existing `skylla-server.toml` / `skylla-client.toml` files gain the new `[ascension]`, 12-family, and HUD keys automatically. Original I–V rune values are unchanged; the 5 original chest pools now include the 12 new families, raising their base rune-chance percentages.
 5. **Upgrading from v0.2.0:** your player profiles and unopened Sealed Rune tomes first migrate automatically to the matching-power tier (Stoneguard → II, Execution → II, Bloodrush → III, Aegis → III, Shura → V, Lifesteal → I), then to schema `3`. Back up `skylla-server.toml` if you customized v0.2.0 ability values — v0.2.1+ uses per-family `[families.<name>]` sections.

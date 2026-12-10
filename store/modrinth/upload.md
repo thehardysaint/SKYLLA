@@ -14,7 +14,6 @@ v0.3.5 ships one jar per loader. Upload them as separate files, each tagged with
 | Fabric | `skylla-0.3.5-fabric-1.20.1.jar` | Minecraft `~1.20.1`; needs Fabric Loader 0.16.x + Fabric API |
 
 - **Download them from:** https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.5/<file>
-- **Checksums:** a `.sha256` sits beside each jar on the same release page.
 - **Preview image for the file/page:** `skylla-v0.3.5-constellation.png` (3200×1800) on the same release.
 
 ## 2. Fields to fill

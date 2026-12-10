@@ -122,7 +122,7 @@ worldLootEnabled = false
 </ul>
 <p>Fabric is 73 generated tests plus two hand-written ones: the config reader against a Forge-authored file,</p>
 <p>and the <code>/skylla</code> tree actually being registered. Each jar is audited by</p>
-<p><code>tools/verify_release_jar.py --loader forge|neoforge|fabric</code> before upload and gets a <code>.sha256</code> alongside it.</p>
+<p><code>tools/verify_release_jar.py --loader forge|neoforge|fabric</code> before upload.</p>
 <hr>
 <p><strong>✦ Still different on Fabric</strong></p>
 <p>Forge hands SKYLLA a damage event it can rewrite, so a rune that amplifies or mitigates changes the hit</p>
@@ -152,12 +152,11 @@ worldLootEnabled = false
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.5</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.5</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.3.5-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.3.5-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.3.4"><div class="panel"><p><strong>SKYLLA 0.3.4</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+</ul></div></div><div class="version" id="v0.3.4"><div class="panel"><p><strong>SKYLLA 0.3.4</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
 <p><strong>SKYLLA now ships three jars: Forge, NeoForge and Fabric.</strong> Each is built, booted on a real dedicated</p>
 <p>server and tested in its own CI job before it is published. Fabric is a genuine port, not a repackaged</p>
 <p>Forge jar.</p>
@@ -204,8 +203,7 @@ worldLootEnabled = false
 <p>The Fabric job does not take the build on trust. It unzips the jar and fails if <code>fabric.mod.json</code>, the</p>
 <p>access widener or the main entrypoint class is missing — a jar that Fabric silently ignores had shipped</p>
 <p>once, and that is now a gate rather than something a log has to reveal.</p>
-<p>Each jar is audited by <code>tools/verify_release_jar.py --loader forge|neoforge|fabric</code> before upload and gets</p>
-<p>a <code>.sha256</code> alongside it.</p>
+<p>Each jar is audited by <code>tools/verify_release_jar.py --loader forge|neoforge|fabric</code> before upload.</p>
 <hr>
 <p><strong>✦ Bugs this release fixed in shared code</strong></p>
 <p>Porting forced behaviours into the open that the Forge-only suite never reached:</p>
@@ -239,12 +237,11 @@ worldLootEnabled = false
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.4</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.4</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.3.4-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.3.4-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.3.3"><div class="panel"><p><strong>SKYLLA 0.3.3</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+</ul></div></div><div class="version" id="v0.3.3"><div class="panel"><p><strong>SKYLLA 0.3.3</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
 <p><strong>SKYLLA now ships two jars: one for Forge, one for NeoForge.</strong> Same mod, same content, same protocol — built, booted and tested separately on each loader so neither is a guess. Fabric is coming next as v0.4.0; it is a genuine port rather than a repackage, so it gets its own release instead of a jar that crashes on launch.</p>
 <p><strong>✦ Downloads</strong></p>
 <ul>
@@ -290,12 +287,11 @@ worldLootEnabled = false
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.3</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.3</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.3.3-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.3.3-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.3.2"><div class="panel"><p><strong>SKYLLA 0.3.2</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+</ul></div></div><div class="version" id="v0.3.2"><div class="panel"><p><strong>SKYLLA 0.3.2</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
 <p><em>One jar. Every 1.20.1 Forge build.</em></p>
 <p>SKYLLA no longer demands the newest Forge. The jar now declares <strong><code>forge_version_range=[47,)</code></strong>, so it loads on <strong>every</strong> Minecraft 1.20.1 Forge build — from the first release, <strong>47.0.0</strong>, all the way to <strong>47.4.29</strong> — instead of refusing to start on anything older than 47.4.27.</p>
 <p><strong>✦ Highlights</strong></p>
@@ -357,7 +353,7 @@ worldLootEnabled = false
 <hr>
 <p><strong>Installing &amp; upgrading</strong></p>
 <p>1. Fully close Minecraft, then <strong>delete every older SKYLLA jar</strong> from <code>mods/</code>.</p>
-<p>2. Install <strong><code>skylla-0.3.2-forge-1.20.1.jar</code></strong> on <strong>both client and server</strong>, and verify it against the attached <code>.sha256</code>.</p>
+<p>2. Install <strong><code>skylla-0.3.2-forge-1.20.1.jar</code></strong> on <strong>both client and server</strong>.</p>
 <p>3. Keep your existing Forge build — <strong>any 1.20.1 47.x release works</strong>, from 47.0.0 to 47.4.29. No Forge upgrade is required to run this version.</p>
 <p>4. Requires <strong>Minecraft 1.20.1</strong> and <strong>Java 17</strong>. No library mods.</p>
 <hr>
@@ -370,12 +366,11 @@ worldLootEnabled = false
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.2</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.2</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.3.2-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.3.2-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.3.1"><div class="panel"><p><strong>SKYLLA 0.3.1</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+</ul></div></div><div class="version" id="v0.3.1"><div class="panel"><p><strong>SKYLLA 0.3.1</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
 <p><em>Discover. Collect. Empower. Transcend. <strong>Ascend again.</strong></em></p>
 <p>SKYLLA's lineages no longer stop at VII. Every one of the <strong>36 families</strong> now runs the full <strong>I → X</strong> ladder, adding <strong>VIII Ascendant</strong>, <strong>IX Sovereign</strong>, and <strong>X Eternal</strong> — three tiers that are not a footnote on Transcendent VII but a different league entirely. That is <strong>360 runes</strong>, 108 of them new, all reachable only by climbing.</p>
 <p><strong>✦ Highlights</strong></p>
@@ -448,7 +443,7 @@ worldLootEnabled = false
 <hr>
 <p><strong>Installing &amp; upgrading</strong></p>
 <p>1. Fully close Minecraft, then <strong>delete every older SKYLLA jar</strong> from <code>mods/</code>.</p>
-<p>2. Install <strong><code>skylla-0.3.1-forge-1.20.1.jar</code></strong> on <strong>both client and server</strong>, and verify it against the attached <code>.sha256</code>.</p>
+<p>2. Install <strong><code>skylla-0.3.1-forge-1.20.1.jar</code></strong> on <strong>both client and server</strong>.</p>
 <p>3. Requires <strong>Minecraft 1.20.1</strong>, <strong>Forge 47.4.27+</strong>, and <strong>Java 17</strong>. No library mods.</p>
 <p>4. Your <code>skylla-server.toml</code> gains the three new <code>[ascension]</code> keys automatically; existing values, rune profiles, discovery progress, coins, Resonance, and Attunement Sets carry over untouched.</p>
 <hr>
@@ -461,12 +456,11 @@ worldLootEnabled = false
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.1</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.1</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.3.1-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.3.1-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.3.0"><div class="panel"><p><strong>SKYLLA 0.3.0</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-08</p>
+</ul></div></div><div class="version" id="v0.3.0"><div class="panel"><p><strong>SKYLLA 0.3.0</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-08</p>
 <p><em>Discover. Collect. Empower. Transcend.</em></p>
 <p>SKYLLA becomes a 252-rune endgame. Four new categories and twelve new mechanics land next to <strong>Relic VI</strong> and <strong>Transcendent VII</strong> rarities that are reached through a server-atomic <strong>Resonance</strong> economy, three <strong>Attunement Sets</strong> for swapping whole playstyles, and a regenerated <strong>265-node constellation</strong> that can be lensed down to only the tiers you still care about.</p>
 <p><strong>✦ Highlights</strong></p>
@@ -574,7 +568,7 @@ worldLootEnabled = false
 <hr>
 <p><strong>Installing &amp; upgrading</strong></p>
 <p>1. Fully close Minecraft, then <strong>delete every older SKYLLA jar</strong> from <code>mods/</code> so only one remains.</p>
-<p>2. Drop in <strong><code>skylla-0.3.0-forge-1.20.1.jar</code></strong>, verify it against the attached <code>.sha256</code>, and install it on <strong>both the client and the server</strong> for multiplayer.</p>
+<p>2. Drop in <strong><code>skylla-0.3.0-forge-1.20.1.jar</code></strong>, and install it on <strong>both the client and the server</strong> for multiplayer.</p>
 <p>3. Requires <strong>Minecraft 1.20.1</strong>, <strong>Forge 47.4.27+</strong>, and <strong>Java 17</strong>. No library mods are required.</p>
 <hr>
 <p><strong>How this build was tested</strong></p>
@@ -583,17 +577,15 @@ worldLootEnabled = false
 <li><strong>84 automated Forge dedicated-server GameTests</strong> (<code>--expected 84</code> in the Build and Release workflows): the 68 retained tests plus 16 new <code>v30_*</code> suites covering I–VII rarity/lineage and catalog invariants, schema-3 Resonance NBT and keystone rebates, Ascension quote statuses and atomic commit/rebate, tome and chest Resonance rules, Attunement Set save/apply/cap-0 and protocol-8 wire round-trips, gauge packing and status/proc cache math, the twelve new combat mechanics on real spawned entities, live status/flash ordering, 16-chip HUD and wallet bounds, the organic tree and tier lens, datapack discovery counts, and client previews.</li>
 <li><strong><code>tools/verify_release_jar.py</code></strong> audits manifest/<code>mods.toml</code> version <code>0.3.0</code>, 36 families / 252 runes / 12 categories / ≥1,600 lang keys, atlas and sprite assets, new core classes, and datapack tables inside the published jar.</li>
 <li><strong>Release constellation poster:</strong> <code>skylla-v0.3.0-constellation.png</code> (3200×1800) renders the exact 252-rune / 265-node <code>HEAD</code> graph with VI/VII coronae, <code>CONVERGENCE</code> webs, a seven-tier key, and an Ascendant HUD dock.</li>
-<li>Verify your download with <code>sha256sum -c skylla-0.3.0-forge-1.20.1.jar.sha256</code> (or <code>certutil -hashfile skylla-0.3.0-forge-1.20.1.jar SHA256</code> on Windows).</li>
 </ul>
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.0</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.0</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.3.0-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.3.0-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.2.5"><div class="panel"><p><strong>SKYLLA 0.2.5</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-08</p>
+</ul></div></div><div class="version" id="v0.2.5"><div class="panel"><p><strong>SKYLLA 0.2.5</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-08</p>
 <p><em>Discover. Collect. Empower. Transcend.</em></p>
 <p>A stability hotfix for the bug where opening the Rune Menu or HUD interface (<code>L</code> or ⚙ Preferences) could leave rendering clipped into a small box near the <strong>bottom-left corner</strong> while the rest of the game appeared <strong>completely frozen</strong> — even after closing the menu. It includes every v0.2.4 open-time, per-frame CPU, GPU depth-mask, overdraw, and settings-save improvement, and adds hard fail-safes around every scissor, pose, and HUD render boundary.</p>
 <p><strong>✦ Highlights</strong></p>
@@ -649,10 +641,9 @@ worldLootEnabled = false
 <p><strong>Installing &amp; upgrading</strong></p>
 <p>1. <strong>Close Minecraft completely</strong> before replacing the jar — a leaked OpenGL scissor state from an older build only clears on client restart.</p>
 <p>2. In <code>mods/</code>, <strong>delete every older SKYLLA jar</strong> (<code>skylla-0.2.1</code> / <code>0.2.2</code> / <code>0.2.3</code> / <code>0.2.4</code>) so only <strong>one</strong> remains.</p>
-<p>3. Download <strong><code>skylla-0.2.5-forge-1.20.1.jar</code></strong> below, verify it against the attached <code>.sha256</code>, and place it in <code>mods/</code> on <strong>both the client and the server</strong> for multiplayer (singleplayer only needs it in the client's <code>mods/</code>).</p>
+<p>3. Download <strong><code>skylla-0.2.5-forge-1.20.1.jar</code></strong> below, and place it in <code>mods/</code> on <strong>both the client and the server</strong> for multiplayer (singleplayer only needs it in the client's <code>mods/</code>).</p>
 <p>4. Requires <strong>Minecraft 1.20.1</strong>, <strong>Forge 47.4.27+</strong>, and <strong>Java 17</strong>. Existing <code>config/skylla-client.toml</code>, <code>config/skylla-server.toml</code>, world saves, runes, and Runic Coins carry over unchanged.</p>
 <p>v0.2.0 and older use protocol <code>6</code> and cannot cross-connect; v0.2.0 profiles/tomes still auto-migrate to schema <code>2</code>.</p>
-<p>Verify your download with <code>sha256sum -c skylla-0.2.5-forge-1.20.1.jar.sha256</code> (or <code>certutil -hashfile skylla-0.2.5-forge-1.20.1.jar SHA256</code> on Windows).</p>
 <hr>
 <p><strong>How this build was tested</strong></p>
 <ul>
@@ -665,12 +656,11 @@ worldLootEnabled = false
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.5</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.5</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.2.5-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.2.5-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.2.4"><div class="panel"><p><strong>SKYLLA 0.2.4</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-07</p>
+</ul></div></div><div class="version" id="v0.2.4"><div class="panel"><p><strong>SKYLLA 0.2.4</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-07</p>
 <p><em>Discover. Collect. Empower. Transcend.</em></p>
 <p>A client-performance hotfix. It eliminates the render-thread stall and apparent whole-screen freeze when opening the Rune Menu (<code>L</code>) — especially on the default 129-node Constellation view — and cuts heavy per-frame CPU, GPU, and disk-I/O churn while the menu, Inspector, Ability HUD, or ⚙ Preferences are active. Every v0.2.3 glass-interface, transparent-HUD, preset, and localization feature is retained with <strong>zero gameplay balance changes</strong>.</p>
 <p><strong>✦ Highlights</strong></p>
@@ -714,10 +704,9 @@ worldLootEnabled = false
 <hr>
 <p><strong>Installing &amp; upgrading</strong></p>
 <p>1. Install <strong>Minecraft 1.20.1</strong> with <strong>Minecraft Forge 47.4.27</strong> (or newer 47.x) and <strong>Java 17</strong>.</p>
-<p>2. Download <strong><code>skylla-0.2.4-forge-1.20.1.jar</code></strong> below, verify it against the attached <code>.sha256</code>, and place it in <code>mods/</code> on <strong>both client and server</strong> for multiplayer (recommended so both sides report <code>0.2.4</code>).</p>
+<p>2. Download <strong><code>skylla-0.2.4-forge-1.20.1.jar</code></strong> below, and place it in <code>mods/</code> on <strong>both client and server</strong> for multiplayer (recommended so both sides report <code>0.2.4</code>).</p>
 <p>3. <strong>Seamless upgrade from v0.2.1–v0.2.3:</strong> drop-in replacement; existing <code>skylla-client.toml</code> values load unchanged.</p>
 <p>Protocol stays <strong><code>7</code></strong> (v0.2.0 and older use protocol <code>6</code> and cannot cross-connect; v0.2.0 profiles and tomes still auto-migrate to schema <code>2</code>).</p>
-<p>Verify your download with <code>sha256sum -c skylla-0.2.4-forge-1.20.1.jar.sha256</code> (or <code>certutil -hashfile skylla-0.2.4-forge-1.20.1.jar SHA256</code> on Windows).</p>
 <hr>
 <p><strong>How this build was tested</strong></p>
 <ul>
@@ -730,12 +719,11 @@ worldLootEnabled = false
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.4</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.4</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.2.4-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.2.4-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.2.3"><div class="panel"><p><strong>SKYLLA 0.2.3</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-07</p>
+</ul></div></div><div class="version" id="v0.2.3"><div class="panel"><p><strong>SKYLLA 0.2.3</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-07</p>
 <p><em>Discover. Collect. Empower. Transcend.</em></p>
 <p>A customization, quality-of-life, and stability release. Both the in-world Ability HUD and the Astral Constellation Rune Menu become fully transparency-adjustable — from crisp obsidian panels to floating chromeless HUD icons and a live-world glass menu — alongside one-click presets, a live draggable HUD preview, low-GPU toggles, and <strong>10 audited bug fixes</strong>. <strong>Zero gameplay balance changes.</strong></p>
 <p><strong>✦ Highlights</strong></p>
@@ -790,10 +778,9 @@ worldLootEnabled = false
 <hr>
 <p><strong>Installing &amp; upgrading</strong></p>
 <p>1. Install <strong>Minecraft 1.20.1</strong> with <strong>Minecraft Forge 47.4.27</strong> (or newer 47.x) and <strong>Java 17</strong>.</p>
-<p>2. Download <strong><code>skylla-0.2.3-forge-1.20.1.jar</code></strong> below, verify it against the attached <code>.sha256</code>, and place it in <code>mods/</code> on <strong>both client and server</strong> for multiplayer.</p>
+<p>2. Download <strong><code>skylla-0.2.3-forge-1.20.1.jar</code></strong> below, and place it in <code>mods/</code> on <strong>both client and server</strong> for multiplayer.</p>
 <p>3. <strong>Seamless upgrade from v0.2.1 / v0.2.2:</strong> drop-in replacement. Existing <code>skylla-client.toml</code> files keep every setting and gain the new v0.2.3 keys with safe defaults.</p>
 <p>Network protocol stays <strong><code>7</code></strong> — matching client/server versions are recommended. v0.2.0 and older use protocol <code>6</code> and cannot cross-connect, and v0.2.0 profiles/tomes still auto-migrate to schema <code>2</code>.</p>
-<p>Verify your download with <code>sha256sum -c skylla-0.2.3-forge-1.20.1.jar.sha256</code> (or <code>certutil -hashfile skylla-0.2.3-forge-1.20.1.jar SHA256</code> on Windows).</p>
 <hr>
 <p><strong>How this build was tested</strong></p>
 <ul>
@@ -804,12 +791,11 @@ worldLootEnabled = false
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.3</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.3</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.2.3-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.2.3-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.2.2"><div class="panel"><p><strong>SKYLLA 0.2.2</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-07</p>
+</ul></div></div><div class="version" id="v0.2.2"><div class="panel"><p><strong>SKYLLA 0.2.2</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-07</p>
 <p><em>Discover. Collect. Empower. Transcend.</em></p>
 <p>A performance, atmosphere, and feel overhaul. The entire 129-node Astral Constellation, Rune Menu, and live Ability HUD now render through a custom batched 2D pipeline with a <strong>single-texture rune icon atlas</strong>, native-refresh-rate spring animation, an eldritch deep-space atmosphere, and heavily reduced per-frame CPU/GC work on both client and server — with <strong>zero gameplay balance changes</strong> and full save compatibility with v0.2.1.</p>
 <p><strong>✦ Highlights</strong></p>
@@ -870,7 +856,7 @@ worldLootEnabled = false
 <hr>
 <p><strong>Installing &amp; upgrading</strong></p>
 <p>1. Install <strong>Minecraft 1.20.1</strong> with <strong>Minecraft Forge 47.4.27</strong> (or newer 47.x) and <strong>Java 17</strong>.</p>
-<p>2. Download <strong><code>skylla-0.2.2-forge-1.20.1.jar</code></strong> below and verify it against the attached <code>.sha256</code>.</p>
+<p>2. Download <strong><code>skylla-0.2.2-forge-1.20.1.jar</code></strong> below.</p>
 <p>3. Place it in <code>mods/</code> on <strong>both client and server</strong> for multiplayer.</p>
 <p><strong>Seamless upgrade from v0.2.1:</strong> drop-in replacement. Player profiles (schema <code>2</code>), Sealed Rune tomes, <code>skylla-server.toml</code>, <code>skylla-client.toml</code>, and datapacks carry over unchanged, and network protocol remains <strong><code>7</code></strong> — though running the same version on client and server is always recommended. v0.2.0 saves still migrate automatically through the v0.2.1 schema <code>1</code> → <code>2</code> upgrader.</p>
 <hr>
@@ -883,12 +869,11 @@ worldLootEnabled = false
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.2</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.2</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.2.2-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.2.2-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.2.1"><div class="panel"><p><strong>SKYLLA 0.2.1</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-07</p>
+</ul></div></div><div class="version" id="v0.2.1"><div class="panel"><p><strong>SKYLLA 0.2.1</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-07</p>
 <p><em>Discover. Collect. Empower. Transcend.</em></p>
 <p>SKYLLA goes from 6 runes to <strong>120 leveled runes</strong> — <strong>8 categories × 3 rune families × 5 tiers (I–V)</strong> — with 18 brand-new ability mechanics, family-wide lineage progression, a <strong>129-node Astral Constellation</strong>, live HUD/Inspector tracking for every timed rune, bespoke 32×32 icons, new combat FX, and a crisp 256×256 logo. All gameplay, economy, and validation remain 100% server-authoritative.</p>
 <p><strong>✦ Highlights</strong></p>
@@ -954,7 +939,7 @@ worldLootEnabled = false
 <hr>
 <p><strong>Installing &amp; upgrading</strong></p>
 <p>1. Install <strong>Minecraft 1.20.1</strong> with <strong>Minecraft Forge 47.4.27</strong> (or newer 47.x) and <strong>Java 17</strong>.</p>
-<p>2. Download <strong><code>skylla-0.2.1-forge-1.20.1.jar</code></strong> below and verify it against the attached <code>.sha256</code>.</p>
+<p>2. Download <strong><code>skylla-0.2.1-forge-1.20.1.jar</code></strong> below.</p>
 <p>3. Place it in <code>mods/</code> on <strong>both client and server</strong>.</p>
 <blockquote><strong>⚠ Breaking:</strong> network protocol is now <code>7</code> (v0.2.0 and v0.2.1 cannot cross-connect) because <code>AbilityTuning</code> and <code>S2CSyncRuneStatusPacket</code> now sync all 120 leveled specs and per-family cooldown totals.</blockquote>
 <ul>
@@ -970,12 +955,11 @@ worldLootEnabled = false
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.1</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.1</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.2.1-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.2.1-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.2.0"><div class="panel"><p><strong>SKYLLA 0.2.0</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+</ul></div></div><div class="version" id="v0.2.0"><div class="panel"><p><strong>SKYLLA 0.2.0</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
 <p><em>Discover. Collect. Empower. Transcend.</em></p>
 <p>The Rune Menu becomes an <strong>Astral Constellation</strong>. Instead of a list, your collection now lives on a deep-space canvas of nodes, bezier branches, and orbital rings — with an infinite-feeling camera, a unified inspector, redesigned Store/Chests/Sell views, in-menu preferences, and datapack-driven tree overrides.</p>
 <p><strong>✦ Highlights</strong></p>
@@ -1047,7 +1031,7 @@ worldLootEnabled = false
 <hr>
 <p><strong>Installing &amp; upgrading</strong></p>
 <p>1. Install <strong>Minecraft 1.20.1</strong> with <strong>Minecraft Forge 47.4.27</strong> (or newer 47.x) and <strong>Java 17</strong>.</p>
-<p>2. Download <strong><code>skylla-0.2.0-forge-1.20.1.jar</code></strong> below and verify it against the attached <code>.sha256</code>.</p>
+<p>2. Download <strong><code>skylla-0.2.0-forge-1.20.1.jar</code></strong> below.</p>
 <p>3. Place it in <code>mods/</code> on <strong>both client and server</strong>.</p>
 <blockquote><strong>⚠ Breaking:</strong> network protocol is now <code>6</code> (v0.1.x and v0.2.0 cannot cross-connect) because <code>S2CSyncEconomyPacket</code> now carries optional server datapack constellation overrides. Existing profiles, <code>skylla-server.toml</code>, and <code>config/skylla-client.toml</code> upgrade automatically, and new <code>[hud]</code>/<code>[ui]</code> keys are written with defaults on first load.</blockquote>
 <hr>
@@ -1055,18 +1039,17 @@ worldLootEnabled = false
 <ul>
 <li><code>tools/check_static.py</code>: <strong>105 Java classes</strong> checked for JSON syntax, package/import resolution, client-only import leaks, the client <code>SkyllaConfig</code> desync guard, all 345 <code>en_us.json</code> keys and format argument counts, item/chest/loot/GLM schemas, <strong>9 new constellation/category PNG sprites</strong> (IHDR dimensions), pure-headless math isolation, and duplicate <code>@GameTest</code> detection.</li>
 <li>Headless Forge dedicated server: <strong>43/43 automated GameTests</strong> (+10 new tests covering deterministic default tree layout, 36-node coincident collision with 3-cycle/self-loop repair, spatial navigation and culling, camera round-trips/anchored zoom/NaN guards, 30 Hz vs 120 Hz convergence with soft/hard bounds, minimap round-trip and starfield LOD, HUD anchors/scales on 80×60–427×240 windows, coin formatting with <code>Long.MIN_VALUE</code> delta safety, enchanted Sell All confirm expiry/disarm, protocol-6 wire round-trip, and spoiler-safe spotlight filtering).</li>
-<li>The release workflow additionally asserts all new tree/camera/view classes and UI sprites inside the reobfuscated jar before attaching the jar and SHA-256 checksum.</li>
+<li>The release workflow additionally asserts all new tree/camera/view classes and UI sprites inside the reobfuscated jar before attaching the jar.</li>
 <li>Headless CI cannot open an OpenGL window, so an interactive client pass (drag/zoom feel, GUI scale 1–4, modded HUD overlap) and a 2-player SMP smoke test remain recommended before modpack distribution.</li>
 </ul>
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.0</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.2.0</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.2.0-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.2.0-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.1.1"><div class="panel"><p><strong>SKYLLA 0.1.1</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+</ul></div></div><div class="version" id="v0.1.1"><div class="panel"><p><strong>SKYLLA 0.1.1</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
 <p><em>Discover. Collect. Empower. Transcend.</em></p>
 <p>A substantive feature and audit-hardening release: <strong>Sealed Rune Tomes</strong> start dropping in 20 vanilla structure chest tables, an optional <strong>Aegis / Bloodrush status HUD</strong> keeps cooldowns visible in combat, the Rune Menu gains <strong>spoiler-safe search and 5 sort modes</strong>, and a full code, probability, and multiplayer audit closes client-config desyncs, revision persistence, RNG bias, and pet/ally/Armor Stand farming exploits.</p>
 <p><strong>✦ Highlights</strong></p>
@@ -1122,7 +1105,7 @@ worldLootEnabled = false
 <hr>
 <p><strong>Installing &amp; upgrading</strong></p>
 <p>1. Install <strong>Minecraft 1.20.1</strong> with <strong>Minecraft Forge 47.4.27</strong> (or newer 47.x) and <strong>Java 17</strong>.</p>
-<p>2. Download <strong><code>skylla-0.1.1-forge-1.20.1.jar</code></strong> below and verify it against the attached <code>.sha256</code>.</p>
+<p>2. Download <strong><code>skylla-0.1.1-forge-1.20.1.jar</code></strong> below.</p>
 <p>3. Place it in <code>mods/</code> on <strong>both client and server</strong>.</p>
 <blockquote><strong>⚠ Breaking:</strong> network protocol is now <code>5</code> (v0.1.0 and v0.1.1 cannot cross-connect) because v0.1.1 adds the <code>skylla:sealed_rune</code> item, <code>AbilityTuning</code> sync fields, and <code>S2CSyncRuneStatusPacket</code>. Existing profiles upgrade automatically (<code>Revision</code> is now persisted), and new <code>[discovery]</code>/<code>[discovery.tomes]</code> keys plus <code>config/skylla-client.toml</code> are written with defaults.</blockquote>
 <hr>
@@ -1130,18 +1113,17 @@ worldLootEnabled = false
 <ul>
 <li>Static checks (<code>tools/check_static.py</code>): <strong>86 Java classes</strong> plus JSON syntax, PNG IHDR integrity across all textures, package/import resolution, client-only class leak checks, the client <code>SkyllaConfig</code> desync guard, translatable keys and <code>%s</code>/<code>%d</code> argument counts, dynamic rune/category/chest lang keys and icons, registered item model/texture/lang/blacklist checks, GLM manifest resolution, and world-loot rule schema validation.</li>
 <li>Headless Forge dedicated server: <strong>33/33 automated GameTests</strong> (+11 new tests covering Sealed Rune NBT and sale protection, decipher/salvage atomicity and overflow, survival consumption rules, all 20 loot tables verified against the live server <code>LootDataManager</code> with seeded rolls, ArmorStand/pet/team anti-farming, per-rune discovery fallback and single-roll-per-kill, NBT/monotonic <code>revision</code>, <code>AbilityTuning</code> wire round-trip and stat-line order, <code>RuneListFilter</code> spoiler safety and all sort modes, HUD countdown/format/surge math, and <code>nextLongBounded</code> uniformity plus effective cashback odds).</li>
-<li>The release workflow additionally verifies Sealed Rune classes/model/texture, GLM JSONs, and all 5 world-loot rules inside the reobfuscated jar before attaching the jar and SHA-256 checksum.</li>
+<li>The release workflow additionally verifies Sealed Rune classes/model/texture, GLM JSONs, and all 5 world-loot rules inside the reobfuscated jar before attaching the jar.</li>
 <li>Headless CI cannot render an OpenGL window, so interactive visual QA (HUD placement against other mods' hotbar overlays, search typing, narrow-window Sell) and a human 2-player playtest remain recommended before public modpack distribution.</li>
 </ul>
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.1.1</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.1.1</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.1.1-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.1.1-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.1.0"><div class="panel"><p><strong>SKYLLA 0.1.0</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+</ul></div></div><div class="version" id="v0.1.0"><div class="panel"><p><strong>SKYLLA 0.1.0</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
 <p><em>Discover. Collect. Empower. Transcend.</em></p>
 <p>The roster grows from 2 runes to <strong>6 runes across 4 categories</strong>, adding execute/momentum offense in <strong>Fury</strong> and heavy-hit mitigation in <strong>Bulwark</strong> — and hardening multiplayer with dedicated 2-player PvP, economy isolation, and death-persistence tests.</p>
 <p><strong>✦ Highlights</strong></p>
@@ -1194,12 +1176,11 @@ worldLootEnabled = false
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.1.0</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.1.0</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.1.0-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.1.0-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.0.3"><div class="panel"><p><strong>SKYLLA 0.0.3</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+</ul></div></div><div class="version" id="v0.0.3"><div class="panel"><p><strong>SKYLLA 0.0.3</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
 <p><em>Discover. Collect. Empower. Transcend.</em></p>
 <p>The core gameplay loop is complete. Sell spare loot for Runic Coins, buy runes outright in the Rune Store, or test your fate against five tiers of <strong>Rune Chests</strong> — every roll resolved atomically on the server.</p>
 <p><strong>✦ Highlights</strong></p>
@@ -1250,12 +1231,11 @@ worldLootEnabled = false
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.0.3</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.0.3</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.0.3-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.0.3-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.0.2"><div class="panel"><p><strong>SKYLLA 0.0.2</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+</ul></div></div><div class="version" id="v0.0.2"><div class="panel"><p><strong>SKYLLA 0.0.2</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
 <p><em>Discover. Collect. Empower. Transcend.</em></p>
 <p>The Runic Coin loop closes: sell spare loot for coins, then spend them in the Rune Store. Every price, payout, and purchase stays server-authoritative, so singleplayer, SMP, and modpacks all see the same economy.</p>
 <p><strong>✦ Highlights</strong></p>
@@ -1301,12 +1281,11 @@ worldLootEnabled = false
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.0.2</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.0.2</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.0.2-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.0.2-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.0.1"><div class="panel"><p><strong>SKYLLA 0.0.1</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+</ul></div></div><div class="version" id="v0.0.1"><div class="panel"><p><strong>SKYLLA 0.0.1</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
 <p><em>Discover. Collect. Empower. Transcend.</em></p>
 <p>SKYLLA arrives as a vanilla+ rune collection and ability system for <strong>Minecraft 1.20.1 (Forge 47.4.27+, Java 17)</strong>: decipher ancient runes through adventure and combat, collect them in a personal Rune Codex, and let their passive powers fight for you. Everything is server-authoritative and multiplayer-safe from the first build.</p>
 <p><strong>✦ Highlights</strong></p>
@@ -1351,9 +1330,8 @@ worldLootEnabled = false
 <hr>
 <p><strong>Links</strong></p>
 <ul>
-<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.0.1</li>
+<li>GitHub release (jar + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.0.1</li>
 <li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
 <li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
 <li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
-</ul>
-<p>Verify your download with <code>sha256sum -c skylla-0.0.1-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.0.1-forge-1.20.1.jar SHA256</code>.</p></div></div></div></body></html>
+</ul></div></div></div></body></html>

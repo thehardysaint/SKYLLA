@@ -77,7 +77,7 @@ Every family spans **I (Uncommon) → II (Rare) → III (Epic) → IV (Legendary
 ### Upgrading
 
 1. Install **Minecraft 1.20.1** with **Minecraft Forge 47.4.27** (or newer 47.x) and **Java 17**.
-2. Download **`skylla-0.2.1-forge-1.20.1.jar`** below and verify it against the attached `.sha256`.
+2. Download **`skylla-0.2.1-forge-1.20.1.jar`** below.
 3. Place it in `mods/` on **both client and server**.
 
 > **⚠ Breaking:** network protocol is now `7` (v0.2.0 and v0.2.1 cannot cross-connect) because `AbilityTuning` and `S2CSyncRuneStatusPacket` now sync all 120 leveled specs and per-family cooldown totals.

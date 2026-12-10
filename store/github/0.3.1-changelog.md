@@ -87,7 +87,7 @@ Duplicate cashback climbs to **70% / 75% / 80%**, so a maxed account feels compe
 ### Upgrading
 
 1. Fully close Minecraft, then **delete every older SKYLLA jar** from `mods/`.
-2. Install **`skylla-0.3.1-forge-1.20.1.jar`** on **both client and server**, and verify it against the attached `.sha256`.
+2. Install **`skylla-0.3.1-forge-1.20.1.jar`** on **both client and server**.
 3. Requires **Minecraft 1.20.1**, **Forge 47.4.27+**, and **Java 17**. No library mods.
 4. Your `skylla-server.toml` gains the three new `[ascension]` keys automatically; existing values, rune profiles, discovery progress, coins, Resonance, and Attunement Sets carry over untouched.
 

@@ -97,7 +97,7 @@ read path never contends.
 
 Fabric is 73 generated tests plus two hand-written ones: the config reader against a Forge-authored file,
 and the `/skylla` tree actually being registered. Each jar is audited by
-`tools/verify_release_jar.py --loader forge|neoforge|fabric` before upload and gets a `.sha256` alongside it.
+`tools/verify_release_jar.py --loader forge|neoforge|fabric` before upload.
 
 ### Still different on Fabric
 
