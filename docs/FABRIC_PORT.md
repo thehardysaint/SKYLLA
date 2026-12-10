@@ -81,5 +81,22 @@ the case where a loader root duplicated a shared class. Install with
 | Network transport (Fabric) | **done** — one channel per packet, shared codecs |
 | Profile storage (Fabric) | **open** — needs a mixin or a manual per-player store (1.20.1 has no attachment API) |
 | Item/command/GUI registration (Fabric) | **open** |
-| Fabric GameTest harness | **open** — 85 tests must run under `fabric-gametest` |
+| Fabric GameTest harness | **wired, 3 tests** — `fabric-gametest` runs and passes; the 82 gameplay tests are still Forge-only |
+
+### What CI proves today
+
+The Fabric job builds the jar, asserts the jar is genuinely a Fabric mod (metadata, access widener and
+entrypoint present), boots a dedicated server on it, and runs the suite. Run `48513245154`-era:
+`Loading 46 mods` including `skylla`, then `All 3 required tests passed`.
+
+Two bugs that gate uncovered, both of which had shipped silently:
+
+- `src/fabric/resources` was never a resource directory, so **no Fabric jar contained `fabric.mod.json`**.
+  Fabric ignored it entirely; the loader log listed Fabric API and nothing of ours.
+- `remapJar` emitted a bare `skylla-<version>.jar` while Forge and NeoForge emitted loader-qualified names,
+  so the three release jars were not distinguishable and `release.yml` could not find the Fabric one.
+
+The remaining work is gameplay parity, not tooling: profile storage, item/command registration, and porting
+the 82 Forge-harness tests to `fabric-gametest`. Until then this jar is a real, loadable Fabric mod with the
+shared core and a small test suite — **not** a parity release.
 
