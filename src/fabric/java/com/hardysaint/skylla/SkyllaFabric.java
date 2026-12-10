@@ -1,5 +1,6 @@
 package com.hardysaint.skylla;
 
+import com.hardysaint.skylla.command.SkyllaCommand;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.FabricProfileStore;
 import com.hardysaint.skylla.event.FabricCombatHooks;
@@ -41,5 +42,8 @@ public final class SkyllaFabric implements ModInitializer {
         // Server-authoritative gameplay: combat, player lifecycle, and the passive-rune tick.
         FabricCombatHooks.register();
         FabricLifecycleHooks.register();
+        // Same /skylla tree the Forge jar builds; only the registration event differs.
+        net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register(
+                (dispatcher, registry, environment) -> SkyllaCommand.register(dispatcher));
     }
 }

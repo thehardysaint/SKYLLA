@@ -2,12 +2,10 @@ package com.hardysaint.skylla.event;
 
 import com.hardysaint.skylla.rune.ability.DamageContext;
 import com.hardysaint.skylla.rune.ability.RuneCombatContext;
-import com.hardysaint.skylla.rune.ability.RuneCombatContext;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.LivingEntity;
 
 /**
  * Fabric's combat hooks for leveled rune abilities and kill-based discovery.

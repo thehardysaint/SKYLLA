@@ -71,6 +71,9 @@ jobs:
       - name: Run static consistency checks
         run: python3 tools/check_static.py
 
+      - name: Verify Fabric config reads every Forge config key
+        run: python3 tools/check_config_parity.py
+
       - name: Verify store changelog copy is current
         run: |
           python3 tools/sync_release_platforms.py --all

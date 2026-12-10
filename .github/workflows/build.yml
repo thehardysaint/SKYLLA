@@ -40,6 +40,9 @@ jobs:
       - name: Run static consistency checks
         run: python3 tools/check_static.py
 
+      - name: Verify Fabric config reads every Forge config key
+        run: python3 tools/check_config_parity.py
+
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
@@ -238,9 +241,11 @@ jobs:
           ./gradlew runGametest --no-daemon --console=plain -Ploader=fabric \
             2>&1 | tee fabric-gametest.log
           # 73 of the 85 shared gameplay tests run here, generated from the Forge suite by
-          # tools/port_gametests.py. The other 12 assert on a mutated damage amount and stay on Forge
-          # until Fabric can rewrite it; the count only goes up, never down.
-          python3 .github/scripts/verify_gametest_log.py fabric-gametest.log --expected 73
+          # tools/port_gametests.py, plus two hand-written tests in SkyllaFabricConfigTests: the config
+          # reader against a Forge-authored file, and the /skylla tree actually being registered. The
+          # other 12 assert on a mutated damage amount and stay on Forge until Fabric can rewrite it;
+          # the count only goes up, never down.
+          python3 .github/scripts/verify_gametest_log.py fabric-gametest.log --expected 75
 
       - name: Publish Fabric build report
         if: always()

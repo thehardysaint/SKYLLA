@@ -2,6 +2,7 @@ package com.hardysaint.skylla.event;
 
 import com.hardysaint.skylla.rune.RuneCatalog;
 import com.hardysaint.skylla.rune.RuneDefinition;
+import com.hardysaint.skylla.rune.RuneFamily;
 import com.hardysaint.skylla.rune.RuneLoadout;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.config.SkyllaConfig;
@@ -56,7 +57,7 @@ public final class CombatRules {
             if (damage.amount() <= 0.0F) {
                 break;
             }
-            RuneDefinition def = RuneRegistry.get(runeId).orElse(null);
+            RuneDefinition def = RuneRegistry.byId(runeId);
             if (def == null || def.ability() == null || !allowsHitSource(runeId, def.ability(), directHit)) {
                 continue;
             }
@@ -92,7 +93,7 @@ public final class CombatRules {
                 if (damage.amount() <= 0.0F) {
                     break;
                 }
-                RuneDefinition def = RuneRegistry.get(runeId).orElse(null);
+                RuneDefinition def = RuneRegistry.byId(runeId);
                 if (def != null && def.ability() != null) {
                     def.ability().onDamaged(victim, livingSource, damage);
                 }
@@ -116,7 +117,7 @@ public final class CombatRules {
                 .forProfile(profile, SkyllaConfig.requireActivation())
                 .forPhase(RuneLoadout.Phase.KILL);
         for (ResourceLocation runeId : effective) {
-            RuneDefinition def = RuneRegistry.get(runeId).orElse(null);
+            RuneDefinition def = RuneRegistry.byId(runeId);
             if (def == null || def.ability() == null || (!directHit && !def.ability().allowsProjectiles())) {
                 continue;
             }
@@ -199,9 +200,8 @@ public final class CombatRules {
 
     private static boolean allowsHitSource(
             final ResourceLocation runeId, final RuneAbility ability, final boolean directHit) {
-        boolean requiresProjectile = RuneCatalog.familyOfRune(runeId)
-                .map(f -> f.mechanic().requiresProjectile())
-                .orElse(false);
+        RuneFamily family = RuneCatalog.familyOf(runeId);
+        boolean requiresProjectile = family != null && family.mechanic().requiresProjectile();
         if (requiresProjectile) {
             return !directHit;
         }

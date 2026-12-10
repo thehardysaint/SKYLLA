@@ -397,7 +397,16 @@ public final class RuneCatalog {
     }
 
     public static Optional<RuneFamily> familyOfRune(final ResourceLocation runeId) {
-        return Optional.ofNullable(runeId == null ? null : FAMILY_BY_RUNE.get(runeId));
+        return Optional.ofNullable(familyOf(runeId));
+    }
+
+    /**
+     * Same lookup without the {@link Optional}. Used where it runs per rune per hit: RuneLoadout
+     * partitions the effective set into phases on every combat hit and every passive tick, and an
+     * Optional per rune there is pure garbage for a value that is almost always present.
+     */
+    public static RuneFamily familyOf(final ResourceLocation runeId) {
+        return runeId == null ? null : FAMILY_BY_RUNE.get(runeId);
     }
 
     public static Optional<RuneLevelSpec> defaultSpec(final ResourceLocation runeId) {

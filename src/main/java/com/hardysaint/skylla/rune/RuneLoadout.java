@@ -120,7 +120,8 @@ public final class RuneLoadout {
                 return null;
             }
             for (ResourceLocation id : forPhase(phase)) {
-                if (RuneCatalog.familyOfRune(id).map(f -> f.mechanic() == mechanic).orElse(false)) {
+                RuneFamily family = RuneCatalog.familyOf(id);
+                if (family != null && family.mechanic() == mechanic) {
                     return id;
                 }
             }
@@ -210,7 +211,7 @@ public final class RuneLoadout {
             buckets.add(new ArrayList<>(4));
         }
         for (ResourceLocation id : all) {
-            RuneMechanic m = RuneCatalog.familyOfRune(id).map(RuneFamily::mechanic).orElse(null);
+            RuneMechanic m = mechanicOf(id);
             if (m == null) {
                 buckets.get(Phase.OFFENSIVE_HIT.ordinal()).add(id);
                 buckets.get(Phase.DEFENSIVE.ordinal()).add(id);
@@ -291,8 +292,14 @@ public final class RuneLoadout {
         return ns != 0 ? ns : a.getPath().compareTo(b.getPath());
     }
 
+    /** Mechanic of a rune's family, or {@code null}. Allocation-free: this runs per rune per hit. */
+    private static RuneMechanic mechanicOf(final ResourceLocation id) {
+        RuneFamily family = RuneCatalog.familyOf(id);
+        return family == null ? null : family.mechanic();
+    }
+
     private static int rankOf(final int[] table, final ResourceLocation id) {
-        RuneMechanic m = RuneCatalog.familyOfRune(id).map(RuneFamily::mechanic).orElse(null);
+        RuneMechanic m = mechanicOf(id);
         return m == null ? table.length : table[m.ordinal()];
     }
 
@@ -305,9 +312,7 @@ public final class RuneLoadout {
         int knownLimit = phaseOrderSize(phase);
         List<ResourceLocation> out = new ArrayList<>(Math.min(8, effectiveRunes.size()));
         for (ResourceLocation id : effectiveRunes) {
-            RuneMechanic mechanic = RuneCatalog.familyOfRune(id)
-                    .map(RuneFamily::mechanic)
-                    .orElse(null);
+            RuneMechanic mechanic = mechanicOf(id);
             if (mechanic == null) {
                 if (phase != Phase.PASSIVE) {
                     out.add(id);

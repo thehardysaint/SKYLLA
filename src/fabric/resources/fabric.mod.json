@@ -23,7 +23,8 @@
       "com.hardysaint.skylla.client.SkyllaFabricClient"
     ],
     "fabric-gametest": [
-      "com.hardysaint.skylla.gametest.SkyllaFabricGameTests"
+      "com.hardysaint.skylla.gametest.SkyllaFabricGameTests",
+      "com.hardysaint.skylla.gametest.SkyllaFabricConfigTests"
     ]
   },
   "accessWidener": "skylla.accesswidener",
