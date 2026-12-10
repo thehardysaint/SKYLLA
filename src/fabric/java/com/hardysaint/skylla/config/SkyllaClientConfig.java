@@ -34,19 +34,18 @@ public final class SkyllaClientConfig {
 
     static {
         DEFAULTS.put("hud_enabled", true);
-        DEFAULTS.put("hud_offset_x", 0, -2000, 2000);
-        DEFAULTS.put("hud_offset_y", 0, -2000, 2000);
+        DEFAULTS.put("hud_offset_x", 0);
+        DEFAULTS.put("hud_offset_y", 0);
         DEFAULTS.put("hud_anchor", HudLayoutMath.Anchor.BOTTOM_RIGHT);
         DEFAULTS.put("hud_orientation", HudLayoutMath.Orientation.VERTICAL);
-        DEFAULTS.put("hud_scale", 1.0D, HudLayoutMath.MIN_SCALE, HudLayoutMath.MAX_SCALE);
+        DEFAULTS.put("hud_scale", 1.0D);
         DEFAULTS.put("hud_compact", false);
         DEFAULTS.put("hud_show_ready_cooldowns", true);
-        DEFAULTS.put("hud_background_opacity", 88,
-                        HudLayoutMath.MIN_HUD_OPACITY_PERCENT, HudLayoutMath.MAX_HUD_OPACITY_PERCENT);
+        DEFAULTS.put("hud_background_opacity", 88);
         DEFAULTS.put("hud_text_shadow", false);
         DEFAULTS.put("hud_show_timers", true);
         DEFAULTS.put("hud_show_progress", true);
-        DEFAULTS.put("hud_max_chips", 6, HudLayoutMath.MIN_MAX_CHIPS, HudLayoutMath.MAX_MAX_CHIPS);
+        DEFAULTS.put("hud_max_chips", 6);
         DEFAULTS.put("hud_show_surges", true);
         DEFAULTS.put("hud_show_cooldowns", true);
         DEFAULTS.put("hud_show_stances", true);
@@ -58,8 +57,7 @@ public final class SkyllaClientConfig {
         DEFAULTS.put("ui_reduced_motion", false);
         DEFAULTS.put("ui_remember_camera", true);
         DEFAULTS.put("ui_tree_labels", true);
-        DEFAULTS.put("ui_menu_opacity", 96,
-                        HudLayoutMath.MIN_MENU_OPACITY_PERCENT, HudLayoutMath.MAX_MENU_OPACITY_PERCENT);
+        DEFAULTS.put("ui_menu_opacity", 96);
         DEFAULTS.put("ui_transparent_backdrop", false);
         DEFAULTS.put("ui_atmosphere_fx", true);
         DEFAULTS.put("ui_tree_vignette", true);

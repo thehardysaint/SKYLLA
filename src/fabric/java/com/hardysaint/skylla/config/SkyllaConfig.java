@@ -41,7 +41,7 @@ public final class SkyllaConfig {
     static {
         DEFAULTS.put("requireActivation", Boolean.TRUE);
         DEFAULTS.put("autoActivateOnUnlock", Boolean.FALSE);
-        DEFAULTS.put("maxActiveRunes", 1);
+        DEFAULTS.put("maxActiveRunes", -1);
         DEFAULTS.put("showAbilityEffects", Boolean.TRUE);
         DEFAULTS.put("announceUnlocks", Boolean.TRUE);
         DEFAULTS.put("maxTotalDamageReductionPercent", 80.0D);
@@ -65,15 +65,15 @@ public final class SkyllaConfig {
         DEFAULTS.put("tomeMinimumSalvageCoins", 5L);
         DEFAULTS.put("tomeSalvageCoins", 0L);
         DEFAULTS.put("ascensionEnabled", Boolean.TRUE);
-        DEFAULTS.put("ascensionRelicResonanceBase", 0L);
-        DEFAULTS.put("ascensionTranscendentResonanceBase", 0L);
-        DEFAULTS.put("ascensionAscendantResonanceBase", 0L);
-        DEFAULTS.put("ascensionSovereignResonanceBase", 0L);
-        DEFAULTS.put("ascensionEternalResonanceBase", 0L);
-        DEFAULTS.put("ascensionFamilyPriceDivisor", 2L);
-        DEFAULTS.put("ascensionCoinPercentOfPrereq", 25.0D);
-        DEFAULTS.put("ascensionMinCoins", 0L);
-        DEFAULTS.put("ascensionChestResonancePercent", 5.0D);
+        DEFAULTS.put("ascensionRelicResonanceBase", 40);
+        DEFAULTS.put("ascensionTranscendentResonanceBase", 120);
+        DEFAULTS.put("ascensionAscendantResonanceBase", 450);
+        DEFAULTS.put("ascensionSovereignResonanceBase", 1500);
+        DEFAULTS.put("ascensionEternalResonanceBase", 5000);
+        DEFAULTS.put("ascensionFamilyPriceDivisor", 100);
+        DEFAULTS.put("ascensionCoinPercentOfPrereq", 35.0D);
+        DEFAULTS.put("ascensionMinCoins", 1500L);
+        DEFAULTS.put("ascensionChestResonancePercent", 3.0D);
         DEFAULTS.put("sellBlacklist", new ArrayList<>(List.of("skylla:sealed_rune")));
         DEFAULTS.put("sellValueOverrides", new ArrayList<String>());
         DEFAULTS.put("runePriceOverrides", new ArrayList<String>());
@@ -468,15 +468,15 @@ public final class SkyllaConfig {
         }
         return new AscensionRules(
                 bool("ascensionEnabled"),
-                lng("ascensionRelicResonanceBase"),
-                lng("ascensionTranscendentResonanceBase"),
-                lng("ascensionAscendantResonanceBase"),
-                lng("ascensionSovereignResonanceBase"),
-                lng("ascensionEternalResonanceBase"),
-                lng("ascensionFamilyPriceDivisor"),
-                dbl("ascensionCoinPercentOfPrereq"),
+                integer("ascensionRelicResonanceBase"),
+                integer("ascensionTranscendentResonanceBase"),
+                integer("ascensionAscendantResonanceBase"),
+                integer("ascensionSovereignResonanceBase"),
+                integer("ascensionEternalResonanceBase"),
+                integer("ascensionFamilyPriceDivisor"),
+                integer("ascensionCoinPercentOfPrereq"),
                 lng("ascensionMinCoins"),
-                dbl("ascensionChestResonancePercent"));
+                integer("ascensionChestResonancePercent"));
     }
 
     public static boolean ascensionEnabled() {

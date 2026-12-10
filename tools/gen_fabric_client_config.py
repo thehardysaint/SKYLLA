@@ -115,11 +115,10 @@ for kind, generic, name in decls:
     match = re.search(re.escape(name) + r" = builder\b(.*?);\n", spec_body, re.S)
     expect(match is not None, f"spec entry for {name}")
     chain = match.group(1)
-    define = re.search(r"\.define(?:Enum|InRange)?\(\"[^\"]*\",\s*(.+)\)\s*$", chain, re.S)
+    # define(name, default) / defineInRange(name, default, min, max) / defineEnum(name, default)
+    define = re.search(r"\.define(?:Enum|InRange)?\(\"[^\"]*\",\s*([^,()]+(?:\.[A-Za-z_]+)?)", chain, re.S)
     expect(define is not None, f"define() for {name}")
     value = define.group(1).strip()
-    if kind == "EnumValue":
-        value = value.rsplit(",", 1)[-1].strip()  # defineEnum(name, default, ...)
     if kind == "ConfigValue":
         value = "java.util.List.of()"
     defaults[name] = value

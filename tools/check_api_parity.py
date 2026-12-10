@@ -17,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 import pathlib
+import os
 import re
 import sys
 
@@ -66,6 +67,32 @@ def public_statics(path: pathlib.Path) -> set[str]:
     return members
 
 
+def normalise(value: str) -> str:
+    """Compare literals leniently: 40 == 40L == 40, and true == Boolean.TRUE."""
+    value = value.strip().replace("Boolean.TRUE", "true").replace("Boolean.FALSE", "false")
+    value = value.rstrip("LlDdFf")
+    if value.startswith("HudLayoutMath."):
+        value = value.rsplit(".", 1)[-1]
+    return value
+
+
+def spec_defaults(path: pathlib.Path) -> dict[str, str]:
+    """Forge: `define("key", default, ...)`; Fabric: `DEFAULTS.put("key", default)`.
+
+    Returns normalised key -> literal so the two implementations can be compared value by value. This is
+    what catches "the numbers look right but aren't" drift, which a signature-only check cannot see.
+    """
+    text = path.read_text(encoding="utf-8")
+    found: dict[str, list[str]] = {}
+    for match in re.finditer(r'\.define(?:Enum|InRange)?\("([\w]+)",\s*([^,()]+(?:\.[A-Za-z_]+)?)', text):
+        found.setdefault(match.group(1), []).append(match.group(2).strip())
+    for match in re.finditer(r'DEFAULTS\.put\("([\w]+)",\s*([^;]+)\);', text):
+        found.setdefault(match.group(1), []).append(match.group(2).strip())
+    # Forge scopes TOML keys per section, so "enabled"/"scale" repeat. A key that occurs more than
+    # once cannot be paired reliably across the two naming schemes, so only unique keys are compared.
+    return {key: values[0] for key, values in found.items() if len(values) == 1}
+
+
 def main() -> int:
     targets = sys.argv[1:] or PARITY_CLASSES
     failures = 0
@@ -96,6 +123,24 @@ def main() -> int:
             else:
                 print(f"OK   {name}: {loader} implements all {len(reference_api - set())} {reference} members"
                       + (f" (+{len(extra)} fabric-only)" if extra else ""))
+
+        # Compare documented default values, not just member names.
+        ref_defaults = spec_defaults(files[reference])
+        for loader, path in files.items():
+            if loader == reference or not ref_defaults:
+                continue
+            theirs = spec_defaults(path)
+            diffs = [(k, v, theirs.get(k)) for k, v in ref_defaults.items()
+                     if k in theirs and normalise(v) != normalise(theirs[k])]
+            missing = [k for k in ref_defaults if k not in theirs]
+            if diffs:
+                failures += 1
+                print(f"DRIFT {name}: {loader} defaults differ from {reference}")
+                for key, expected, actual in diffs:
+                    print(f"   {key}: {reference}={expected} {loader}={actual}")
+                if missing and os.environ.get("SKYLLA_PARITY_VERBOSE"):
+                    for key in sorted(missing):
+                        print(f"   {key}: not keyed identically on {loader} (scoped TOML section)")
     return 1 if failures else 0
 
 
