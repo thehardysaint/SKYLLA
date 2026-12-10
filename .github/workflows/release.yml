@@ -102,6 +102,20 @@ jobs:
           set -o pipefail
           ./gradlew build --no-daemon --console=plain -Ploader=neoforge 2>&1 | tee neoforge-build.log
 
+      - name: Build Fabric release jar
+        run: |
+          set -o pipefail
+          ./gradlew build --no-daemon --console=plain -Ploader=fabric 2>&1 | tee fabric-build.log
+
+      - name: Run Fabric GameTests on dedicated server
+        run: |
+          set -o pipefail
+          ./gradlew runGametest --no-daemon --console=plain \
+            -Ploader=fabric 2>&1 | tee fabric-gametest.log
+          # 73 of the 85 shared tests; the other 12 assert on a mutated damage amount that Fabric's
+          # read-only pre-damage callback cannot produce (docs/FABRIC_PORT.md).
+          python3 .github/scripts/verify_gametest_log.py fabric-gametest.log --expected 73
+
       - name: Run NeoForge GameTests on dedicated server
         run: |
           set -o pipefail
@@ -134,7 +148,7 @@ jobs:
         run: |
           mkdir -p out
           MC_VERSION=$(grep -E '^minecraft_version=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')
-          for LOADER in forge neoforge; do
+          for LOADER in forge neoforge fabric; do
             JAR="skylla-${{ steps.meta.outputs.version }}-${LOADER}-${MC_VERSION}.jar"
             if [ ! -f "build/libs/$JAR" ]; then
               echo "::error::Expected release jar build/libs/$JAR was not produced"
