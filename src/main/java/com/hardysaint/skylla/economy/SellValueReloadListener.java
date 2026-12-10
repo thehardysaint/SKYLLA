@@ -48,6 +48,13 @@ public final class SellValueReloadListener extends SimpleJsonResourceReloadListe
             final Map<ResourceLocation, JsonElement> resources,
             final ResourceManager resourceManager,
             final ProfilerFiller profiler) {
+        // No sell-value files means "no datapack overrides", not "nothing is sellable". Applying the empty
+        // result would replace the built-in price table with nothing, and every quote would come back
+        // unsellable -- including items the blacklist is supposed to name.
+        if (resources.isEmpty()) {
+            Skylla.LOGGER.info("No SKYLLA sell-value datapack found; keeping the built-in price table");
+            return;
+        }
         Map<ResourceLocation, Long> items = new LinkedHashMap<>();
         Map<ResourceLocation, Long> tags = new LinkedHashMap<>();
         Set<ResourceLocation> blacklistItems = new LinkedHashSet<>();
