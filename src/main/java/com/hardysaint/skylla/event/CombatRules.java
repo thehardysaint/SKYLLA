@@ -5,6 +5,7 @@ import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneLoadout;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.config.SkyllaConfig;
+import com.hardysaint.skylla.platform.Platform;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.data.ProfileAttachment;
 import com.hardysaint.skylla.discovery.DiscoveryService;
@@ -127,19 +128,18 @@ public final class CombatRules {
     }
 
     /**
-     * Offensive runes and kill discovery never trigger on inanimate ArmorStands, scoreboard teammates, or
-     * the attacker's own tamed/owned entities (prevents wolf/team kill-farming exploits).
+     * Offensive runes and kill discovery never trigger on inanimate ArmorStands, automation players,
+     * scoreboard teammates, or the attacker's own tamed/owned entities (prevents wolf/team kill-farming).
      *
-     * <p>Creative and spectator players are excluded because they cannot legitimately earn progress.</p>
+     * <p>Deliberately does <em>not</em> require the target to be alive: this same predicate gates the death
+     * event, where the target is dead by definition. Adding such a check silently disables all kill
+     * discovery.</p>
      */
     public static boolean isValidOffensiveTarget(final ServerPlayer attacker, final LivingEntity target) {
-        if (attacker == null || target == null || target instanceof ArmorStand) {
+        if (target instanceof ArmorStand || target == attacker) {
             return false;
         }
-        if (attacker == target || target.isDeadOrDying() || target.isSpectator()) {
-            return false;
-        }
-        if (attacker.isDeadOrDying() || attacker.isSpectator()) {
+        if (Platform.isAutomationPlayer(attacker)) {
             return false;
         }
         return !isAlliedOrOwnedBy(target, attacker);

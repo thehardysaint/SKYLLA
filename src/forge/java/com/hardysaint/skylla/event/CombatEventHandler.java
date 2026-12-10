@@ -5,7 +5,6 @@ import com.hardysaint.skylla.rune.ability.DamageContext;
 import com.hardysaint.skylla.rune.ability.RuneCombatContext;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -15,10 +14,10 @@ import net.minecraftforge.fml.common.Mod;
 /**
  * Server-authoritative combat hooks for leveled rune abilities and kill-based rune discovery.
  *
- * <p>All the decisions live in the shared {@link CombatRules}; this class only adapts Forge's events and
- * applies the checks that need the event itself (cancellation, and the {@code FakePlayer} exclusion, which
- * is a Forge-only type). Listening at {@link EventPriority#LOWEST} and ignoring cancelled events ensures
- * other mods have finished modifying damage before SKYLLA reacts.</p>
+ * <p>All the decisions live in the shared {@link CombatRules}; this class only adapts Forge's events,
+ * applies the one check that needs the event itself (cancellation), and wraps the damage payload.
+ * Listening at {@link EventPriority#LOWEST} and ignoring cancelled events ensures other mods have finished
+ * modifying damage before SKYLLA reacts.</p>
  *
  * <p>Registered by {@code @Mod.EventBusSubscriber}, so no entry-point wiring is needed.</p>
  */
@@ -38,11 +37,11 @@ public final class CombatEventHandler {
         }
 
         ServerPlayer attacker = CombatRules.resolvePlayerAttacker(event.getSource(), target);
-        if (attacker != null && !isAutomated(attacker) && !attacker.isDeadOrDying() && !attacker.isSpectator()) {
+        if (attacker != null && !attacker.isDeadOrDying() && !attacker.isSpectator()) {
             CombatRules.onDamageDealt(attacker, target, event.getSource(), toDamageContext(event, target));
         }
 
-        if (target instanceof ServerPlayer victim && !isAutomated(victim)) {
+        if (target instanceof ServerPlayer victim) {
             if (event.getSource().getEntity() instanceof LivingEntity livingSource) {
                 CombatRules.onDamageTaken(victim, livingSource, event.getSource(),
                         toDamageContext(event, victim));
@@ -60,15 +59,10 @@ public final class CombatEventHandler {
             return;
         }
         ServerPlayer killer = CombatRules.resolvePlayerAttacker(event.getSource(), target);
-        if (killer == null || isAutomated(killer)) {
+        if (killer == null) {
             return;
         }
         CombatRules.onKill(killer, target, event.getSource());
-    }
-
-    /** Forge's automation player is not a real participant and must never earn rune progress. */
-    private static boolean isAutomated(final ServerPlayer player) {
-        return player instanceof FakePlayer;
     }
 
     /**

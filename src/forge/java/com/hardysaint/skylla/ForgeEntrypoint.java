@@ -46,6 +46,10 @@ public final class ForgeEntrypoint {
         final FMLJavaModLoadingContext modContext = FMLJavaModLoadingContext.get();
         SkyllaConfig.register();
 
+        // Shared code rejects automation players without knowing Forge has a FakePlayer type.
+        com.hardysaint.skylla.platform.Platform.setAutomationTest(
+                player -> player instanceof net.minecraftforge.common.util.FakePlayer);
+
         // Built-in rune & category definitions contain no config reads and are safe to register now.
         SkyllaRunes.bootstrap();
 

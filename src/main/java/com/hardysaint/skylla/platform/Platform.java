@@ -22,6 +22,28 @@ public final class Platform {
         clientSide = value;
     }
 
+    /** Predicate answering "is this an automation player" (Forge's {@code FakePlayer}). */
+    @FunctionalInterface
+    public interface AutomationTest {
+        boolean isAutomation(net.minecraft.world.entity.player.Player player);
+    }
+
+    private static volatile AutomationTest automationTest = player -> false;
+
+    /**
+     * Installed by each loader so shared code can reject non-player automation entities without
+     * referencing a loader-only type. Forge's {@code FakePlayer} is the case that matters: it would
+     * otherwise earn rune progress and kill-discovery credit for machines.
+     */
+    public static void setAutomationTest(final AutomationTest test) {
+        automationTest = test;
+    }
+
+    /** True when {@code player} is a loader automation entity rather than a real participant. */
+    public static boolean isAutomationPlayer(final net.minecraft.world.entity.player.Player player) {
+        return player != null && automationTest.isAutomation(player);
+    }
+
     /**
      * True on a physical client. Defaults to false until a loader installs the real value, which makes
      * the "am I a client" branches take the dedicated-server path during early bootstrap — the safe
