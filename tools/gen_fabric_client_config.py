@@ -253,7 +253,9 @@ out = re.sub(r"    private static void scheduleSave\(\) \{.*?\n    \}\n\n", "", 
 # ------------------------------------------------------------------ 5. imports & cleanup
 out = re.sub(r"import net\.minecraftforge\.[^\n]*\n", "", out)
 out = out.replace("import net.minecraft.resources.ResourceLocation;\n", "")
-out = out.replace("import javax.annotation.Nullable;\n", "")
+if "@Nullable" in out and "import javax.annotation.Nullable;" not in out:
+    first = out.index("\nimport ") + 1
+    out = out[:first] + "import javax.annotation.Nullable;\n" + out[first:]
 out = out.replace(
     " * Local client preferences (HUD placement/scale/opacity/filters &amp; constellation UI transparency,\n"
     " * atmosphere &amp; accessibility). Registered once as {@link ModConfig.Type#CLIENT} in\n"

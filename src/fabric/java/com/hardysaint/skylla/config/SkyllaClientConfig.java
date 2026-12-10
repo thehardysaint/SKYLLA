@@ -1,6 +1,8 @@
 package com.hardysaint.skylla.config;
 
 import com.hardysaint.skylla.client.HudLayoutMath;
+
+import javax.annotation.Nullable;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -9,7 +11,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Map;
-
 
 /**
  * Local client preferences (HUD placement/scale/opacity/filters &amp; constellation UI transparency,
