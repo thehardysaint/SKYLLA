@@ -78,7 +78,7 @@ public final class FabricProfileStore implements ProfileAttachment.Provider {
         Path file = profileFile(id);
         if (file != null && Files.isRegularFile(file)) {
             try {
-                CompoundTag tag = NbtIo.readCompressed(file, NbtAccounter.UNLIMITED);
+                CompoundTag tag = NbtIo.readCompressed(file.toFile(), NbtAccounter.UNLIMITED);
                 profile.loadNBT(tag);
             } catch (IOException | RuntimeException ex) {
                 // A corrupt file must not cost the player their session; start clean and keep the file.
