@@ -65,6 +65,9 @@ public final class ForgeEntrypoint {
         modBus.addListener(this::onConfigChanged);
 
         MinecraftForge.EVENT_BUS.addListener(this::onAddReloadListeners);
+        // The command tree is shared; each loader only supplies the event that hands it a dispatcher.
+        MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.RegisterCommandsEvent event) ->
+                com.hardysaint.skylla.command.SkyllaCommand.register(event.getDispatcher()));
 
         // Double-lambda keeps SkyllaClient (and everything it touches) unloaded on dedicated servers.
         DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> SkyllaClient.init(modBus, ForgePlatform.modContainer(Skylla.MOD_ID)));

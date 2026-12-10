@@ -288,6 +288,26 @@ RELEASES = {
         ],
         rev="HEAD",
     ),
+    "v0.3.5": dict(
+        title="Fabric Parity",
+        # One line per bullet on purpose: the editorial column shares its width with the tier panel
+        # and the footer strip, so a wrapped bullet here lands text on top of the card below it.
+        tagline="Commands · Config · No Lock on the Hit",
+        accent=0x9BE8C0,
+        secondary=0x8AB4FF,
+        era="tree_v031",
+        protocol="9",
+        loaders="FORGE + NEOFORGE + FABRIC 1.20.1",
+        bullets=[
+            "Fabric shipped with no /skylla and never read its config",
+            "One command tree in shared code, two registration seams",
+            "Fabric now applies Forge's sectioned TOML in full",
+            "Two discovery defaults were fractions, not percentages",
+            "Config parity checker fails the build on any drift",
+            "RuneRegistry lookups no longer lock or allocate",
+        ],
+        rev="HEAD",
+    ),
 }
 
 MODERN_TREE_ERAS = ("tree_v021", "tree_v022", "tree_v023", "tree_v030", "tree_v031")
@@ -1869,6 +1889,13 @@ def draw_detail_panel(
             "finally-unwind on Screen & throttled HUD error guard",
             "Includes v0.2.4 caches & depth fix · protocol 7 / schema 2",
         ]),
+        "v0.3.5": ("FABRIC PARITY · 75/75 GAMETESTS", [
+            "/skylla exists on Fabric: one tree, two registrations",
+            "Config applies Forge's [section] tables, not just flat keys",
+            "Two discovery defaults were fractions, not percentages",
+            "Salvage overflowed long at extreme prices; now floorPercent",
+            "Parity checker fails CI on any drift between the two",
+        ]),
         "v0.3.4": ("THIRD LOADER · FORGE + NEOFORGE + FABRIC", [
             "Fabric jar: real port, 73/73 of the shared gameplay suite on a Fabric server",
             "Fabric registers item, config, network, datapacks, profile storage, HUD",
@@ -1935,6 +1962,9 @@ def draw_detail_panel(
     d.text((x0 + 22, y + 16), heading, font=fhead, fill=rgba(mix_rgb(meta["accent"], 0xFFFFFF, 0.4), 255))
     ly = y + 60
     for ln in lines:
+        if d.textlength(ln, font=fbody) > 838 - 42 - 22:
+            raise SystemExit(
+                f"poster for {tag}: footer line is wider than the panel, it will overrun the border: {ln!r}")
         d.polygon([(x0 + 26, ly + 9), (x0 + 31, ly + 14), (x0 + 26, ly + 19), (x0 + 21, ly + 14)],
                   fill=rgba(meta["accent"], 230))
         d.text((x0 + 42, ly), ln, font=fbody, fill=(214, 207, 230, 245))

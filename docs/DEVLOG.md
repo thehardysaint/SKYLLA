@@ -1590,3 +1590,113 @@ silently dismissed, because "it passed the second time" is not a diagnosis.
 - **No data or config migration.**
 - **Fabric gaps, stated:** damage mutation (above), `/skylla` commands, and four tuning values stored but
   not yet read. `docs/FABRIC_PORT.md` tracks them.
+
+### 7. Shipping it: two failures the release job hid
+
+The tag was created on the merged `main` commit and the release job built and tested all three jars before it
+published. Staging then failed twice, and both times the only visible signal was `exit code 1`: a failing
+step's stdout is not part of the published build report, and the job log archive was unreachable.
+
+The first fix was diagnostic, not functional — `set -x` and then `::error::` lines carrying the tail of
+stderr, because annotations *are* readable. With that in place the actual bug was one line away:
+
+> `Missing jar entry: com/hardysaint/skylla/loot/SealedRuneLootModifier.class`
+
+`SealedRuneLootModifier` implements Forge's `GlobalLootModifier`, and its JSON is a Forge data type. It cannot
+exist in the Fabric jar, which rolls the same rules through the shared `RuneLootService`. The verifier
+required it unconditionally, so two of three jars passed and the third failed on its own correctness check.
+
+Recorded because the pattern will recur: a verifier written while there was one loader carries that loader's
+shape. It is worth re-reading every "required" list against what each loader can physically contain.
+
+### Result
+
+`v0.3.4` is published with `skylla-0.3.4-{forge,neoforge,fabric}-1.20.1.jar`, a `.sha256` for each, and the
+three-loader poster. The tag points at the merged `main` commit; the staging fixes above are on top of it and
+came after the release was published, which is exactly the ordering that should be avoided next time — they
+should have been in the tag, and only the missing `::error::` reporting kept them from being.
+
+## v0.3.5 — Fabric parity hotfix
+
+### What 0.3.4 shipped without noticing
+
+Both defects were silent by construction, which is why "all four jobs green" meant less than it looked.
+
+**The Fabric jar had no commands.** The whole `/skylla` tree lived in `src/forge` and was registered from
+Forge's `RegisterCommandsEvent`. Its only Forge-bound members were that event, `@SubscribeEvent` and the
+class annotation — the tree is plain Brigadier over shared code. A command that is never registered throws
+nothing; it just isn't there. The obvious lesson (a missing feature needs a test that asserts its presence,
+not the absence of an error) is cheaper to state than to remember.
+
+**Nothing under a TOML table was read.** Forge writes `[discovery.tomes]` + `worldLootEnabled`; the Fabric
+accessors read `tomeWorldLootEnabled`. The reader kept the section header correctly and stored
+`discovery.tomes.worldLootEnabled`, so the value parsed, was never read, and the server kept its default.
+0.3.4's notes named four affected values. The real number was every sectioned key: `[economy.selling]`,
+`[ascension]` and `[discovery]` too.
+
+### The shape of the fix
+
+One table, `KEY_PATHS`, maps Forge's qualified path to the accessor key in both directions. The reader
+applies it on the way in and `writeDefaultFile` applies it on the way out, so the generated file has Forge's
+sectioned shape and a config can move between loaders. Two defaults were also wrong underneath the mapping
+problem — the discovery fallbacks were fractions (`0.02`/`0.02` → 2%/2%) where the spec holds percentages
+(`0.5`/`4.0`), and duplicate salvage used `price * pct / 100`, which overflows `long` to 0 at extreme prices.
+
+`tools/check_config_parity.py` compares the two files statically. This is the part worth keeping: the first
+version of it read `case "x" -> "y"` aliases and reported a clean pass while reading a different switch
+entirely, and its default-value parser silently dropped multi-line `DEFAULTS.put(...)` calls and then
+reported the list-valued keys as missing. A checker that cannot fail is worse than none, so it now fails
+loudly when it cannot find the table it is supposed to read.
+
+### Both new tests failed on their first run — correctly
+
+The tests were wrong about the tree, not about the code:
+
+- `[families.<family>]`, not `[runes.families.<family>]`. The Forge spec pops `"runes"` before it pushes
+  `"families"`. I had "fixed" the reader to alias a path the spec never writes, on the strength of a test
+  asserting the same wrong thing. The build was green for a while with both halves agreeing on nonsense.
+- `/skylla loadout`, `/skylla coins`, `/skylla chest`, `/skylla tome`, `/skylla sell`, `/skylla value` and
+  `/skylla resonance` hang off the root; only `ascend`, `unlock`, `discover` and `revoke` sit under `rune`.
+  The test asserted `rune loadout`, which has never existed on any loader.
+
+This is the useful part of the story: on Fabric both tests failed on the first CI run, and the failure output
+named the exact wrong assertion. Had they passed, they would have been testing my assumption instead of the
+mod. A test that has never failed has not been read.
+
+### Optimisation
+
+Genuinely requested, so it was scoped to something measurable rather than cosmetic. `RuneRegistry` was
+`synchronized` on the class for every lookup, and lookups run once per rune per combat hit, per kill, and per
+passive tick — every player on the server serialised on one monitor to read a map that is written once at
+bootstrap. It is now copy-on-write behind `volatile` snapshots, `byId()` returns the definition instead of an
+`Optional`, and `all()` returns a list sorted once at registration rather than re-sorted and copied on every
+call. `RuneCatalog.familyOf` and `RuneLoadout.mechanicOf` remove the `Optional` churn the phase partition was
+doing three times per hit.
+
+### Result
+
+`v0.3.5` restores the Fabric jar to being the same mod: same commands, same config file, 75 GameTests on a
+real Fabric server (73 generated + 2 that would have caught this). Forge and NeoForge are unchanged.
+
+### Then the tag run failed twice, on release plumbing only
+
+Both jars built, all four suites passed, and the run died at staging — twice, for reasons that had nothing
+to do with the mod:
+
+1. **`Expected 73 passing GameTests, log reported 75`.** The Fabric count is a literal in `build.yml` *and*
+   in `release.yml`. I bumped one. `tools/gametest_counts.py` now counts `@GameTest` in the three suite
+   files and `check_static.py` fails if either workflow disagrees, naming both numbers.
+2. **`Missing jar entry: SealedRuneLootModifier.class`** in the Fabric jar — the exact 0.3.4 bug, back. The
+   0.3.4 fix had been made on a scratch branch (`relcheck`), the tag was published from it, and the branch
+   was deleted. `main` and the session branch never contained the fix, so the next release reproduced the
+   original failure faithfully. The lesson from 0.3.4 ("re-read every required list per loader") was written
+   into this very file and was still not enough; what would have been enough is a check that fails when the
+   fix is absent. It now asserts *presence* for Forge and *absence* for Fabric, and I verified both
+   directions on synthetic jars before pushing.
+3. **A missing poster.** `render_release_trees.py --out releases/v0.3.5` writes
+   `skylla-v0.3.5-constellation.png`; staging copies `releases/v0.3.5/constellation.png`. Two plausible
+   spellings of the same file, one of which the release job cannot find. `check_static.py` now rejects the
+   stray name in any release directory.
+
+The common shape: each was a fact known in two places with nothing asserting they agreed. That is now three
+small checks rather than three paragraphs of lesson.

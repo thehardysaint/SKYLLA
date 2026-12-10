@@ -35,6 +35,71 @@ public final class SkyllaConfig {
     private static final Logger LOGGER = LoggerFactory.getLogger("skylla");
     private static final String FILE_NAME = "skylla-server.toml";
 
+    /**
+     * Every flat accessor key paired with the section-qualified path Forge writes for it.
+     *
+     * <p>One table drives both directions: {@link #legacy(String)} maps a Forge path to the accessor
+     * key that reads it, and {@link #forgePath(String)} maps back so this class writes a file the
+     * Forge jar can also load. Two hand-kept parallel lists are exactly how the loaders drifted.</p>
+     */
+    private static final List<String[]> KEY_PATHS = List.of(
+            new String[] {"runes.requireActivation", "requireActivation"},
+            new String[] {"runes.autoActivateOnUnlock", "autoActivateOnUnlock"},
+            new String[] {"runes.maxActiveRunes", "maxActiveRunes"},
+            new String[] {"runes.showAbilityEffects", "showAbilityEffects"},
+            new String[] {"runes.announceUnlocks", "announceUnlocks"},
+            new String[] {"runes.maxTotalDamageReductionPercent", "maxTotalDamageReductionPercent"},
+            new String[] {"economy.startingRunicCoins", "startingRunicCoins"},
+            new String[] {"economy.storeEnabled", "storeEnabled"},
+            new String[] {"economy.chestsEnabled", "chestsEnabled"},
+            new String[] {"economy.runePriceOverrides", "runePriceOverrides"},
+            new String[] {"economy.selling.enabled", "sellingEnabled"},
+            new String[] {"economy.selling.payoutMultiplier", "sellPayoutMultiplier"},
+            new String[] {"economy.selling.allowEnchantedItems", "sellAllowEnchanted"},
+            new String[] {"economy.selling.allowDamagedItems", "sellAllowDamaged"},
+            new String[] {"economy.selling.scaleByDurability", "sellScaleByDurability"},
+            new String[] {"economy.selling.allowCreativeSelling", "sellAllowCreative"},
+            new String[] {"economy.selling.blacklist", "sellBlacklist"},
+            new String[] {"economy.selling.itemValueOverrides", "sellValueOverrides"},
+            new String[] {"discovery.entityKillDiscoveryEnabled", "entityKillDiscoveryEnabled"},
+            new String[] {"discovery.advancementDiscoveryEnabled", "advancementDiscoveryEnabled"},
+            new String[] {"discovery.lifestealKillChancePercent", "lifestealKillChancePercent"},
+            new String[] {"discovery.shuraKillChancePercent", "shuraKillChancePercent"},
+            new String[] {"discovery.tomes.worldLootEnabled", "tomeWorldLootEnabled"},
+            new String[] {"discovery.tomes.globalChanceMultiplier", "tomeLootChanceMultiplier"},
+            new String[] {"discovery.tomes.allowDuplicateSalvage", "tomeAllowDuplicateSalvage"},
+            new String[] {"discovery.tomes.salvagePercentOfStorePrice", "tomeSalvagePercentOfStorePrice"},
+            new String[] {"discovery.tomes.minimumSalvageCoins", "tomeMinimumSalvageCoins"},
+            new String[] {"ascension.enabled", "ascensionEnabled"},
+            new String[] {"ascension.relicResonanceBase", "ascensionRelicResonanceBase"},
+            new String[] {"ascension.transcendentResonanceBase", "ascensionTranscendentResonanceBase"},
+            new String[] {"ascension.ascendantResonanceBase", "ascensionAscendantResonanceBase"},
+            new String[] {"ascension.sovereignResonanceBase", "ascensionSovereignResonanceBase"},
+            new String[] {"ascension.eternalResonanceBase", "ascensionEternalResonanceBase"},
+            new String[] {"ascension.familyPriceDivisor", "ascensionFamilyPriceDivisor"},
+            new String[] {"ascension.coinPercentOfPrereq", "ascensionCoinPercentOfPrereq"},
+            new String[] {"ascension.minCoins", "ascensionMinCoins"},
+            new String[] {"ascension.chestResonancePercent", "ascensionChestResonancePercent"});
+
+    private static String legacy(final String forgePath) {
+        for (String[] pair : KEY_PATHS) {
+            if (pair[0].equals(forgePath)) {
+                return pair[1];
+            }
+        }
+        return forgePath;
+    }
+
+    /** The Forge path for an accessor key, or {@code null} for a key Forge does not spell at all. */
+    private static String forgePath(final String key) {
+        for (String[] pair : KEY_PATHS) {
+            if (pair[1].equals(key)) {
+                return pair[0];
+            }
+        }
+        return null;
+    }
+
     /** Defaults mirror the Forge spec's documented defaults. */
     private static final Map<String, Object> DEFAULTS = new LinkedHashMap<>();
 
@@ -57,14 +122,15 @@ public final class SkyllaConfig {
         DEFAULTS.put("sellAllowCreative", Boolean.FALSE);
         DEFAULTS.put("entityKillDiscoveryEnabled", Boolean.TRUE);
         DEFAULTS.put("advancementDiscoveryEnabled", Boolean.TRUE);
-        DEFAULTS.put("lifestealKillDiscoveryChanceFraction", 0.02D);
-        DEFAULTS.put("shuraKillDiscoveryChanceFraction", 0.02D);
+        // Forge exposes these as percentages in TOML (0.5 and 4) and divides by 100. Mirroring the field
+        // name instead of the TOML key meant a 2%/2% fallback: wrong for both runes.
+        DEFAULTS.put("lifestealKillChancePercent", 0.5D);
+        DEFAULTS.put("shuraKillChancePercent", 4.0D);
         DEFAULTS.put("tomeWorldLootEnabled", Boolean.TRUE);
         DEFAULTS.put("tomeLootChanceMultiplier", 1.0D);
         DEFAULTS.put("tomeAllowDuplicateSalvage", Boolean.TRUE);
         DEFAULTS.put("tomeSalvagePercentOfStorePrice", 35);
         DEFAULTS.put("tomeMinimumSalvageCoins", 25L);
-        DEFAULTS.put("tomeSalvageCoins", 0L);
         DEFAULTS.put("ascensionEnabled", Boolean.TRUE);
         DEFAULTS.put("ascensionRelicResonanceBase", 40);
         DEFAULTS.put("ascensionTranscendentResonanceBase", 120);
@@ -90,10 +156,6 @@ public final class SkyllaConfig {
                 "#minecraft:shulker_boxes")));
         DEFAULTS.put("sellValueOverrides", new ArrayList<String>());
         // Discovery / world-loot tuning. Forge spells these with a "world." TOML section; see applySections().
-        DEFAULTS.put("lifestealKillChancePercent", 0.5D);
-        DEFAULTS.put("shuraKillChancePercent", 4.0D);
-        DEFAULTS.put("worldLootEnabled", Boolean.TRUE);
-        DEFAULTS.put("globalChanceMultiplier", 1.0D);
         DEFAULTS.put("runePriceOverrides", new ArrayList<String>());
     }
 
@@ -144,28 +206,49 @@ public final class SkyllaConfig {
     }
 
     private static void writeDefaultFile(final Path file) throws IOException {
-        StringBuilder sb = new StringBuilder("# SKYLLA server configuration (Fabric)\n");
-        sb.append("# Generated on first run. Values mirror the documented defaults.\n\n");
-        DEFAULTS.forEach((key, value) -> {
-            if (value instanceof List<?> list) {
-                sb.append(key).append(" = [");
-                for (int i = 0; i < list.size(); i++) {
-                    if (i > 0) {
-                        sb.append(", ");
-                    }
-                    sb.append('"').append(list.get(i)).append('"');
+        StringBuilder sb = new StringBuilder("# SKYLLA server configuration\n");
+        sb.append("# Generated on first run. Values mirror the documented defaults.\n");
+        sb.append("# Same tables and key names as the Forge/NeoForge build, so a world can be moved\n");
+        sb.append("# between loaders without editing this file.\n");
+        String section = null;
+        for (Map.Entry<String, Object> entry : DEFAULTS.entrySet()) {
+            String path = forgePath(entry.getKey());
+            String where = path == null ? "" : path.substring(0, Math.max(0, path.lastIndexOf('.')));
+            String leaf = path == null ? entry.getKey() : path.substring(path.lastIndexOf('.') + 1);
+            if (!where.equals(section)) {
+                if (section != null) {
+                    sb.append('\n');
                 }
-                sb.append("]\n");
-            } else if (value instanceof Boolean || value instanceof Integer || value instanceof Long) {
-                sb.append(key).append(" = ").append(value).append('\n');
-            } else {
-                sb.append(key).append(" = ").append(value).append('\n');
+                if (!where.isEmpty()) {
+                    sb.append('[').append(where).append("]\n");
+                }
+                section = where;
             }
-        });
+            sb.append(leaf).append(" = ").append(formatValue(entry.getValue())).append('\n');
+        }
         Files.writeString(file, sb.toString());
     }
 
-    /** Minimal TOML reader for the flat key/value file this class writes. */
+    /** TOML literal for a default. A double keeps its decimal point so the reader stays in double space. */
+    private static String formatValue(final Object value) {
+        if (value instanceof List<?> list) {
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < list.size(); i++) {
+                if (i > 0) {
+                    sb.append(", ");
+                }
+                sb.append('"').append(list.get(i)).append('"');
+            }
+            return sb.append(']').toString();
+        }
+        if (value instanceof Double d) {
+            String text = Double.toString(d);
+            return text.contains(".") || text.contains("E") ? text : text + ".0";
+        }
+        return String.valueOf(value);
+    }
+
+    /** Minimal TOML reader for the key/value file this class writes. */
     private static Map<String, Object> readFile(final Path file) throws IOException {
         Map<String, Object> parsed = new HashMap<>();
         String section = "";
@@ -186,13 +269,19 @@ public final class SkyllaConfig {
             if (eq <= 0) {
                 continue;
             }
-            String key = (section.isEmpty() ? "" : section + ".") + line.substring(0, eq).strip();
+            String qualified = (section.isEmpty() ? "" : section + ".") + line.substring(0, eq).strip();
+            String key = legacy(qualified);
             String value = line.substring(eq + 1).strip();
-            Object fallback = DEFAULTS.containsKey(key) ? DEFAULTS.get(key) : DEFAULTS.get(stripSection(key));
+            Object fallback = fallbackFor(key);
             try {
+                // Store under the qualified name as well: families.* and any future nested table are read
+                // by their full path, and only the documented Forge keys have a flat alias.
                 parsed.put(key, parseValue(value, fallback));
+                if (!qualified.equals(key)) {
+                    parsed.put(qualified, parsed.get(key));
+                }
             } catch (RuntimeException ex) {
-                LOGGER.warn("Ignoring malformed config entry {} = {} ({})", key, value, ex.getMessage());
+                LOGGER.warn("Ignoring malformed config entry {} = {} ({})", qualified, value, ex.getMessage());
             }
         }
         return parsed;
@@ -267,13 +356,32 @@ public final class SkyllaConfig {
         return loaded;
     }
 
-    /** Whether a key was actually present in the TOML, so a documented default can differ from "unset". */
+    /** Default used to coerce a hand-edited line: the accessor key first, then its historical alias. */
+    private static Object fallbackFor(final String key) {
+        Object direct = DEFAULTS.get(key);
+        if (direct != null) {
+            return direct;
+        }
+        Object stripped = DEFAULTS.get(stripSection(key));
+        if (stripped != null) {
+            return stripped;
+        }
+        // A legacy (pre-0.3.5) Fabric file wrote the unqualified accessor names; accept those too.
+        for (Map.Entry<String, Object> entry : DEFAULTS.entrySet()) {
+            if (legacy(entry.getKey()).equals(key)) {
+                return entry.getValue();
+            }
+        }
+        return null;
+    }
+
     /** The flat spelling of a qualified key, so lookups keep working for both TOML styles. */
     private static String stripSection(final String key) {
         int dot = key.lastIndexOf('.');
         return dot < 0 ? key : key.substring(dot + 1);
     }
 
+    /** Whether a key was actually present in the TOML, so a documented default can differ from "unset". */
     private static boolean hasKey(final String key) {
         return values.containsKey(key) || DEFAULTS.containsKey(key);
     }
@@ -318,7 +426,11 @@ public final class SkyllaConfig {
             // Per-family toggles and tuning, mirroring the Forge snapshot line for line. Reading only the
             // family defaults here meant every rune was always enabled at 1.0x on Fabric, so the server's
             // family config silently did nothing.
-            String key = "families." + family.id();
+            // Forge pops "runes" before pushing "families", then pushes family.id().getPath() — the BARE
+            // path ("lifesteal"), not the namespaced id ("skylla:lifesteal"). Looking up family.id() here
+            // matched nothing, so every family kept its 1.0x / enabled defaults no matter what the file
+            // said; this is the same bug class as the sectioned keys, one level down.
+            String key = "families." + family.id().getPath();
             boolean famEnabled = !isLoaded || !hasKey(key + ".enabled") || rawBool(key + ".enabled");
             boolean famProj = !isLoaded || !hasKey(key + ".allowProjectiles")
                     ? family.mechanic().defaultAllowProjectiles()
@@ -489,11 +601,11 @@ public final class SkyllaConfig {
     }
 
     public static double lifestealKillDiscoveryChanceFraction() {
-        return clampDouble(dbl("lifestealKillDiscoveryChanceFraction"), 0.0D, 1.0D);
+        return clampDouble(dbl("lifestealKillChancePercent"), 0.0D, 100.0D) / 100.0D;
     }
 
     public static double shuraKillDiscoveryChanceFraction() {
-        return clampDouble(dbl("shuraKillDiscoveryChanceFraction"), 0.0D, 1.0D);
+        return clampDouble(dbl("shuraKillChancePercent"), 0.0D, 100.0D) / 100.0D;
     }
 
     // ------------------------------------------------------------------ Sealed rune tomes
@@ -527,7 +639,16 @@ public final class SkyllaConfig {
         if (percent <= 0) {
             return 0L;
         }
-        return Math.max(tomeMinimumSalvageCoins(), price * percent / 100L);
+        return Math.max(tomeMinimumSalvageCoins(), floorPercent(price, percent));
+    }
+
+    /**
+     * {@code price * percent / 100} without overflowing: {@code Long.MAX_VALUE * 50} wraps negative on
+     * the obvious form, which paid out 0 instead of half (or a bogus negative) for extreme store prices.
+     */
+    private static long floorPercent(final long price, final int percent) {
+        int clamped = Math.max(0, Math.min(100, percent));
+        return (price / 100L) * clamped + ((price % 100L) * clamped) / 100L;
     }
 
     // ------------------------------------------------------------------ Ascension

@@ -1,6 +1,5 @@
 package com.hardysaint.skylla.command;
 
-import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.chest.ChestOpenResult;
 import com.hardysaint.skylla.chest.ChestOutcome;
 import com.hardysaint.skylla.chest.ChestService;
@@ -38,9 +37,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import net.minecraftforge.event.RegisterCommandsEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
 
 import java.util.Locale;
 
@@ -54,7 +50,6 @@ import java.util.Locale;
  *   <li>{@code /skylla coins get|give|take|set ...} — balance tools (mutations require permission 2)</li>
  * </ul>
  */
-@Mod.EventBusSubscriber(modid = Skylla.MOD_ID, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class SkyllaCommand {
     private static final SuggestionProvider<CommandSourceStack> SUGGEST_VISIBLE_RUNES = (ctx, builder) -> {
         ServerPlayer viewer = ctx.getSource().getPlayer();
@@ -92,11 +87,12 @@ public final class SkyllaCommand {
     private SkyllaCommand() {
     }
 
-    @SubscribeEvent
-    public static void onRegisterCommands(final RegisterCommandsEvent event) {
-        register(event.getDispatcher());
-    }
-
+    /**
+     * Registers the whole {@code /skylla} tree on this dispatcher.
+     *
+     * <p>Loader-neutral: Forge passes the dispatcher from {@code RegisterCommandsEvent}, Fabric from
+     * {@code CommandRegistrationCallback}. The tree itself is vanilla Brigadier, so there is one copy.</p>
+     */
     public static void register(final CommandDispatcher<CommandSourceStack> dispatcher) {
         var root = Commands.literal("skylla")
                 .executes(ctx -> showProfile(ctx, ctx.getSource().getPlayerOrException()));

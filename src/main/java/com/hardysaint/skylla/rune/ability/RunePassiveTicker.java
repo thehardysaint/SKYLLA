@@ -76,7 +76,7 @@ public final class RunePassiveTicker {
 
         ResourceLocation colossusId = null;
         for (ResourceLocation id : loadout.forPhase(RuneLoadout.Phase.PASSIVE)) {
-            RuneDefinition def = RuneRegistry.get(id).orElse(null);
+            RuneDefinition def = RuneRegistry.byId(id);
             if (def == null || !(def.ability() instanceof LeveledRuneAbility ability)) {
                 continue;
             }
