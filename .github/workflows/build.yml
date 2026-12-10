@@ -237,9 +237,10 @@ jobs:
           set -o pipefail
           ./gradlew runGametest --no-daemon --console=plain -Ploader=fabric \
             2>&1 | tee fabric-gametest.log
-          # 3 today: the port's bootstrap tests. The full 85-gameplay suite still runs on Forge only
-          # (src/test/java); this number rises as the Fabric suite is built out in src/fabricTest/java.
-          python3 .github/scripts/verify_gametest_log.py fabric-gametest.log --expected 3
+          # 73 of the 85 shared gameplay tests run here, generated from the Forge suite by
+          # tools/port_gametests.py. The other 12 assert on a mutated damage amount and stay on Forge
+          # until Fabric can rewrite it; the count only goes up, never down.
+          python3 .github/scripts/verify_gametest_log.py fabric-gametest.log --expected 73
 
       - name: Publish Fabric build report
         if: always()

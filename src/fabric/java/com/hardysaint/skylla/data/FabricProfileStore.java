@@ -51,9 +51,19 @@ public final class FabricProfileStore implements ProfileAttachment.Provider {
         ProfileAttachment.install(new FabricProfileStore());
     }
 
+    /**
+     * The player's profile, created on first use.
+     *
+     * <p>Forge's capability is attached to every {@code Player} at construction, including ones that never
+     * log in (GameTest players, for instance). Lazy creation here gives the same answer: any player the
+     * server can see has a profile, whether or not a join event ever fired for them.</p>
+     */
     @Override
     public Optional<PlayerRuneProfile> get(final Player player) {
-        return player == null ? Optional.empty() : Optional.ofNullable(LOADED.get(player.getUUID()));
+        if (player == null) {
+            return Optional.empty();
+        }
+        return Optional.of(LOADED.computeIfAbsent(player.getUUID(), id -> new PlayerRuneProfile()));
     }
 
     /** Points the store at the running server's world directory. Safe to call on every server start. */
