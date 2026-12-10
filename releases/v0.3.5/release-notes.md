@@ -32,11 +32,12 @@ from Fabric's `CommandRegistrationCallback`. Same tree, one copy, both loaders:
 ```
 /skylla                       profile & balance summary
 /skylla profile [player]
-/skylla rune list|info|activate|deactivate|toggle|unlock|discover|revoke
-/skylla rune loadout save|apply|clear
-/skylla coins get|give|take|set        (mutations require permission 2)
-/skylla chest open|buy
-/skylla ascend|resonance|tome|sell|value ...
+/skylla rune list|info|activate|deactivate|toggle|buy
+/skylla rune unlock|discover|revoke|ascend <rune> [player]   (permission 2)
+/skylla loadout save|apply|clear <slot>
+/skylla coins get|give|take|set ...   (mutations require permission 2)
+/skylla chest open|buy · tome ... · sell · value
+/skylla resonance ...
 ```
 
 A command that was never registered produces no error at load time, which is exactly why this shipped. The

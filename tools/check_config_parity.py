@@ -243,14 +243,36 @@ def main() -> int:
         problems.append(f"DEAD DEFAULT    {key}: no Forge key maps to it and no accessor reads it")
 
     if not family_template:
-        problems.append("FAMILIES       no [families.*] keys found on the Forge side")
+        problems.append("FAMILIES        no [families.*] keys found on the Forge side")
     else:
         expected_leaves = {"enabled", "powerMultiplier", "cooldownMultiplier", "allowProjectiles"}
         seen_leaves = {k.rsplit(".", 1)[-1] for k in family_template}
         if seen_leaves != expected_leaves:
             problems.append(
-                f"FAMILIES       Forge family tables define {sorted(seen_leaves)}, "
+                f"FAMILIES        Forge family tables define {sorted(seen_leaves)}, "
                 f"the reader looks up {sorted(expected_leaves)}")
+
+        # The table name itself is the trap: Forge pushes family.id().getPath() (bare, "lifesteal")
+        # while the accessors hold a ResourceLocation whose toString() is "skylla:lifesteal". A reader
+        # built from family.id() therefore looks up [families.skylla:lifesteal], matches nothing, and
+        # silently keeps every family default. Assert the namespace never reaches the config path.
+        forge_family_push = [m for m in FAMILY_PUSH_RE.finditer(strip_java_comments(FORGE.read_text()))]
+        if not forge_family_push:
+            problems.append("FAMILIES        could not find the per-family push in the Forge spec")
+        fabric_text = strip_java_comments(FABRIC.read_text())
+        # Only the config-key construction matters: "families." + family.id() builds
+        # "families.skylla:lifesteal". Elsewhere family.id() is a legitimate map/rune key. The negative
+        # lookahead matters because the correct form starts with the incorrect one as a substring.
+        if re.search(r'"families\."\s*\+\s*family\.id\(\)(?!\.getPath\(\))', fabric_text):
+            problems.append(
+                "FAMILIES        the Fabric reader builds a family key from family.id(), which "
+                "stringifies as \"skylla:lifesteal\"; Forge writes the bare path \"lifesteal\""
+            )
+        if 'family.id().getPath()' not in fabric_text:
+            problems.append(
+                "FAMILIES        the Fabric reader never calls family.id().getPath(); the per-family "
+                "tables are keyed by the bare path and would not be found"
+            )
 
     for problem in problems:
         print(problem)

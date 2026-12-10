@@ -426,9 +426,11 @@ public final class SkyllaConfig {
             // Per-family toggles and tuning, mirroring the Forge snapshot line for line. Reading only the
             // family defaults here meant every rune was always enabled at 1.0x on Fabric, so the server's
             // family config silently did nothing.
-            // Forge pops "runes" before pushing "families", so the file spells these
-            // [families.<family>] — the same path the reader stores, hence no alias needed.
-            String key = "families." + family.id();
+            // Forge pops "runes" before pushing "families", then pushes family.id().getPath() — the BARE
+            // path ("lifesteal"), not the namespaced id ("skylla:lifesteal"). Looking up family.id() here
+            // matched nothing, so every family kept its 1.0x / enabled defaults no matter what the file
+            // said; this is the same bug class as the sectioned keys, one level down.
+            String key = "families." + family.id().getPath();
             boolean famEnabled = !isLoaded || !hasKey(key + ".enabled") || rawBool(key + ".enabled");
             boolean famProj = !isLoaded || !hasKey(key + ".allowProjectiles")
                     ? family.mechanic().defaultAllowProjectiles()

@@ -1615,3 +1615,65 @@ shape. It is worth re-reading every "required" list against what each loader can
 three-loader poster. The tag points at the merged `main` commit; the staging fixes above are on top of it and
 came after the release was published, which is exactly the ordering that should be avoided next time — they
 should have been in the tag, and only the missing `::error::` reporting kept them from being.
+
+## v0.3.5 — Fabric parity hotfix
+
+### What 0.3.4 shipped without noticing
+
+Both defects were silent by construction, which is why "all four jobs green" meant less than it looked.
+
+**The Fabric jar had no commands.** The whole `/skylla` tree lived in `src/forge` and was registered from
+Forge's `RegisterCommandsEvent`. Its only Forge-bound members were that event, `@SubscribeEvent` and the
+class annotation — the tree is plain Brigadier over shared code. A command that is never registered throws
+nothing; it just isn't there. The obvious lesson (a missing feature needs a test that asserts its presence,
+not the absence of an error) is cheaper to state than to remember.
+
+**Nothing under a TOML table was read.** Forge writes `[discovery.tomes]` + `worldLootEnabled`; the Fabric
+accessors read `tomeWorldLootEnabled`. The reader kept the section header correctly and stored
+`discovery.tomes.worldLootEnabled`, so the value parsed, was never read, and the server kept its default.
+0.3.4's notes named four affected values. The real number was every sectioned key: `[economy.selling]`,
+`[ascension]` and `[discovery]` too.
+
+### The shape of the fix
+
+One table, `KEY_PATHS`, maps Forge's qualified path to the accessor key in both directions. The reader
+applies it on the way in and `writeDefaultFile` applies it on the way out, so the generated file has Forge's
+sectioned shape and a config can move between loaders. Two defaults were also wrong underneath the mapping
+problem — the discovery fallbacks were fractions (`0.02`/`0.02` → 2%/2%) where the spec holds percentages
+(`0.5`/`4.0`), and duplicate salvage used `price * pct / 100`, which overflows `long` to 0 at extreme prices.
+
+`tools/check_config_parity.py` compares the two files statically. This is the part worth keeping: the first
+version of it read `case "x" -> "y"` aliases and reported a clean pass while reading a different switch
+entirely, and its default-value parser silently dropped multi-line `DEFAULTS.put(...)` calls and then
+reported the list-valued keys as missing. A checker that cannot fail is worse than none, so it now fails
+loudly when it cannot find the table it is supposed to read.
+
+### Both new tests failed on their first run — correctly
+
+The tests were wrong about the tree, not about the code:
+
+- `[families.<family>]`, not `[runes.families.<family>]`. The Forge spec pops `"runes"` before it pushes
+  `"families"`. I had "fixed" the reader to alias a path the spec never writes, on the strength of a test
+  asserting the same wrong thing. The build was green for a while with both halves agreeing on nonsense.
+- `/skylla loadout`, `/skylla coins`, `/skylla chest`, `/skylla tome`, `/skylla sell`, `/skylla value` and
+  `/skylla resonance` hang off the root; only `ascend`, `unlock`, `discover` and `revoke` sit under `rune`.
+  The test asserted `rune loadout`, which has never existed on any loader.
+
+This is the useful part of the story: on Fabric both tests failed on the first CI run, and the failure output
+named the exact wrong assertion. Had they passed, they would have been testing my assumption instead of the
+mod. A test that has never failed has not been read.
+
+### Optimisation
+
+Genuinely requested, so it was scoped to something measurable rather than cosmetic. `RuneRegistry` was
+`synchronized` on the class for every lookup, and lookups run once per rune per combat hit, per kill, and per
+passive tick — every player on the server serialised on one monitor to read a map that is written once at
+bootstrap. It is now copy-on-write behind `volatile` snapshots, `byId()` returns the definition instead of an
+`Optional`, and `all()` returns a list sorted once at registration rather than re-sorted and copied on every
+call. `RuneCatalog.familyOf` and `RuneLoadout.mechanicOf` remove the `Optional` churn the phase partition was
+doing three times per hit.
+
+### Result
+
+`v0.3.5` restores the Fabric jar to being the same mod: same commands, same config file, 75 GameTests on a
+real Fabric server (73 generated + 2 that would have caught this). Forge and NeoForge are unchanged.

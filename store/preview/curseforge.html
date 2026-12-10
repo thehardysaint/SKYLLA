@@ -38,7 +38,126 @@ strong { color: #f4f6ff; }
 .version > summary { cursor: pointer; font-size: 15px; color: #cdd6f4; padding: 12px 0; }
 .version > summary::marker { color: #4a5680; }
 .meta { color: #6f7a96; font-size: 12px; }
-</style></head><body><header class="bar"><b>SKYLLA</b><span>store copy preview · curseforge</span><nav><a href="curseforge.html" class="on">CurseForge</a><a href="modrinth.html">Modrinth</a><a href="https://github.com/thehardysaint/SKYLLA/releases">GitHub</a></nav></header><div class="wrap"><div class="panel"><h1>SKYLLA — curseforge changelogs</h1><p class="meta">Rendered from <code>store/curseforge/&lt;version&gt;-changelog.md</code>. Copy the Markdown, not this page.</p></div><div class="chips"><a href="#v0.3.4">0.3.4</a><a href="#v0.3.3">0.3.3</a><a href="#v0.3.2">0.3.2</a><a href="#v0.3.1">0.3.1</a><a href="#v0.3.0">0.3.0</a><a href="#v0.2.5">0.2.5</a><a href="#v0.2.4">0.2.4</a><a href="#v0.2.3">0.2.3</a><a href="#v0.2.2">0.2.2</a><a href="#v0.2.1">0.2.1</a><a href="#v0.2.0">0.2.0</a><a href="#v0.1.1">0.1.1</a><a href="#v0.1.0">0.1.0</a><a href="#v0.0.3">0.0.3</a><a href="#v0.0.2">0.0.2</a><a href="#v0.0.1">0.0.1</a></div><div class="version" id="v0.3.4"><div class="panel"><p><strong>SKYLLA 0.3.4</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+</style></head><body><header class="bar"><b>SKYLLA</b><span>store copy preview · curseforge</span><nav><a href="curseforge.html" class="on">CurseForge</a><a href="modrinth.html">Modrinth</a><a href="https://github.com/thehardysaint/SKYLLA/releases">GitHub</a></nav></header><div class="wrap"><div class="panel"><h1>SKYLLA — curseforge changelogs</h1><p class="meta">Rendered from <code>store/curseforge/&lt;version&gt;-changelog.md</code>. Copy the Markdown, not this page.</p></div><div class="chips"><a href="#v0.3.5">0.3.5</a><a href="#v0.3.4">0.3.4</a><a href="#v0.3.3">0.3.3</a><a href="#v0.3.2">0.3.2</a><a href="#v0.3.1">0.3.1</a><a href="#v0.3.0">0.3.0</a><a href="#v0.2.5">0.2.5</a><a href="#v0.2.4">0.2.4</a><a href="#v0.2.3">0.2.3</a><a href="#v0.2.2">0.2.2</a><a href="#v0.2.1">0.2.1</a><a href="#v0.2.0">0.2.0</a><a href="#v0.1.1">0.1.1</a><a href="#v0.1.0">0.1.0</a><a href="#v0.0.3">0.0.3</a><a href="#v0.0.2">0.0.2</a><a href="#v0.0.1">0.0.1</a></div><div class="version" id="v0.3.5"><div class="panel"><p><strong>SKYLLA 0.3.5</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+<p><strong>A hotfix for the Fabric jar: it was not running the mod it claimed to.</strong> Two defects, both silent, both</p>
+<p>released in 0.3.4. Commands did not exist on Fabric, and every config value written under a TOML table was</p>
+<p>parsed and then thrown away, so a Fabric server ran on defaults no matter what its config said. Both are</p>
+<p>fixed, both now have a test that fails if they come back, and the per-hit path lost a lock while we were</p>
+<p>in there.</p>
+<p>Forge and NeoForge behaviour is unchanged. Nothing here changes gameplay on any loader.</p>
+<p><strong>✦ Downloads</strong></p>
+<ul>
+<li><strong>Forge</strong> — File: <code>skylla-0.3.5-forge-1.20.1.jar</code> · Declared target: <code>[47,)</code> — every 1.20.1 Forge build · Built against: 47.4.29</li>
+<li><strong>NeoForge</strong> — File: <code>skylla-0.3.5-neoforge-1.20.1.jar</code> · Declared target: <code>[47.1,47.2)</code> — NeoForge 1.20.1 only · Built against: 47.1.106</li>
+<li><strong>Fabric</strong> — File: <code>skylla-0.3.5-fabric-1.20.1.jar</code> · Declared target: Minecraft <code>~1.20.1</code> · Built against: Fabric Loader 0.16.14, Fabric API 0.92.3</li>
+</ul>
+<p>Install <strong>one</strong> jar. They are not interchangeable, and putting more than one in <code>mods/</code> is not supported.</p>
+<hr>
+<p><strong>✦ <code>/skylla</code> did not exist on Fabric</strong></p>
+<p>The 690-line command tree lived in <code>src/forge</code> and was registered from Forge's <code>RegisterCommandsEvent</code>. Its</p>
+<p>only Forge-bound members were that event, <code>@SubscribeEvent</code> and the class annotation — the tree itself is</p>
+<p>plain Brigadier over shared code. On Fabric the mod simply had no commands.</p>
+<p>It now lives in <code>src/main/java</code> as a plain <code>register(CommandDispatcher)</code>, called from Forge's event bus and</p>
+<p>from Fabric's <code>CommandRegistrationCallback</code>. Same tree, one copy, both loaders:</p>
+<pre><code>
+/skylla                       profile &amp; balance summary
+/skylla profile [player]
+/skylla rune list|info|activate|deactivate|toggle|buy
+/skylla rune unlock|discover|revoke|ascend &lt;rune&gt; [player]   (permission 2)
+/skylla loadout save|apply|clear &lt;slot&gt;
+/skylla coins get|give|take|set ...   (mutations require permission 2)
+/skylla chest open|buy · tome ... · sell · value
+/skylla resonance ...
+</code></pre>
+<p>A command that was never registered produces no error at load time, which is exactly why this shipped. The</p>
+<p>Fabric job now asserts, on a live server, that <code>/skylla</code> and its subcommands reached the dispatcher the</p>
+<p>server actually serves from.</p>
+<hr>
+<p><strong>✦ The Fabric config read nothing under a table</strong></p>
+<p>Both loaders use <code>skylla-server.toml</code>, but they described it differently. Forge's spec writes nested</p>
+<p>tables:</p>
+<pre><code>
+[discovery.tomes]
+worldLootEnabled = false
+</code></pre>
+<p>The Fabric accessors read flat keys (<code>tomeWorldLootEnabled</code>). The reader recorded the section header and</p>
+<p>stored <code>discovery.tomes.worldLootEnabled</code>, so the line parsed cleanly, was never read, and the server kept</p>
+<p>its default. <strong>Every sectioned key behaved this way</strong> — not only the four tuning values named in the 0.3.4</p>
+<p>notes, but <code>[economy.selling]</code>, <code>[ascension]</code> and <code>[discovery]</code> as well.</p>
+<ul>
+<li>One <code>KEY_PATHS</code> table now maps Forge's qualified path to the accessor key in both directions. The reader</li>
+</ul>
+<p>applies it, and the generated file is written in Forge's sectioned shape, so a config moves between</p>
+<p>loaders unchanged.</p>
+<ul>
+<li>Two defaults were wrong on top of that: <code>lifestealKillChancePercent</code> defaulted to <code>0.02</code> and was read as</li>
+</ul>
+<p>a fraction, while Forge's spec holds <code>0.5</code> as a <strong>percentage</strong> (0.5%). <code>shuraKillChancePercent</code> was</p>
+<p><code>0.02</code> where Forge has <code>4.0</code> (4%). Both now match the spec and divide by 100.</p>
+<ul>
+<li>Duplicate salvage used <code>price * percent / 100</code>, which overflows <code>long</code> to a negative product near</li>
+</ul>
+<p><code>Long.MAX_VALUE</code>; Fabric now uses Forge's overflow-safe <code>floorPercent</code>.</p>
+<p><code>tools/check_config_parity.py</code> runs in CI and fails the build on a Forge key with no Fabric route, a mapped</p>
+<p>pair whose defaults disagree, an accessor reading a key with no default, or a default nothing can reach. A</p>
+<p>new GameTest stages a real Forge-shaped file on a live Fabric server and asserts the values arrive.</p>
+<hr>
+<p><strong>✦ Optimisation on the per-hit path</strong></p>
+<p>Lookups were taking a class-level lock, and combat runs them once per rune per hit:</p>
+<ul>
+<li><code>RuneRegistry</code> is copy-on-write behind a <code>volatile</code> snapshot — Before: every lookup took a monitor that all players shared</li>
+<li><code>RuneRegistry.byId</code> returns the definition directly — Before: an <code>Optional</code> allocated per rune per combat, kill and passive loop</li>
+<li><code>all()</code> returns a pre-sorted view — Before: re-sorted 360 entries and copied the list on every call</li>
+<li><code>RuneCatalog.familyOf</code>, <code>RuneLoadout.mechanicOf</code> — Before: <code>Optional</code> per rune, three times per hit, in the phase partition</li>
+</ul>
+<p>Registration happens once at bootstrap, so the copy-on-write cost is paid where it does not matter and the</p>
+<p>read path never contends.</p>
+<hr>
+<p><strong>✦ What is verified, and how</strong></p>
+<ul>
+<li><code>Build &amp; GameTest (Forge 1.20.1)</code> — What it proves: 85/85 on Forge 47.4.29</li>
+<li><code>Compat · oldest 1.20.1 Forge (47.0.0)</code> — What it proves: 85/85 on the oldest supported Forge build</li>
+<li><code>NeoForge 1.20.1 (47.1.106)</code> — What it proves: 85/85 on a real NeoForge server</li>
+<li><code>Fabric 1.20.1</code> — What it proves: 75/75 on a real Fabric server, after asserting the jar is a real Fabric mod</li>
+</ul>
+<p>Fabric is 73 generated tests plus two hand-written ones: the config reader against a Forge-authored file,</p>
+<p>and the <code>/skylla</code> tree actually being registered. Each jar is audited by</p>
+<p><code>tools/verify_release_jar.py --loader forge|neoforge|fabric</code> before upload and gets a <code>.sha256</code> alongside it.</p>
+<hr>
+<p><strong>✦ Still different on Fabric</strong></p>
+<p>Forge hands SKYLLA a damage event it can rewrite, so a rune that amplifies or mitigates changes the hit</p>
+<p>before it lands. Fabric's pre-damage callback receives the amount <strong>by value</strong>, so the port applies the</p>
+<p>difference as follow-up damage on the next tick — suppressed so it cannot re-trigger runes, clamped so</p>
+<p>mitigation never becomes extra damage — but knockback and invulnerability frames are not identical to</p>
+<p>Forge's single mutated hit. Closing that needs a <code>LivingEntity</code> mixin, which this release does not add. The</p>
+<p>12 tests that do not run on Fabric assert on exactly that mutation and stay on Forge rather than being</p>
+<p>rewritten into tests that cannot fail. Detail: <a href="docs/FABRIC_PORT.md"><code>docs/FABRIC_PORT.md</code></a>.</p>
+<hr>
+<p><strong>✦ Upgrade notes</strong></p>
+<ul>
+<li><strong>Nothing changes in play on Forge or NeoForge.</strong> Same 360 runes, 373 tree nodes, 85 GameTests.</li>
+<li><strong>Fabric now reads your config.</strong> If you worked around the old behaviour by editing defaults, check</li>
+</ul>
+<p><code>config/skylla-server.toml</code> — the values you set are applied now. The file is rewritten in Forge's</p>
+<p>sectioned shape on first start; your existing flat keys are still accepted.</p>
+<ul>
+<li><strong>Fabric now has commands.</strong> Permission level 2 for anything that mutates balances or discovery.</li>
+<li><strong>Network protocol stays <code>9</code>.</strong> Forge and NeoForge 0.3.4 and 0.3.5 interoperate. A Forge client against a</li>
+</ul>
+<p>Fabric server is still not a supported pairing.</p>
+<ul>
+<li><strong>Configs and saves carry over.</strong> Profile schema <code>3</code>, sealed rune schema <code>2</code>. Delete the old jar first:</li>
+</ul>
+<p>install exactly one jar for your loader.</p>
+<hr>
+<p><strong>Links</strong></p>
+<ul>
+<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.5</li>
+<li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
+<li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
+<li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
+</ul>
+<p>Verify your download with <code>sha256sum -c skylla-0.3.5-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.3.5-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.3.4"><div class="panel"><p><strong>SKYLLA 0.3.4</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
 <p><strong>SKYLLA now ships three jars: Forge, NeoForge and Fabric.</strong> Each is built, booted on a real dedicated</p>
 <p>server and tested in its own CI job before it is published. Fabric is a genuine port, not a repackaged</p>
 <p>Forge jar.</p>
