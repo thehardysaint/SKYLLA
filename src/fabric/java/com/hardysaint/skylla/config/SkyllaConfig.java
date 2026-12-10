@@ -50,7 +50,8 @@ public final class SkyllaConfig {
         DEFAULTS.put("chestsEnabled", Boolean.TRUE);
         DEFAULTS.put("sellingEnabled", Boolean.TRUE);
         DEFAULTS.put("sellPayoutMultiplier", 1.0D);
-        DEFAULTS.put("sellAllowEnchanted", Boolean.TRUE);
+        // False by default: enchanted gear must not be sellable by accident (matches the Forge spec).
+        DEFAULTS.put("sellAllowEnchanted", Boolean.FALSE);
         DEFAULTS.put("sellAllowDamaged", Boolean.TRUE);
         DEFAULTS.put("sellScaleByDurability", Boolean.TRUE);
         DEFAULTS.put("sellAllowCreative", Boolean.FALSE);
@@ -88,6 +89,11 @@ public final class SkyllaConfig {
                 "skylla:sealed_rune",
                 "#minecraft:shulker_boxes")));
         DEFAULTS.put("sellValueOverrides", new ArrayList<String>());
+        // Discovery / world-loot tuning. Forge spells these with a "world." TOML section; see applySections().
+        DEFAULTS.put("lifestealKillChancePercent", 0.5D);
+        DEFAULTS.put("shuraKillChancePercent", 4.0D);
+        DEFAULTS.put("worldLootEnabled", Boolean.TRUE);
+        DEFAULTS.put("globalChanceMultiplier", 1.0D);
         DEFAULTS.put("runePriceOverrides", new ArrayList<String>());
     }
 
@@ -162,18 +168,27 @@ public final class SkyllaConfig {
     /** Minimal TOML reader for the flat key/value file this class writes. */
     private static Map<String, Object> readFile(final Path file) throws IOException {
         Map<String, Object> parsed = new HashMap<>();
+        String section = "";
         for (String raw : Files.readAllLines(file)) {
             String line = raw.strip();
-            if (line.isEmpty() || line.startsWith("#") || line.startsWith("[")) {
+            if (line.isEmpty() || line.startsWith("#")) {
+                continue;
+            }
+            if (line.startsWith("[")) {
+                // Forge writes one TOML section per rune family ("[families.lifesteal]"). Dropping the
+                // header made every family's "enabled" collapse onto one key, so per-family tuning could
+                // never be read. Keep it and qualify the keys beneath it.
+                int end = line.indexOf(']');
+                section = end > 1 ? line.substring(1, end).strip() : "";
                 continue;
             }
             int eq = line.indexOf('=');
             if (eq <= 0) {
                 continue;
             }
-            String key = line.substring(0, eq).strip();
+            String key = (section.isEmpty() ? "" : section + ".") + line.substring(0, eq).strip();
             String value = line.substring(eq + 1).strip();
-            Object fallback = DEFAULTS.get(key);
+            Object fallback = DEFAULTS.containsKey(key) ? DEFAULTS.get(key) : DEFAULTS.get(stripSection(key));
             try {
                 parsed.put(key, parseValue(value, fallback));
             } catch (RuntimeException ex) {
@@ -252,6 +267,34 @@ public final class SkyllaConfig {
         return loaded;
     }
 
+    /** Whether a key was actually present in the TOML, so a documented default can differ from "unset". */
+    /** The flat spelling of a qualified key, so lookups keep working for both TOML styles. */
+    private static String stripSection(final String key) {
+        int dot = key.lastIndexOf('.');
+        return dot < 0 ? key : key.substring(dot + 1);
+    }
+
+    private static boolean hasKey(final String key) {
+        return values.containsKey(key) || DEFAULTS.containsKey(key);
+    }
+
+    private static boolean rawBool(final String key) {
+        Object value = values.containsKey(key) ? values.get(key) : DEFAULTS.get(key);
+        return value instanceof Boolean b ? b : Boolean.parseBoolean(String.valueOf(value));
+    }
+
+    private static double rawDouble(final String key) {
+        Object value = values.containsKey(key) ? values.get(key) : DEFAULTS.get(key);
+        if (value instanceof Number n) {
+            return n.doubleValue();
+        }
+        try {
+            return Double.parseDouble(String.valueOf(value));
+        } catch (NumberFormatException ex) {
+            return 1.0D;
+        }
+    }
+
     private static RuntimeSnapshot snapshot() {
         RuntimeSnapshot snap = runtimeSnapshot;
         if (snap != null && snap.loaded() == loaded) {
@@ -272,10 +315,25 @@ public final class SkyllaConfig {
         Map<ResourceLocation, Boolean> enabled = new HashMap<>(64);
         Map<ResourceLocation, Boolean> projectiles = new HashMap<>(64);
         for (RuneFamily family : RuneCatalog.families()) {
-            enabled.put(family.id(), true);
-            projectiles.put(family.id(), family.mechanic().defaultAllowProjectiles());
+            // Per-family toggles and tuning, mirroring the Forge snapshot line for line. Reading only the
+            // family defaults here meant every rune was always enabled at 1.0x on Fabric, so the server's
+            // family config silently did nothing.
+            String key = "families." + family.id();
+            boolean famEnabled = !isLoaded || !hasKey(key + ".enabled") || rawBool(key + ".enabled");
+            boolean famProj = !isLoaded || !hasKey(key + ".allowProjectiles")
+                    ? family.mechanic().defaultAllowProjectiles()
+                    : rawBool(key + ".allowProjectiles");
+            enabled.put(family.id(), famEnabled);
+            projectiles.put(family.id(), famProj);
+            double powerMul = !isLoaded || !hasKey(key + ".powerMultiplier")
+                    ? 1.0D : clampDouble(rawDouble(key + ".powerMultiplier"), 0.0D, 10.0D);
+            double cdMul = !isLoaded || !hasKey(key + ".cooldownMultiplier")
+                    ? 1.0D : clampDouble(rawDouble(key + ".cooldownMultiplier"), 0.1D, 10.0D);
+            boolean scaled = powerMul != 1.0D || cdMul != 1.0D;
             for (int lvl = 1; lvl <= RuneLevelSpec.MAX_LEVEL; lvl++) {
-                specs.put(RuneCatalog.runeId(family.id(), lvl), family.spec(lvl));
+                RuneLevelSpec base = family.spec(lvl);
+                specs.put(RuneCatalog.runeId(family.id(), lvl),
+                        scaled ? base.scaled(family.mechanic(), powerMul, cdMul) : base);
             }
         }
         Map<String, Long> prices = new HashMap<>();
