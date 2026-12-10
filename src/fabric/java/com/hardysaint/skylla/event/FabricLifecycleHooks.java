@@ -126,7 +126,10 @@ public final class FabricLifecycleHooks {
                     return java.util.concurrent.CompletableFuture.completedFuture(value);
                 }
             }, manager, net.minecraft.util.profiling.InactiveProfiler.INSTANCE,
-                    net.minecraft.util.profiling.InactiveProfiler.INSTANCE, io.netty.util.concurrent.GlobalEventExecutor.INSTANCE);
+                    net.minecraft.util.profiling.InactiveProfiler.INSTANCE,
+                    // Run prepare/apply inline: Fabric only asks for "reload finished", and these listeners
+                    // are plain JSON parsing. Offloading here would race the first world load.
+                    Runnable::run, Runnable::run);
         }
     }
 
