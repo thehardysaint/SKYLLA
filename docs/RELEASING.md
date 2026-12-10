@@ -59,7 +59,11 @@ python3 tools/sync_release_platforms.py --all
 # 4. look at it the way a store page will
 xdg-open store/preview/index.html   # or just open the file in a browser
 
-# 5. run the same static gate CI runs
+# 5. point the README at this version before tagging
+#    (heading, download table, poster embed — check_static.py fails if any of them lags)
+$EDITOR README.md
+
+# 6. run the same static gate CI runs
 python3 tools/check_static.py
 ```
 

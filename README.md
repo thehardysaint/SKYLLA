@@ -13,19 +13,19 @@ and spend them in the Rune Store or on ten tiers of **Rune Chests**. Unlock Myth
 between **three Attunement Sets** on the fly. All progression is per-player, persistent, and
 server-authoritative for multiplayer and dedicated servers.
 
-## Current Release — v0.3.5
+## Current Release — v0.3.6
 
-![SKYLLA v0.3.5 — 360-rune constellation](docs/art/posters/v0.3.5.png)
+![SKYLLA v0.3.6 — 360-rune constellation](docs/art/posters/v0.3.6.png)
 
 **Three jars, one mod.** Pick the one for your loader — they are not interchangeable:
 
 | Loader | File | Declared target | Built against |
 | :--- | :--- | :--- | :--- |
-| **Forge** | `skylla-0.3.5-forge-1.20.1.jar` | `[47,)` — every 1.20.1 Forge build | 47.4.29 |
-| **NeoForge** | `skylla-0.3.5-neoforge-1.20.1.jar` | `[47.1.60,)` — every NeoForge 1.20.1 build that boots | 47.1.106 |
-| **Fabric** | `skylla-0.3.5-fabric-1.20.1.jar` | Minecraft `~1.20.1`, loader 0.15.6+ | Loader 0.16.14, Fabric API 0.92.3 |
+| **Forge** | `skylla-0.3.6-forge-1.20.1.jar` | `[47,)` — every 1.20.1 Forge build | 47.4.29 |
+| **NeoForge** | `skylla-0.3.6-neoforge-1.20.1.jar` | `[47.1.60,)` — every NeoForge 1.20.1 build that boots | 47.1.106 |
+| **Fabric** | `skylla-0.3.6-fabric-1.20.1.jar` | Minecraft `~1.20.1`, loader 0.15.6+ | Loader 0.16.14, Fabric API 0.92.3 |
 
-[Release page](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.5) (all three jars; the poster
+[Release page](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.6) (all three jars; the poster
 is in [`docs/art/posters/`](docs/art/posters)). Install on both client and server for multiplayer.
 Network protocol **`9`**, profile schema **`3`**, Sealed Rune item schema **`2`**. A Forge client and a
 Fabric server are **not** a supported pairing.
@@ -49,22 +49,24 @@ Fabric server are **not** a supported pairing.
 > but knockback and invulnerability frames are not identical. The 12 tests that do not run on Fabric
 > assert on exactly that mutation. Details: [`docs/FABRIC_PORT.md`](docs/FABRIC_PORT.md).
 
-> **Upgrading from v0.3.3 or earlier:** fully close Minecraft, **delete every older SKYLLA jar** from
+> **Upgrading from v0.3.5 or earlier:** fully close Minecraft, **delete every older SKYLLA jar** from
 > `mods/`, drop in the jar for your loader, and launch on client **and**
 > server. Profiles, coins, Resonance, and Attunement Sets carry over untouched — there are no data or
 > config migrations in this release. Full details:
-> [`releases/v0.3.4/release-notes.md`](releases/v0.3.4/release-notes.md).
+> [`releases/v0.3.6/release-notes.md`](releases/v0.3.6/release-notes.md).
 
-**What's new in v0.3.3:**
-- **Two loader targets from one source set.** `./gradlew build` produces the Forge jar;
-  `./gradlew build -Ploader=neoforge` produces the NeoForge jar. The Java sources are shared, so there is no
-  duplicated code to drift apart. The switch selects the dependency coordinate (`net.minecraftforge:forge` vs
-  `net.neoforged:forge`), the jar name, and the declared Forge range.
-- **Honest per-loader ranges.** The Forge jar keeps `[47,)`; the NeoForge jar declares `[47.1.60,)` because
-  that is where NeoForge 1.20.1 becomes usable: builds 47.1.0–47.1.59 ship a FancyModLoader that dies on a
-  duplicate loader jar with zero mods installed. The old `[47.1,47.2)` cap rejected 47.1.60–47.1.105 for
-  nothing. The Fabric jar declares loader `>=0.15.6` (Fabric API's own floor), not the 0.16.14 build CI
-  happens to use. Every bound is exercised by a CI job that boots a real server.
+**What's new in v0.3.6:**
+- **Loader ranges are lines, not build pins.** The NeoForge jar declared `[47.1,47.2)`, which rejected every
+  working NeoForge 1.20.1 build above 47.1.105; it now declares `[47.1.60,)` — the first build that can
+  actually start a server. Builds 47.1.0–47.1.59 ship a FancyModLoader that dies on a duplicate loader jar
+  with zero mods installed, so they are refused because they cannot run anything, not because of this mod.
+- **The Fabric jar no longer claims the build it was compiled on.** `fabric.mod.json` advertised loader
+  `>=0.16.14`, the exact build CI uses; it now declares `>=0.15.6`, which is Fabric API 0.92.3's own floor
+  and therefore the lowest loader this mod can start on. Fabric API stays `*`.
+- **Every bound is booted, not assumed.** Two new CI jobs install a real NeoForge 47.1.60 server and a
+  Fabric server on loader 0.15.6, drop the release jar in `mods/`, and require the server to come up with the
+  mod loaded. `verify_release_jar.py` verifies both declarations on the jars that ship, and
+  `check_static.py` fails if either range or the `fabric.mod.json` floor key drifts.
 
 ## Roster, Tiers & Progression
 
@@ -495,8 +497,8 @@ Requires JDK 17 and internet access to Gradle, Forge Maven, and Mojang servers:
 
 ```bash
 python3 tools/check_static.py  # JSON/PNG/atlas/package/import/client-leak/client-config-desync, lang args, item/chest/loot/GLM assets
-./gradlew build                # compiles & reobfuscates build/libs/skylla-0.3.0-forge-1.20.1.jar
-./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 84 SkyllaGameTests
+./gradlew build                # compiles & reobfuscates build/libs/skylla-<version>-forge-1.20.1.jar
+./gradlew runGameTestServer    # boots a headless Forge dedicated server and runs 85 SkyllaGameTests
 ./gradlew runClient            # launches a dev client
 ./gradlew runServer            # launches a dev dedicated server (accept EULA in run/server)
 ```
