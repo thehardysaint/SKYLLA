@@ -240,7 +240,7 @@ def convert_body(lines: list[str], platform: str) -> list[str]:
 LOADERS_ONLY_FORGE = "Forge 47.x (any 1.20.1 build)"
 LOADERS_FORGE_OLD = "Forge 47.4.27+"
 LOADERS_FORGE_NEOFORGE = "Forge 47.x (any 1.20.1 build) · NeoForge 47.1.x"
-LOADERS_ALL = "Forge 47.x (any 1.20.1 build) · NeoForge 47.1.x · Fabric 0.16.x + Fabric API"
+LOADERS_ALL = "Forge 47.x (any 1.20.1 build) · NeoForge 47.1.60+ · Fabric 0.15.6+ + Fabric API"
 
 
 def _version_tuple(tag: str) -> tuple[int, ...]:
@@ -345,13 +345,13 @@ def _section_lines(blocks, name: str) -> list[str]:
 LOADER_LABELS = {
     "forge": "Forge 47.x (any 1.20.1 build)",
     "neoforge": "NeoForge 47.1.x (1.20.1)",
-    "fabric": "Fabric Loader 0.16.x + Fabric API (1.20.1)",
+    "fabric": "Fabric Loader 0.15.6+ + Fabric API (1.20.1)",
 }
 LOADER_TITLES = {"forge": "Forge", "neoforge": "NeoForge", "fabric": "Fabric"}
 LOADER_RANGES = {
     "forge": "`[47,)` — any 1.20.1 Forge build",
-    "neoforge": "`[47.1,47.2)` — NeoForge stopped at 47.1.106",
-    "fabric": "Minecraft `~1.20.1`; needs Fabric Loader 0.16.x + Fabric API",
+    "neoforge": "`[47.1.60,)` — every NeoForge 1.20.1 build that boots (47.1.60 is the first)",
+    "fabric": "Minecraft `~1.20.1`; needs Fabric Loader 0.15.6+ and Fabric API",
 }
 
 
@@ -749,7 +749,7 @@ def render_upload_sheet(platform: str) -> str:
         "| :--- | :--- | :--- |",
         "| Minecraft | required | `1.20.1` |",
         "| Minecraft Forge | required (forge + neoforge jars) | `>= 47` (built on `47.4.29`, tested on `47.0.0` through `47.4.29`) |",
-        "| Fabric Loader | required (fabric jar) | `>= 0.16.0` |",
+        "| Fabric Loader | required (fabric jar) | `>= 0.15.6` (built and tested on 0.16.14) |",
         "| Fabric API | required (fabric jar) | `0.92.3+1.20.1` |",
         "",
         "No library mods on Forge or NeoForge. The Fabric jar needs Fabric API, which is the standard",

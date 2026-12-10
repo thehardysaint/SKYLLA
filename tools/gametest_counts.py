@@ -28,6 +28,9 @@ LOG_TO_SOURCES = {
     "compat-gametest.log": ("forge",),
     "neoforge-gametest.log": ("forge",),
     "fabric-gametest.log": ("fabric-generated", "fabric-extra"),
+    # v0.3.6 compat jobs: the same suites, booted on the oldest declared loader build.
+    "neoforge-4710-gametest.log": ("forge",),
+    "fabric-0150-gametest.log": ("fabric-generated", "fabric-extra"),
 }
 
 VERIFIER_RE = re.compile(r"verify_gametest_log\.py\s+(\S+)\s+--expected\s+(\d+)")

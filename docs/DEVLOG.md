@@ -1790,3 +1790,33 @@ release pages carry identical text.
   `docs/CURSEFORGE.md` points at the raw GitHub URL for the same poster, and the store templates, upload
   sheets and `docs/RELEASING.md` all state that release bodies carry no images.
 
+## Milestone 17 — v0.3.6 Loader Lines
+
+**Goal:** every jar should name the loader *line* it runs on, never the single build CI happened to use.
+
+- **NeoForge range opened** from `[47.1,47.2)` to **`[47.1.60,)`**, moved out of `build.gradle` into
+  `neoforge_version_range`. 47.1.106 stays the build; the `[47.1,47.2)` cap only rejected working builds.
+- **The floor is 47.1.60, and CI found it.** Three guesses failed in a row and each failure was informative:
+  - `47.1.0` — the artifact does not exist. `maven-metadata.xml` starts at 47.1.5; 47.1.0–47.1.4 were never
+    published.
+  - `47.1.5` in ForgeGradle — `Could not find forge-1.20.1-47.1.37 in classpath`: its userdev config names an
+    FML build that was never published. 47.1.54 boots the full 85-test suite in userdev, so this is tooling.
+  - `47.1.5` as a **real installed server** — still dies, on `Duplicate key … loader-47.1.37.jar`. Installed
+    again with **no mods at all**, and it dies identically, which settles it: NeoForged's launcher, not us.
+  - Probing 47.1.56–47.1.59 all fail the same way (FML 47.1.41); **47.1.60** is the first build that boots.
+    So the honest floor is 47.1.60 — declaring 47.1 would have promised ~59 builds that cannot start a server.
+- **Fabric loader floor lowered** from the pinned 0.16.14 to `fabric_loader_min_version=0.15.6`. The first
+  attempt used 0.15.0 and the new compat job booted it: Fabric API 0.92.3 refuses with
+  `requires 0.15.6 or later`, so 0.15.6 is the real boundary. `fabric_loader_version` (0.16.14) remains the
+  CI toolchain. Fabric API stays `*`.
+- **Guards:** `verify_release_jar.py` fails a Fabric jar that pins an exact loader build and checks
+  `[47.1.60,)`; `check_static.py` pins both declared ranges, the `build.gradle` interpolation and the
+  `fabric.mod.json` floor key.
+- **Two boundary jobs** in `build.yml`, both publishing their log tail into the check-run (the log archive CDN
+  is unreachable from the API, so annotations are the only readable channel):
+  - `Compat · oldest Fabric loader (0.15.6)` — builds and boots on the loader floor. Green.
+  - `Compat · oldest NeoForge 1.20.1 (47.1.60, real server)` — builds on 47.1.106, installs a genuine
+    47.1.60 server with the published installer, drops the release jar in `mods/`, and requires `Done (…)`
+    plus the mod in the log via `.github/scripts/boot_neoforge_server.py` (fails on load crashes).
+- Release: `releases/v0.3.6/`, `CHANGELOG.md` entry, poster `docs/art/posters/v0.3.6.png` (1379 KiB,
+  360 runes / 12 categories / 373 nodes).

@@ -2,7 +2,7 @@
  * SKYLLA — one repository, one jar per loader.
  *
  *   ./gradlew build                     -> skylla-<ver>-forge-1.20.1.jar    (Forge 47.4.29, range [47,))
- *   ./gradlew build -Ploader=neoforge   -> skylla-<ver>-neoforge-1.20.1.jar (NeoForge 47.1.106, range [47.1,47.2))
+ *   ./gradlew build -Ploader=neoforge   -> skylla-<ver>-neoforge-1.20.1.jar (built on 47.1.106, range [47.1,))
  *   ./gradlew build -Ploader=fabric     -> skylla-<ver>-fabric-1.20.1.jar   (Fabric loader + API, 1.20.1)
  *
  * Forge and NeoForge share ForgeGradle and the src/forge sources (NeoForge 1.20.1 *is* Forge 47.1 forked).
@@ -101,7 +101,7 @@ def replaceProperties = [
         minecraft_version      : project.minecraft_version,
         minecraft_version_range: project.minecraft_version_range,
         forge_version          : "${project.minecraft_version}-${neoforge ? project.neoforge_version : project.forge_version}",
-        forge_version_range    : neoforge ? '[47.1,47.2)' : project.forge_version_range,
+        forge_version_range    : neoforge ? project.neoforge_version_range : project.forge_version_range,
         loader_version_range   : '[47,)',
         mod_id                 : project.mod_id,
         mod_name               : project.mod_name,
@@ -112,6 +112,7 @@ def replaceProperties = [
         // Only fabric.mod.json uses these, but processResources is shared by all three targets: whichever
         // loader is building, Groovy expansion needs every key the metadata files mention.
         fabric_loader_version  : project.fabric_loader_version,
+        fabric_loader_min_version: project.fabric_loader_min_version,
         fabric_minecraft_version: project.fabric_minecraft_version
 ]
 
