@@ -35,17 +35,16 @@ STOPPED = re.compile(r"All dimensions are saved|ThreadedAnvilChunkStorage.*All c
 
 
 def launch_command(server_dir: pathlib.Path) -> list[str]:
+    """The installer's own run script, and nothing else.
+
+    Guessing a java command from the universal jar is worse than failing: every NeoForge 1.20.1
+    installer writes run.sh, so a missing one means the install step did not run.
+    """
     if (server_dir / "run.sh").is_file():
         return ["bash", "run.sh", "nogui"]
-    universal = sorted(server_dir.glob("forge-*-universal.jar"))
-    if universal:
-        libraries = server_dir / "libraries"
-        return [
-            "java", "-Xmx2G",
-            f"-DlegacyClassPath={universal[0]}:{libraries}",
-            "-jar", str(universal[0]), "nogui",
-        ]
-    raise SystemExit(f"::error::No NeoForge launch script or universal jar in {server_dir}")
+    raise SystemExit(
+        f"::error::No run.sh in {server_dir} — the installer did not run. "
+        "Look for install.log next to it.")
 
 
 def main() -> int:
