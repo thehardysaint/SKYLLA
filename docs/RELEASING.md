@@ -56,8 +56,6 @@ not by the people who wrote it:
 ```markdown
 ## [X.Y.Z] - YYYY-MM-DD
 
-![SKYLLA vX.Y.Z](.../releases/download/vX.Y.Z/skylla-vX.Y.Z-constellation.png)
-
 <One sentence: what this release is.>
 
 ### Added | Changed | Fixed | Removed | Optimized
@@ -78,14 +76,13 @@ Rules that matter in review:
 - **Length follows scope:** hotfix 2–5 bullets, small 3–8, regular 8–18, major as many as the changes need.
   Never drop a real change to hit a count, and never pad a small release.
 - No emojis other than the `⚠` on breaking changes, no marketing language, no diagrams, no "we found that…"
-  narratives.
+  narratives, and **no images** — the constellation poster for each version lives in
+  [`docs/art/posters/`](art/posters) and is never embedded in a release body or attached to a release.
 
 `CHANGELOG.md` carries one condensed entry per release, newest first, linking to `releases/<tag>/`.
 
 Two things depend on the format:
 
-- `tools/sync_release_art.py` (also run by the Release workflow) expects the poster line directly under the
-  `## [X.Y.Z] - YYYY-MM-DD` heading.
 - `tools/sync_release_platforms.py` parses that heading for the version and date and the `###` ladder for the
   store copy, so a heading it cannot read loses the version and date from every store surface.
 
@@ -113,9 +110,9 @@ The **Release** workflow then:
 3. builds `skylla-X.Y.Z-neoforge-1.20.1.jar` with `-Ploader=neoforge` and runs 85/85 on a NeoForge server,
 4. runs `tools/verify_release_jar.py --loader <name>` against **each** staged jar, which checks the jar's
    declared Forge range matches its loader,
-5. stages `releases/vX.Y.Z/constellation.png` as `skylla-vX.Y.Z-constellation.png`,
-6. runs `tools/sync_release_art.py` so the poster is embedded in the release body,
-7. publishes the GitHub release using `releases/vX.Y.Z/release-notes.md` as the body.
+5. renders `docs/art/posters/vX.Y.Z.png` if it is missing (`tools/sync_release_art.py --render-missing`),
+6. publishes the GitHub release using `releases/vX.Y.Z/release-notes.md` as the body — jars only, no
+   poster asset and no embedded image.
 
 Since v0.3.3 a release ships **one jar per loader**. Both must appear on every platform; a release with only
 one of them is incomplete, because a user on the other loader has nothing to download.
@@ -132,7 +129,8 @@ For each platform:
 2. Download both jars from the GitHub release page and upload each as its own file, tagged with its
    loader (Forge file on Forge, NeoForge file on NeoForge). Never tag the NeoForge jar as Forge or vice versa.
 3. Create the file/version, paste `store/<platform>/X.Y.Z-changelog.md` into the changelog field.
-4. Attach the poster as the preview image if you want per-file artwork.
+4. Only if the platform requires a preview image, use `docs/art/posters/X.Y.Z.png`. The GitHub release
+   itself carries no image.
 5. Publish, then tick through [`store/templates/upload-checklist.md`](../store/templates/upload-checklist.md).
 
 ## 5. Record it
@@ -148,7 +146,8 @@ For each platform:
 | Regenerate store copy | `python3 tools/sync_release_platforms.py --all` |
 | Verify store copy is current | `python3 tools/sync_release_platforms.py --check` |
 | Store copy sizes | `python3 tools/sync_release_platforms.py --stats` |
-| Embed posters in changelogs | `python3 tools/sync_release_art.py --update-notes-files` |
+| Render a missing poster | `python3 tools/sync_release_art.py --tags vX.Y.Z --render-missing` |
+| Check every release has a poster | `python3 tools/sync_release_art.py --verify` |
 | Build the NeoForge jar | `./gradlew build -Ploader=neoforge` |
 | Audit a built jar | `python3 tools/verify_release_jar.py build/libs/<jar> <version> --loader forge\|neoforge` |
-| Re-render a poster | `python3 tools/render_release_trees.py --out build/release-art --tags vX.Y.Z` |
+| Re-render a poster | `python3 tools/render_release_trees.py --out build/release-art --tags vX.Y.Z --upload` |

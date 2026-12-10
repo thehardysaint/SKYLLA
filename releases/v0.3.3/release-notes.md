@@ -1,7 +1,5 @@
 ## [0.3.3] - 2026-12-10
 
-![SKYLLA v0.3.3](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.3/skylla-v0.3.3-constellation.png)
-
 SKYLLA now ships two jars — one for Forge, one for NeoForge. Same mod, same content, same protocol, each built and booted on its own loader so neither is a guess. Fabric is not in this release.
 
 ### Downloads

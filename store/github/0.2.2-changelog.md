@@ -1,7 +1,5 @@
 ## [0.2.2] - 2026-12-07
 
-![SKYLLA v0.2.2](https://github.com/thehardysaint/SKYLLA/releases/download/v0.2.2/skylla-v0.2.2-constellation.png)
-
 A performance and atmosphere overhaul: the whole menu and HUD render through a custom batched 2D pipeline with a single-texture icon atlas and native-refresh-rate motion, while per-frame CPU and GC work drop on both client and server.
 
 ### Rendering

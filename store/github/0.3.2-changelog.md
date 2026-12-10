@@ -1,7 +1,5 @@
 ## [0.3.2] - 2026-12-09
 
-![SKYLLA v0.3.2](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.2/skylla-v0.3.2-constellation.png)
-
 One jar for every 1.20.1 Forge build. The mod now declares `forge_version_range=[47,)`, so it loads on anything from Forge **47.0.0** through **47.4.29** instead of refusing to start below 47.4.27.
 
 ### Forge compatibility

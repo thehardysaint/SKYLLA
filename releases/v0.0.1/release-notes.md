@@ -1,7 +1,5 @@
 ## [0.0.1] - 2026-12-06
 
-![SKYLLA v0.0.1](https://github.com/thehardysaint/SKYLLA/releases/download/v0.0.1/skylla-v0.0.1-constellation.png)
-
 First release: a server-authoritative rune collection and passive-ability system for Minecraft 1.20.1 on Forge.
 
 ### Runes

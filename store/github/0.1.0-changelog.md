@@ -1,7 +1,5 @@
 ## [0.1.0] - 2026-12-06
 
-![SKYLLA v0.1.0](https://github.com/thehardysaint/SKYLLA/releases/download/v0.1.0/skylla-v0.1.0-constellation.png)
-
 The roster grows from 2 runes to **6 runes across 4 categories**, adding execute and momentum playstyles in Fury and heavy-hit mitigation in Bulwark.
 
 ### Runes

@@ -13,20 +13,20 @@ and spend them in the Rune Store or on ten tiers of **Rune Chests**. Unlock Myth
 between **three Attunement Sets** on the fly. All progression is per-player, persistent, and
 server-authoritative for multiplayer and dedicated servers.
 
-## Current Release — v0.3.3 (Second Forge)
+## Current Release — v0.3.5
 
-![SKYLLA v0.3.4 — Forge, NeoForge and Fabric](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.4/skylla-v0.3.4-constellation.png)
+![SKYLLA v0.3.5 — 360-rune constellation](docs/art/posters/v0.3.5.png)
 
 **Three jars, one mod.** Pick the one for your loader — they are not interchangeable:
 
 | Loader | File | Declared target | Built against |
 | :--- | :--- | :--- | :--- |
-| **Forge** | `skylla-0.3.4-forge-1.20.1.jar` | `[47,)` — every 1.20.1 Forge build | 47.4.29 |
-| **NeoForge** | `skylla-0.3.4-neoforge-1.20.1.jar` | `[47.1,47.2)` — NeoForge 1.20.1 only | 47.1.106 |
-| **Fabric** | `skylla-0.3.4-fabric-1.20.1.jar` | Minecraft `~1.20.1` | Loader 0.16.14, Fabric API 0.92.3 |
+| **Forge** | `skylla-0.3.5-forge-1.20.1.jar` | `[47,)` — every 1.20.1 Forge build | 47.4.29 |
+| **NeoForge** | `skylla-0.3.5-neoforge-1.20.1.jar` | `[47.1,47.2)` — NeoForge 1.20.1 only | 47.1.106 |
+| **Fabric** | `skylla-0.3.5-fabric-1.20.1.jar` | Minecraft `~1.20.1` | Loader 0.16.14, Fabric API 0.92.3 |
 
-[Release page](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.4) (all three jars, their
-a 3200×1800 constellation poster). Install on both client and server for multiplayer.
+[Release page](https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.5) (all three jars; the poster
+is in [`docs/art/posters/`](docs/art/posters)). Install on both client and server for multiplayer.
 Network protocol **`9`**, profile schema **`3`**, Sealed Rune item schema **`2`**. A Forge client and a
 Fabric server are **not** a supported pairing.
 
@@ -507,10 +507,11 @@ python3 tools/check_static.py  # JSON/PNG/atlas/package/import/client-leak/clien
 - **Releases** (`.github/workflows/release.yml`) trigger on `v*` tags (or manual dispatch), re-run static
   checks + build + GameTests, verify `mod_version`, release notes, and internal jar contents (manifest,
   `mods.toml`, lang JSON, icons, rune atlas PNG/index UV bounds, tree sprites, core classes), and attach one
-  jar per loader (`skylla-<version>-{forge,neoforge,fabric}-1.20.1.jar`) **and a giant 3200×1800
-  version-authentic constellation poster** (`skylla-v<version>-constellation.png`, embedded at the top of the
-  release notes) to the GitHub Release. Jars and the poster are the whole payload — no checksum files.
-- **Release constellation posters** (`tools/render_release_trees.py`, `tools/sync_release_art.py`): each poster
+  jar per loader (`skylla-<version>-{forge,neoforge,fabric}-1.20.1.jar`) to the GitHub Release. The jars are
+  the whole payload — no checksum files and no images: each version's poster lives in
+  [`docs/art/posters/`](docs/art/posters) and ships with the repository.
+- **Release constellation posters** (`docs/art/posters/`, rendered by `tools/render_release_trees.py` and
+  checked by `tools/sync_release_art.py --verify`): each poster
   reads that tag's actual Java rune/category catalog and datapack chest odds via `git show`, ports
   `SkillTreeGraph` + `SkillTreeEdge` + `OrganicTreeLayout` (120-step relaxation for v0.3.x, 72-step for earlier eras), and composites that tag's own pixel-art
   sprites with era-specific framing. Re-render with `pip install Pillow numpy` then

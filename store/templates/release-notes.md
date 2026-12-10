@@ -1,11 +1,9 @@
 ## [X.Y.Z] - YYYY-MM-DD
 
-![SKYLLA vX.Y.Z](https://github.com/thehardysaint/SKYLLA/releases/download/vX.Y.Z/skylla-vX.Y.Z-constellation.png)
-
 <!-- One sentence, at most two: what this release is, in the player's terms. No architecture, no
      debugging story, no "we". If the release is a hotfix, say which build it fixes and what was wrong.
-     The poster line stays third: tools/sync_release_art.py anchors on it and the Release workflow
-     uploads that PNG as an asset. -->
+     No image line: the poster for this version lives in docs/art/posters/vX.Y.Z.png and is never
+     attached to the release or embedded here. -->
 
 ### Added
 

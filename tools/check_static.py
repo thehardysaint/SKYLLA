@@ -677,21 +677,29 @@ def main() -> int:
         if ".sha256" in text or "sha256sum" in text:
             errors.append(f"{copy}: mentions a .sha256, which no release publishes any more")
 
-    # A release directory is published by the staging step, which copies
-    # releases/<tag>/constellation.png to out/skylla-<tag>-constellation.png. render_release_trees.py
-    # writes a file already named skylla-<tag>-constellation.png, so rendering straight into the
-    # release directory leaves the file under the wrong name and staging fails after every jar has
-    # been built and tested. Check the name staging will look for.
-    for notes in sorted(pathlib.Path("releases").glob("v*/release-notes.md")):
-        release_dir = notes.parent
-        poster = release_dir / "constellation.png"
-        stray = release_dir / f"skylla-{release_dir.name}-constellation.png"
-        if stray.is_file():
+    # Posters live in one place: docs/art/posters/<tag>.png. They used to sit in releases/<tag>/ and be
+    # re-uploaded to every GitHub release, which made a 700 KB PNG look like a required download and
+    # pushed the changelog below the fold. Keep the folder complete and the release pages text-only.
+    release_dirs = [d for d in sorted(pathlib.Path("releases").glob("v*/")) if (d / "release-notes.md").is_file()]
+    for release_dir in release_dirs:
+        tag = release_dir.name
+        if not (pathlib.Path("docs") / "art" / "posters" / f"{tag}.png").is_file():
+            errors.append(f"docs/art/posters/{tag}.png: missing — every release keeps its poster here")
+        strays = list(release_dir.glob("*.png"))
+        if strays:
             errors.append(
-                f"{stray}: render_release_trees.py --out {release_dir} writes this name, but the "
-                f"staging step wants {poster}; rename it (--out build/release-art does it for you)")
-        if "releases/download/" in notes.read_text(encoding="utf-8") and not poster.is_file():
-            errors.append(f"{release_dir}: notes embed a poster but {poster} is missing")
+                f"{strays[0]}: images do not live in releases/; move it to docs/art/posters/{tag}.png")
+        notes = release_dir / "release-notes.md"
+        for line in notes.read_text(encoding="utf-8").split("\n"):
+            if line.lstrip().startswith("!["):
+                errors.append(f"{notes}: embeds an image; release bodies are text, the poster is in docs/art/posters/")
+                break
+    posters = sorted(p.name for p in (pathlib.Path("docs") / "art" / "posters").glob("*.png")) \
+        if (pathlib.Path("docs") / "art" / "posters").is_dir() else []
+    released = {f"{d.name}.png" for d in release_dirs}
+    for name in posters:
+        if name not in released:
+            errors.append(f"docs/art/posters/{name}: no matching releases/{name[:-4]}/release-notes.md")
 
     # The changelog format is not decoration: the store sync parses the heading for the version and
     # date, and the release body is generated from the file. A malformed heading silently ships a

@@ -1,7 +1,5 @@
 ## [0.2.3] - 2026-12-07
 
-![SKYLLA v0.2.3](https://github.com/thehardysaint/SKYLLA/releases/download/v0.2.3/skylla-v0.2.3-constellation.png)
-
 Customization and quality-of-life: the Ability HUD and the Rune Menu become adjustable from crisp obsidian panels to chromeless floating icons, with one-click presets, a live draggable preview and low-GPU toggles — plus ten audited bug fixes and no balance changes.
 
 ### Preferences

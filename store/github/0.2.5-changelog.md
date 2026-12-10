@@ -1,7 +1,5 @@
 ## [0.2.5] - 2026-12-08
 
-![SKYLLA v0.2.5](https://github.com/thehardysaint/SKYLLA/releases/download/v0.2.5/skylla-v0.2.5-constellation.png)
-
 A stability hotfix for rendering clipped into a small box near the bottom-left corner while the rest of the game appeared frozen after opening the Rune Menu or Preferences — even after closing it.
 
 ### Fixed

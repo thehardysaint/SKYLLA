@@ -2090,20 +2090,19 @@ def draw_early_chrome(
     base.alpha_composite(layer)
 
 
-# --------------------------------------------------------------------------- GitHub release upload & embed
+# ------------------------------------------------------------------------------------- poster publishing
 
-def upload_and_embed(out_dir: pathlib.Path, tags: list[str]) -> None:
+def publish_posters(out_dir: pathlib.Path, tags: list[str]) -> None:
     import shutil
 
     for tag in tags:
         png = out_dir / f"skylla-{tag}-constellation.png"
         if not png.is_file():
             raise FileNotFoundError(png)
-        dest = ROOT / "releases" / tag / "constellation.png"
+        dest = ROOT / "docs" / "art" / "posters" / f"{tag}.png"
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(png, dest)
-    cmd = [sys.executable, str(ROOT / "tools" / "sync_release_art.py"),
-           "--tags", *tags, "--upload", "--update-notes-files"]
+    cmd = [sys.executable, str(ROOT / "tools" / "sync_release_art.py"), "--tags", *tags, "--verify"]
     subprocess.run(cmd, cwd=ROOT, check=True)
 
 
@@ -2111,7 +2110,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", default="out/release-art", help="Output directory for rendered PNG posters")
     ap.add_argument("--tags", nargs="*", default=list(RELEASES.keys()), help="Subset of tags to render")
-    ap.add_argument("--upload", action="store_true", help="Upload PNG assets via gh and embed at top of release notes")
+    ap.add_argument("--upload", action="store_true",
+                    help="Copy the rendered posters into docs/art/posters/ (nothing is uploaded to GitHub)")
     ap.add_argument("--skip-render", action="store_true", help="Reuse existing PNGs in --out (with --upload)")
     args = ap.parse_args()
 
@@ -2127,7 +2127,7 @@ def main() -> int:
                 render_poster(tag, RELEASES[tag], tex_root, out_dir / f"skylla-{tag}-constellation.png")
 
     if args.upload:
-        upload_and_embed(out_dir, args.tags)
+        publish_posters(out_dir, args.tags)
     return 0
 
 

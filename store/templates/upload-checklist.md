@@ -10,18 +10,17 @@ publish.
 - [ ] The changelog follows the house style: categorised `###` sections with verb-led bullets, a
       `### Downloads` list near the end, and a closing `Production release.` or `Pre-release.` line.
 - [ ] `CHANGELOG.md` has a new entry for this version at the top, newest first.
-- [ ] The poster line is the second block and points at `.../releases/download/v<version>/skylla-v<version>-constellation.png`.
 - [ ] `python3 tools/check_static.py` passes locally.
 - [ ] `python3 tools/sync_release_platforms.py --check` passes (store copy is not stale).
 - [ ] The Build workflow is green and GameTests report the expected count (`--expected` in `.github/workflows/`).
-- [ ] `releases/v<version>/constellation.png` is the poster you want on the release page.
+- [ ] `docs/art/posters/v<version>.png` exists and is the poster you want for this version
+      (`python3 tools/sync_release_art.py --tags v<version> --verify`).
 - [ ] `python3 tools/sync_release_platforms.py --all` ran **after** the last changelog edit.
 
 ## After the GitHub release
 
-- [ ] Release is published (not a draft), the poster is embedded at the top, and one jar per loader plus
-      the poster are attached: `skylla-<version>-{forge,neoforge,fabric}-1.20.1.jar` and
-      `skylla-v<version>-constellation.png`. No checksum file.
+- [ ] Release is published (not a draft) with exactly one jar per loader attached:
+      `skylla-<version>-{forge,neoforge,fabric}-1.20.1.jar`. No checksum file and no image asset.
 - [ ] `main` is green after the merge and the tag points at the merge commit.
 
 ## CurseForge

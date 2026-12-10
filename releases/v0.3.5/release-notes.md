@@ -1,7 +1,5 @@
 ## [0.3.5] - 2026-12-10
 
-![SKYLLA v0.3.5](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.5/skylla-v0.3.5-constellation.png)
-
 A Fabric parity hotfix. In v0.3.4 the Fabric jar was not running the mod it claimed to: `/skylla` did not exist, and every config value written under a TOML table was parsed and then discarded, so a Fabric server ran on defaults regardless of its config. Both are fixed and now covered by tests, and the per-hit path lost a shared lock.
 
 ### Fixed

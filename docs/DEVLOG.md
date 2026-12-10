@@ -1768,3 +1768,25 @@ New consolidated index, newest first: one entry per release with 3–5 condensed
 
 Every published release body was replaced with its rewritten note, so the repo, the store copies and the
 release pages carry identical text.
+
+## Milestone 16 — Posters Out of the Release Pages
+
+**Goal:** a release page should be exactly what you download, and images should have one home in the repo.
+
+- **Moved** every `releases/v*/constellation.png` to `docs/art/posters/<tag>.png` (17 files, 20 MB) with
+  `docs/art/posters/README.md` explaining what the folder is.
+- **Removed from GitHub:** the `skylla-v*-constellation.png` asset was deleted from all 17 releases and the
+  embedded image line was removed from all 17 release bodies. Release assets are now jars only.
+- **Removed from every release note:** no `![...]` line in `releases/v*/release-notes.md`, so a published
+  body is text from the heading down.
+- **Tooling:** `tools/sync_release_art.py` is now a poster keeper, not an uploader — `--render-missing`,
+  `--verify`, `--strip-from-releases` (the one-shot used above). `tools/render_release_trees.py --upload`
+  copies renders into `docs/art/posters/` and verifies them. The Release workflow stages jars only, and the
+  `Release Constellation Art` workflow re-renders posters and uploads them as a build artifact instead of
+  touching releases.
+- **Gate:** `tools/check_static.py` fails if a `releases/v*` directory holds a PNG, if a release note embeds
+  an image, if a released tag has no `docs/art/posters/<tag>.png`, or if a poster has no matching release.
+- **Docs:** `README.md` now shows `docs/art/posters/v0.3.5.png` (and its jar table was still on 0.3.4),
+  `docs/CURSEFORGE.md` points at the raw GitHub URL for the same poster, and the store templates, upload
+  sheets and `docs/RELEASING.md` all state that release bodies carry no images.
+

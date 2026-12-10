@@ -1,7 +1,5 @@
 ## [0.2.1] - 2026-12-07
 
-![SKYLLA v0.2.1](https://github.com/thehardysaint/SKYLLA/releases/download/v0.2.1/skylla-v0.2.1-constellation.png)
-
 SKYLLA goes from 6 runes to **120 leveled runes** — 8 categories × 3 families × 5 tiers (I–V) — with 18 new ability mechanics, family lineage progression, a 129-node constellation and bespoke artwork.
 
 ### Runes

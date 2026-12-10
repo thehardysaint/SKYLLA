@@ -1,7 +1,5 @@
 ## [0.3.4] - 2026-12-10
 
-![SKYLLA v0.3.4](https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.4/skylla-v0.3.4-constellation.png)
-
 SKYLLA now ships three jars — Forge, NeoForge and Fabric. Each is built and booted on a real dedicated server in its own CI job before it is published. Fabric is a genuine port, not a repackaged Forge jar.
 
 ### Downloads
