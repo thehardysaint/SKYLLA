@@ -115,37 +115,41 @@ jobs:
       - name: Probe real-server installs
         run: |
           : > probe-summary.log
-          for v in 47.1.5 47.1.54 47.1.78; do
-            rm -rf "server-$v"
-            mkdir -p "server-$v"
-            echo "=== $v ===" | tee -a probe-summary.log
-            if ! curl -sSfL -o "server-$v/installer.jar" \
-              "https://maven.neoforged.net/releases/net/neoforged/forge/1.20.1-$v/forge-1.20.1-$v-installer.jar"; then
-              echo "NO INSTALLER PUBLISHED" | tee -a probe-summary.log
-              continue
+          # usage: try_boot <version> <label> [--no-mod]
+          try_boot() {
+            v=$1; label=$2; nomod=${3:-}
+            rm -rf "server-$v-$label"; mkdir -p "server-$v-$label"
+            echo "=== $v / $label ===" | tee -a probe-summary.log
+            curl -sSfL -o "server-$v-$label/installer.jar" \
+              "https://maven.neoforged.net/releases/net/neoforged/forge/1.20.1-$v/forge-1.20.1-$v-installer.jar" || {
+              echo "NO INSTALLER PUBLISHED" | tee -a probe-summary.log; return; }
+            ( cd "server-$v-$label" && java -jar installer.jar --installServer > install.log 2>&1 ) || true
+            mkdir -p "server-$v-$label/mods"
+            [ -z "$nomod" ] && cp build/libs/skylla-*-neoforge-1.20.1.jar "server-$v-$label/mods/"
+            echo "eula=true" > "server-$v-$label/eula.txt"
+            if python3 .github/scripts/boot_neoforge_server.py \
+                 --server-dir "server-$v-$label" --log "probe-$v-$label.log" --timeout 300 > /dev/null 2>&1; then
+              echo "BOOT OK" | tee -a probe-summary.log
+            else
+              echo "BOOT FAILED:" | tee -a probe-summary.log
+              grep -m2 -oE "Duplicate key [^ ]+|Could not find [^ ]+|Failed to load mods|Missing or unsupported[^\n]*" \
+                "probe-$v-$label.log" | tee -a probe-summary.log
             fi
-            ( cd "server-$v" && java -jar installer.jar --installServer > install.log 2>&1 ) || true
-            if [ ! -f "server-$v/run.sh" ]; then
-              echo "NO run.sh GENERATED" | tee -a probe-summary.log
-              tail -5 "server-$v/install.log" 2>/dev/null | tee -a probe-summary.log
-              continue
-            fi
-            cp build/libs/skylla-*-neoforge-1.20.1.jar "server-$v/mods/" 2>/dev/null || {
-              mkdir -p "server-$v/mods"; cp build/libs/skylla-*-neoforge-1.20.1.jar "server-$v/mods/"; }
-            echo "eula=true" > "server-$v/eula.txt"
-            python3 .github/scripts/boot_neoforge_server.py \
-              --server-dir "server-$v" --log "probe-$v.log" --timeout 300 > /dev/null 2>&1 \
-              && echo "BOOT OK" | tee -a probe-summary.log \
-              || { echo "BOOT FAILED:" | tee -a probe-summary.log
-                   grep -m2 -oE "Duplicate key [^ ]+|Could not find [^ ]+|Failed to load mods|Mod resolution[^\n]*" "probe-$v.log" | tee -a probe-summary.log; }
-          done
+          }
+          # Is the 47.1.5 crash ours or NeoForge's? Same server, no mod at all.
+          try_boot 47.1.5 nomod --no-mod
+          # Bracket the oldest build that actually installs and boots.
+          try_boot 47.1.55 mod
+          try_boot 47.1.60 mod
+          try_boot 47.1.70 mod
+          try_boot 47.1.77 mod
           exit 0
 
       - name: Publish NeoForge probe report
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          LOG_FILES: probe-summary.log,probe-47.1.5.log,probe-47.1.54.log
+          LOG_FILES: probe-summary.log,probe-47.1.5-nomod.log,probe-47.1.70-mod.log
         run: python3 .github/scripts/publish_check_log.py
 
   oldest-fabric-loader:
