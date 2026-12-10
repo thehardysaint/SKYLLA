@@ -31,6 +31,22 @@ public final class FabricCombatHooks {
             return true;
         });
 
+        // Applies whatever the read-only pre-damage pass asked for. This runs right after the hit has been
+        // resolved, so the extra damage lands on the same tick and sees the health the player expected.
+        ServerLivingEntityEvents.AFTER_DAMAGE.register((entity, source, baseDamage, damageTaken, blocked) -> {
+            float delta = RuneCombatContext.DeferredAmount.take();
+            if (delta <= 0.0F || blocked || entity.level().isClientSide() || !entity.isAlive()) {
+                return;
+            }
+            if (RuneCombatContext.isSuppressed()) {
+                return;
+            }
+            // Suppressed so the follow-up cannot recursively trigger runes, and it is applied as a plain
+            // source with no attacker so it cannot itself become a "kill by player" credit.
+            RuneCombatContext.runSuppressed(() -> entity.hurt(
+                    entity.damageSources().magic(), delta));
+        });
+
         ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
             if (entity.level().isClientSide()) {
                 return;
@@ -47,6 +63,8 @@ public final class FabricCombatHooks {
         if (amount <= 0.0F || target.level().isClientSide() || RuneCombatContext.isSuppressed()) {
             return;
         }
+        // Open the frame the read-only contexts write into; AFTER_DAMAGE collects it.
+        RuneCombatContext.DeferredAmount.begin(amount);
 
         ServerPlayer attacker = CombatRules.resolvePlayerAttacker(source, target);
         if (attacker != null && !attacker.isDeadOrDying() && !attacker.isSpectator()) {
@@ -61,26 +79,32 @@ public final class FabricCombatHooks {
     /**
      * Wraps the damage amount in the loader-neutral shape the shared rules take.
      *
-     * <p>Fabric's pre-damage callback passes the amount by value, so there is no event to write back to. The
-     * context reports the intended amount; the shared rules use the write only where a loader gives them
-     * one, and a rune that changes damage still sees its effect on the hit vanilla resolves next.</p>
+     * <p>The amount is read-only here, so {@code set} records the intended total in
+     * {@link RuneCombatContext.DeferredAmount} and {@code AFTER_DAMAGE} applies the difference. The context
+     * is marked non-mutable so the shared rules can tell that writing it does not change this hit directly.
+     * Mitigation is clamped by the same frame, so the follow-up can never add damage.</p>
      */
     private static DamageContext fixed(final net.minecraft.world.damagesource.DamageSource source,
                                        final LivingEntity victim, final float amount) {
-        final float[] current = {amount};
         return new DamageContext(
                 new DamageContext.Amount() {
                     @Override
                     public float get() {
-                        return current[0];
+                        // The frame holds the running total for this hit, already seeded with `amount`.
+                        RuneCombatContext.DeferredAmount frame = RuneCombatContext.DeferredAmount.current();
+                        return frame == null ? amount : frame.total();
                     }
 
                     @Override
                     public void set(final float value) {
-                        current[0] = value;
+                        RuneCombatContext.DeferredAmount frame = RuneCombatContext.DeferredAmount.current();
+                        if (frame != null) {
+                            frame.set(value);
+                        }
                     }
                 },
                 source,
-                victim);
+                victim,
+                false);
     }
 }

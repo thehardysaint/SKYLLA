@@ -45,6 +45,56 @@ public final class RuneCombatContext {
         return current - reduced;
     }
 
+    /**
+     * Holds the amount a loader must apply *after* the hit resolves, for loaders whose damage hook is
+     * read-only.
+     *
+     * <p>Forge's damage event owns the amount and SKYLLA writes to it directly. Fabric's pre-damage callback
+     * receives the amount by value, so a rune's amplification has nowhere to go; the adapter stashes the
+     * delta here and applies it as follow-up damage once the original hit has landed.</p>
+     */
+    public static final class DeferredAmount {
+        private static final ThreadLocal<DeferredAmount> PENDING = new ThreadLocal<>();
+
+        private final float original;
+        private float current;
+
+        private DeferredAmount(final float original) {
+            this.original = original;
+            this.current = original;
+        }
+
+        /** Starts collecting a delta for the damage currently being resolved. */
+        public static void begin(final float original) {
+            PENDING.set(new DeferredAmount(original));
+        }
+
+        /** The delta to apply afterwards: positive is extra damage, negative is a miss to correct. */
+        public static float take() {
+            DeferredAmount frame = PENDING.get();
+            PENDING.remove();
+            if (frame == null) {
+                return 0.0F;
+            }
+            return frame.current - frame.original;
+        }
+
+        /** The running total for this hit: the original amount plus every rune's adjustment. */
+        public float total() {
+            return current;
+        }
+
+        /** The frame for the hit being resolved, or null when no loader has opened one. */
+        static DeferredAmount current() {
+            return PENDING.get();
+        }
+
+        /** Called by the {@link DamageContext.Amount} of a read-only loader. */
+        void set(final float value) {
+            this.current = value;
+        }
+    }
+
     public static boolean isSuppressed() {
         return SUPPRESSION_DEPTH.get() > 0;
     }
