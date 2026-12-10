@@ -76,9 +76,12 @@ sourceSets {
  * A file whose package+name exists in both src/main/java and a loader dir would be a duplicate class,
  * so the compiler enforces the split rather than convention doing it.
  */
-// The Forge-only GameTest suite lives in src/test/java; Fabric compiles src/fabricTest/java instead, so
-// `./gradlew build -Ploader=fabric` never tries to compile Forge events against Loom. Reusing the `test`
-// source set (rather than declaring a new one) keeps Loom's own Minecraft wiring on the classpath.
+// The Forge-only GameTest suite lives in src/test/java and cannot compile against Loom, so the Fabric
+// target gets an empty test tree instead of a red compileTestJava.
+//
+// Fabric's suite ships in src/fabric/java: the game only loads a mod's own sources as the mod, so a
+// GameTest class kept in a side source set is never seen by `fabric-gametest` and the run dies with
+// "No test batches were given!". The classes are inert unless the gametest entrypoint asks for them.
 if (fabric) {
     sourceSets.test.java.setSrcDirs(['src/fabricTest/java'])
 }
