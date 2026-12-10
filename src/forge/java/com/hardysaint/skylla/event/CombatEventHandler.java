@@ -2,7 +2,7 @@ package com.hardysaint.skylla.event;
 
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.config.SkyllaConfig;
-import com.hardysaint.skylla.data.PlayerProfileCapability;
+import com.hardysaint.skylla.data.ProfileAttachment;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.discovery.DiscoveryService;
 import com.hardysaint.skylla.rune.RuneCatalog;
@@ -57,7 +57,7 @@ public final class CombatEventHandler {
                 && !attacker.isSpectator()
                 && isValidOffensiveTarget(attacker, target)) {
             boolean directHit = event.getSource().getDirectEntity() == attacker;
-            PlayerRuneProfile profile = PlayerProfileCapability.get(attacker).orElse(null);
+            PlayerRuneProfile profile = ProfileAttachment.get(attacker).orElse(null);
             if (profile != null) {
                 List<ResourceLocation> effective = RuneLoadout
                         .forProfile(profile, requireActivation)
@@ -88,7 +88,7 @@ public final class CombatEventHandler {
                 && !(livingSource instanceof FakePlayer)
                 && !isAlliedOrOwnedBy(livingSource, victim)) {
             RuneCooldowns.markHurt(victim);
-            PlayerRuneProfile victimProfile = PlayerProfileCapability.get(victim).orElse(null);
+            PlayerRuneProfile victimProfile = ProfileAttachment.get(victim).orElse(null);
             if (victimProfile != null) {
                 List<ResourceLocation> effective = RuneLoadout
                         .forProfile(victimProfile, requireActivation)
@@ -126,7 +126,7 @@ public final class CombatEventHandler {
                 || !isValidOffensiveTarget(killer, target)) {
             return;
         }
-        PlayerRuneProfile profile = PlayerProfileCapability.get(killer).orElse(null);
+        PlayerRuneProfile profile = ProfileAttachment.get(killer).orElse(null);
         if (profile == null) {
             return;
         }

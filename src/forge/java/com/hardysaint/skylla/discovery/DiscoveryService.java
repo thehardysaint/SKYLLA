@@ -2,7 +2,7 @@ package com.hardysaint.skylla.discovery;
 
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.config.SkyllaConfig;
-import com.hardysaint.skylla.data.PlayerProfileCapability;
+import com.hardysaint.skylla.data.ProfileAttachment;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.data.ProfileService;
 import com.hardysaint.skylla.event.CombatEventHandler;
@@ -144,7 +144,7 @@ public final class DiscoveryService {
                 || !CombatEventHandler.isValidOffensiveTarget(killer, target)) {
             return;
         }
-        PlayerRuneProfile profile = PlayerProfileCapability.get(killer).orElse(null);
+        PlayerRuneProfile profile = ProfileAttachment.get(killer).orElse(null);
         if (profile == null) {
             return;
         }
@@ -326,7 +326,7 @@ public final class DiscoveryService {
         if (!SkyllaConfig.advancementDiscoveryEnabled()) {
             return;
         }
-        PlayerRuneProfile profile = PlayerProfileCapability.get(player).orElse(null);
+        PlayerRuneProfile profile = ProfileAttachment.get(player).orElse(null);
         if (profile == null) {
             return;
         }

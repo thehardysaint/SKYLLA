@@ -2,7 +2,7 @@ package com.hardysaint.skylla.event;
 
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.chest.ChestService;
-import com.hardysaint.skylla.data.PlayerProfileCapability;
+import com.hardysaint.skylla.data.ProfileAttachment;
 import com.hardysaint.skylla.data.PlayerProfileProvider;
 import com.hardysaint.skylla.data.ProfileService;
 import com.hardysaint.skylla.economy.EconomyService;
@@ -41,8 +41,8 @@ public final class PlayerLifecycleEvents {
         // world progression, so they are always carried over to the new Player instance.
         Player original = event.getOriginal();
         original.reviveCaps();
-        PlayerProfileCapability.get(original).ifPresent(oldProfile ->
-                PlayerProfileCapability.get(event.getEntity()).ifPresent(newProfile ->
+        ProfileAttachment.get(original).ifPresent(oldProfile ->
+                ProfileAttachment.get(event.getEntity()).ifPresent(newProfile ->
                         newProfile.copyFrom(oldProfile)));
         original.invalidateCaps();
         if (event.isWasDeath()) {

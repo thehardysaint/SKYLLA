@@ -2,7 +2,7 @@ package com.hardysaint.skylla.rune.ability;
 
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.config.SkyllaConfig;
-import com.hardysaint.skylla.data.PlayerProfileCapability;
+import com.hardysaint.skylla.data.ProfileAttachment;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneLevelSpec;
@@ -55,7 +55,7 @@ public final class RunePassiveTicker {
         if (player == null || player.level().isClientSide()) {
             return;
         }
-        PlayerRuneProfile profile = PlayerProfileCapability.get(player).orElse(null);
+        PlayerRuneProfile profile = ProfileAttachment.get(player).orElse(null);
         if (profile == null) {
             return;
         }

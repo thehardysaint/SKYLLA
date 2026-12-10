@@ -1,10 +1,9 @@
 package com.hardysaint.skylla.rune.ability;
 
 import com.hardysaint.skylla.config.SkyllaConfig;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
 
 /**
- * Per-damage-event server-thread context:
+ * Per-damage server-thread context:
  * <ul>
  *   <li>Enforces the global combined rune damage-reduction cap across Stoneguard + Aegis.</li>
  *   <li>Suppresses rune dispatch during secondary rune damage (Thorns, Soulbolt, Tempest, Sunder,
@@ -32,8 +31,8 @@ public final class RuneCombatContext {
     }
 
     /** Reduces event damage by {@code reductionPercent}, clamped to the event's global mitigation floor. */
-    public static float reduceWithCap(final LivingDamageEvent event, final double reductionPercent) {
-        float current = event.getAmount();
+    public static float reduceWithCap(final DamageContext event, final double reductionPercent) {
+        float current = event.amount();
         float reduced = RuneMath.reduceDamage(current, reductionPercent);
         MitigationFrame frame = MITIGATION.get();
         if (frame != null) {
