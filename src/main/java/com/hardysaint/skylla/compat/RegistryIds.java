@@ -38,6 +38,22 @@ public final class RegistryIds {
     }
 
     /** The registry id of {@code type}, or {@code skylla:unknown} when it is not registered. */
+    /**
+     * Whether an entity type id exists in this loader's registry.
+     *
+     * <p>Datapack rules name entities by id, and an id that resolves on Forge must resolve on Fabric.
+     * The registries are the same content under two APIs, so the lookup is shared and each loader's
+     * difference stays in one place.</p>
+     */
+    public static boolean entityTypeExists(final ResourceLocation id) {
+        return net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.containsKey(id);
+    }
+
+    /** Whether an item id exists in this loader's registry. See {@link #entityTypeExists}. */
+    public static boolean itemExists(final ResourceLocation id) {
+        return net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(id);
+    }
+
     public static ResourceLocation of(final net.minecraft.world.entity.EntityType<?> type) {
         if (type == null) {
             return new ResourceLocation("skylla", "unknown");

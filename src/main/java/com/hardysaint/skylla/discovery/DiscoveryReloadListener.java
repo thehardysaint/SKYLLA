@@ -13,7 +13,6 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -118,7 +117,7 @@ public final class DiscoveryReloadListener extends SimpleJsonResourceReloadListe
 
     private static ResourceLocation parseEntityType(final String raw) {
         ResourceLocation id = PlatformCompat.parse(raw);
-        if (!ForgeRegistries.ENTITY_TYPES.containsKey(id)) {
+        if (!com.hardysaint.skylla.compat.RegistryIds.entityTypeExists(id)) {
             throw new IllegalArgumentException("Unknown entity type: " + id);
         }
         return id;

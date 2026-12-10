@@ -1,13 +1,18 @@
 package com.hardysaint.skylla.event;
 
+import com.hardysaint.skylla.chest.ChestReloadListener;
 import com.hardysaint.skylla.chest.ChestService;
 import com.hardysaint.skylla.data.FabricProfileStore;
 import com.hardysaint.skylla.data.ProfileService;
+import com.hardysaint.skylla.discovery.DiscoveryReloadListener;
 import com.hardysaint.skylla.economy.EconomyService;
+import com.hardysaint.skylla.economy.SellValueReloadListener;
 import com.hardysaint.skylla.network.RuneProcService;
 import com.hardysaint.skylla.network.RuneStatusService;
 import com.hardysaint.skylla.network.packet.C2SAscendRunePacket;
 import com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket;
+import com.hardysaint.skylla.loot.RuneLootReloadListener;
+import com.hardysaint.skylla.rune.RuneMetadataReloadListener;
 import com.hardysaint.skylla.rune.ability.RuneCooldowns;
 import com.hardysaint.skylla.rune.ability.RunePassiveTicker;
 import com.hardysaint.skylla.rune.ability.RuneRewindTracker;
@@ -16,6 +21,8 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
+import net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -74,6 +81,53 @@ public final class FabricLifecycleHooks {
         });
 
         ServerTickEvents.END_SERVER_TICK.register(FabricLifecycleHooks::onEndTick);
+
+        registerDatapackListeners();
+    }
+
+    /**
+     * The five datapack listeners, registered on Fabric's resource manager.
+     *
+     * <p>Forge takes these from {@code AddReloadListenerEvent}; Fabric exposes the same vanilla
+     * {@code ResourceManagerHelper} hook. Without them every datapack-driven service is empty: chest tiers,
+     * sell values, loot rules, discovery rules and rune metadata all report zero entries, which is exactly
+     * what the ported tests caught.</p>
+     *
+     * <p>Each listener is a vanilla {@code SimpleJsonResourceReloadListener}; the adapter only bridges it to
+     * Fabric's listener interface, so the parsing code stays shared.</p>
+     */
+    private static void registerDatapackListeners() {
+        ResourceManagerHelper.get(net.minecraft.server.packs.PackType.SERVER_DATA).registerReloadListener(new Bridge(new ChestReloadListener()));
+        ResourceManagerHelper.get(net.minecraft.server.packs.PackType.SERVER_DATA).registerReloadListener(new Bridge(new DiscoveryReloadListener()));
+        ResourceManagerHelper.get(net.minecraft.server.packs.PackType.SERVER_DATA).registerReloadListener(new Bridge(new SellValueReloadListener()));
+        ResourceManagerHelper.get(net.minecraft.server.packs.PackType.SERVER_DATA).registerReloadListener(new Bridge(new RuneLootReloadListener()));
+        ResourceManagerHelper.get(net.minecraft.server.packs.PackType.SERVER_DATA).registerReloadListener(new Bridge(new RuneMetadataReloadListener()));
+    }
+
+    /**
+     * Adapts a vanilla reload listener to Fabric's interface.
+     *
+     * <p>Fabric wants a {@code ResourceManager}; the vanilla listener wants a {@code ResourceManager} plus a
+     * profiler, which is what {@code apply} is given here. The profile output is therefore flat, which only
+     * affects datapack-reload timing labels.</p>
+     */
+    private record Bridge(net.minecraft.server.packs.resources.PreparableReloadListener delegate)
+            implements SimpleSynchronousResourceReloadListener {
+        @Override
+        public net.minecraft.resources.ResourceLocation getFabricId() {
+            return new net.minecraft.resources.ResourceLocation("skylla", delegate.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT));
+        }
+
+        @Override
+        public void onResourceManagerReload(final net.minecraft.server.packs.resources.ResourceManager manager) {
+            delegate.reload(new net.minecraft.server.packs.resources.PreparableReloadListener.PreparationBarrier() {
+                @Override
+                public <T> java.util.concurrent.CompletableFuture<T> wait(final T value) {
+                    return java.util.concurrent.CompletableFuture.completedFuture(value);
+                }
+            }, manager, net.minecraft.util.profiling.InactiveProfiler.getInstance(),
+                    net.minecraft.util.profiling.InactiveProfiler.getInstance(), io.netty.util.concurrent.GlobalEventExecutor.INSTANCE);
+        }
     }
 
     private static void onServerStarted(final MinecraftServer server) {

@@ -11,7 +11,6 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.GsonHelper;
 import net.minecraft.util.profiling.ProfilerFiller;
-import net.minecraftforge.registries.ForgeRegistries;
 
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -77,7 +76,7 @@ public final class SellValueReloadListener extends SimpleJsonResourceReloadListe
                                 }
                                 if (selector.tag()) {
                                     tags.put(selector.id(), value);
-                                } else if (ForgeRegistries.ITEMS.containsKey(selector.id())) {
+                                } else if (com.hardysaint.skylla.compat.RegistryIds.itemExists(selector.id())) {
                                     items.put(selector.id(), value);
                                 } else {
                                     Skylla.LOGGER.warn("Skipping unknown item '{}' in {}", selector.id(), fileId);
