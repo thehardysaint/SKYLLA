@@ -9,10 +9,6 @@
  * Fabric uses Fabric Loom and src/fabric. The shared, loader-free core lives in src/main/java and is
  * compiled by every target; tools/check_static.py fails if a loader API leaks into it.
  */
-final boolean fabric = (project.findProperty('loader') ?: 'forge').toString().equalsIgnoreCase('fabric')
-final boolean neoforge = (project.findProperty('loader') ?: 'forge').toString().equalsIgnoreCase('neoforge')
-final String loaderName = fabric ? 'fabric' : (neoforge ? 'neoforge' : 'forge')
-
 buildscript {
     repositories {
         maven { url = 'https://maven.minecraftforge.net/' }
@@ -30,6 +26,10 @@ plugins {
     // fabric_loom_version in gradle.properties (tools/check_static.py enforces it).
     id 'fabric-loom' version '1.7.4' apply false
 }
+
+final boolean fabric = (project.findProperty('loader') ?: 'forge').toString().equalsIgnoreCase('fabric')
+final boolean neoforge = (project.findProperty('loader') ?: 'forge').toString().equalsIgnoreCase('neoforge')
+final String loaderName = fabric ? 'fabric' : (neoforge ? 'neoforge' : 'forge')
 
 if (fabric) {
     // Loom is declared in the plugins block (see below) because it must be on the plugin classpath.
