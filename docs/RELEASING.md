@@ -16,7 +16,7 @@ is the same on all three loaders: the jar must name the line it runs on, never t
 | Loader | Build toolchain | Declared range | Meaning |
 | :--- | :--- | :--- | :--- |
 | Forge | `forge_version=47.4.29` | `forge_version_range=[47,)` | every 1.20.1 Forge build |
-| NeoForge | `neoforge_version=47.1.106` | `neoforge_version_range=[47.1,)` | every NeoForge 1.20.1 build (47.1.106 is the newest) |
+| NeoForge | `neoforge_version=47.1.106` | `neoforge_version_range=[47.1.60,)` | every NeoForge 1.20.1 build that boots (47.1.60 is the first) |
 | Fabric | `fabric_loader_version=0.16.14` | `fabric_loader_min_version=0.15.6` | any loader from 0.15.6 up |
 | Fabric API | `fabric_api_version=0.92.3+1.20.1` | any `fabric-api: *` | no minimum API build is claimed |
 | Minecraft | `minecraft_version=1.20.1` | `minecraft_version_range=[1.20.1,1.21)` | only 1.20.1 is tested |
@@ -27,10 +27,15 @@ Rules:
 - **Never narrow a range** to fix a compile error — raise the build toolchain instead, or stop using the
   newer API. `neoforge_version_range` is open at the top on purpose: 47.1.106 is the last NeoForge 1.20.1
   build, so the range accepts every NeoForge release that exists and rejects the 47.4 line NeoForge never
-  shipped. Pinning `[47.1,47.2)` only rejected the older 47.1.x builds that work fine.
+  shipped. The floor is 47.1.60 because 47.1.0–47.1.59 ship a FancyModLoader that crashes on a duplicate
+  loader jar before mods load (with zero mods installed), so those builds could not run this or any mod.
+  Pinning `[47.1,47.2)` rejected the working 47.1.60–47.1.105 builds for nothing.
 - `fabric_loader_min_version` is the floor the jar declares in `fabric.mod.json`; `fabric_loader_version` is
   only what CI builds and boots against. The floor is **0.15.6** because Fabric API 0.92.3 (+1.20.1) itself
   refuses to load below it — declaring less would promise a combination that cannot start.
+- The Build workflow's `Compat · oldest NeoForge 1.20.1 (47.1.60, real server)` job installs a genuine
+  47.1.60 server and boots the release jar on it. ForgeGradle's userdev cannot be used for that build
+  (its config names an unpublished FML), which is why this one job runs a real server instead.
 - The Build workflow's `Compat · oldest 1.20.1 Forge (47.0.0)` job builds against 47.0.0 and boots a
   dedicated server; if it fails, the mod genuinely needs a newer Forge and the range must be renegotiated
   deliberately (and documented in the release notes), not silently.

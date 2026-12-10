@@ -23,7 +23,7 @@ CHEST_TIERS = ("worn", "runic", "arcane", "exalted", "mythical", "relic", "trans
 # rejects the 47.4 line NeoForge never shipped.
 EXPECTED_RANGES = {
     "forge": "[47,)",
-    "neoforge": "[47.1,)",
+    "neoforge": "[47.1.60,)",
     # Fabric declares a semver predicate on Minecraft, not a Forge range. Recorded here so the release
     # loop can treat all three jars uniformly; the assertion below checks the right metadata file for it.
     "fabric": "~1.20.1",

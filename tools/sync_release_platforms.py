@@ -240,7 +240,7 @@ def convert_body(lines: list[str], platform: str) -> list[str]:
 LOADERS_ONLY_FORGE = "Forge 47.x (any 1.20.1 build)"
 LOADERS_FORGE_OLD = "Forge 47.4.27+"
 LOADERS_FORGE_NEOFORGE = "Forge 47.x (any 1.20.1 build) · NeoForge 47.1.x"
-LOADERS_ALL = "Forge 47.x (any 1.20.1 build) · NeoForge 47.1.x · Fabric 0.15.6+ + Fabric API"
+LOADERS_ALL = "Forge 47.x (any 1.20.1 build) · NeoForge 47.1.60+ · Fabric 0.15.6+ + Fabric API"
 
 
 def _version_tuple(tag: str) -> tuple[int, ...]:
@@ -350,7 +350,7 @@ LOADER_LABELS = {
 LOADER_TITLES = {"forge": "Forge", "neoforge": "NeoForge", "fabric": "Fabric"}
 LOADER_RANGES = {
     "forge": "`[47,)` — any 1.20.1 Forge build",
-    "neoforge": "`[47.1,)` — every NeoForge 1.20.1 build (47.1.106 is the newest)",
+    "neoforge": "`[47.1.60,)` — every NeoForge 1.20.1 build that boots (47.1.60 is the first)",
     "fabric": "Minecraft `~1.20.1`; needs Fabric Loader 0.15.6+ and Fabric API",
 }
 

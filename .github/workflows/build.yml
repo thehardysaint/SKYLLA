@@ -81,13 +81,13 @@ jobs:
           retention-days: 14
 
   # SKYLLA declares `forge_version_range=[47,)`, i.e. every 1.20.1 Forge build. The main job compiles and
-  # Range declarations are only worth what is tested. v0.3.6 opened the NeoForge range to [47.1,) and
-  # lowered the Fabric loader floor to 0.15.6 (Fabric API 0.92.3's own floor), so both boundaries are
-  # exercised here. NeoForge 47.1.5 is the oldest 1.20.1 artifact that exists on maven.neoforged.net
-  # (47.1.0-47.1.4 were never published); its ForgeGradle userdev is broken (it names an unpublished FML
-  # build), so the jar is booted on a real installed server instead — which is what players run anyway.
+  # Range declarations are only worth what is tested, so both new v0.3.6 boundaries are exercised here.
+  # Fabric: 0.15.6 is Fabric API 0.92.3's own floor. NeoForge: 47.1.60 is the first 1.20.1 build that
+  # boots at all — 47.1.0-47.1.59 ship FancyModLoader 47.1.41, which dies on "Duplicate key
+  # ...loader-47.1.41.jar" before mods load, with zero mods installed. Its ForgeGradle userdev is broken
+  # too, so the jar is booted on a real installed server, which is what players run.
   oldest-neoforge:
-    name: Compat · oldest NeoForge 1.20.1 (47.1.5, real server)
+    name: Compat · oldest NeoForge 1.20.1 (47.1.60, real server)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -106,49 +106,35 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build the release jar
-        # The jar is compiled once, on 47.1.106. What this job varies is the *runtime* it is booted on:
-        # that is the only thing the declared [47.1,) range promises.
+        # Compiled once, on 47.1.106. What this job varies is the runtime the jar is booted on: that is
+        # the only thing the declared range promises.
         run: |
           set -o pipefail
           ./gradlew build --no-daemon --console=plain -Ploader=neoforge 2>&1 | tee neoforge-4710-build.log
 
-      - name: Probe real-server installs
+      - name: Install a real NeoForge 47.1.60 server
         run: |
-          : > probe-summary.log
-          # usage: try_boot <version> <label> [--no-mod]
-          try_boot() {
-            v=$1; label=$2; nomod=${3:-}
-            rm -rf "server-$v-$label"; mkdir -p "server-$v-$label"
-            echo "=== $v / $label ===" | tee -a probe-summary.log
-            curl -sSfL -o "server-$v-$label/installer.jar" \
-              "https://maven.neoforged.net/releases/net/neoforged/forge/1.20.1-$v/forge-1.20.1-$v-installer.jar" || {
-              echo "NO INSTALLER PUBLISHED" | tee -a probe-summary.log; return; }
-            ( cd "server-$v-$label" && java -jar installer.jar --installServer > install.log 2>&1 ) || true
-            mkdir -p "server-$v-$label/mods"
-            [ -z "$nomod" ] && cp build/libs/skylla-*-neoforge-1.20.1.jar "server-$v-$label/mods/"
-            echo "eula=true" > "server-$v-$label/eula.txt"
-            if python3 .github/scripts/boot_neoforge_server.py \
-                 --server-dir "server-$v-$label" --log "probe-$v-$label.log" --timeout 300 > /dev/null 2>&1; then
-              echo "BOOT OK" | tee -a probe-summary.log
-            else
-              echo "BOOT FAILED:" | tee -a probe-summary.log
-              grep -m2 -oE "Duplicate key [^ ]+|Could not find [^ ]+|Failed to load mods|Missing or unsupported[^\n]*" \
-                "probe-$v-$label.log" | tee -a probe-summary.log
-            fi
-          }
-          # 47.1.5 crashes even with zero mods: NeoForge's own launcher, not us. Bracket the first build
-          # that installs and boots with the release jar.
-          try_boot 47.1.56 mod
-          try_boot 47.1.57 mod
-          try_boot 47.1.58 mod
-          try_boot 47.1.59 mod
-          exit 0
+          set -euo pipefail
+          mkdir -p server/mods
+          curl -sSfL -o server/installer.jar \
+            "https://maven.neoforged.net/releases/net/neoforged/forge/1.20.1-47.1.60/forge-1.20.1-47.1.60-installer.jar"
+          ( cd server && java -jar installer.jar --installServer )
+          cp build/libs/skylla-*-neoforge-1.20.1.jar server/mods/
+          mkdir -p server/mods
+          echo "eula=true" > server/eula.txt
+          printf 'online-mode=false\nlevel-type=minecraft\\:flat\n' > server/server.properties
 
-      - name: Publish NeoForge probe report
+      - name: Boot it on 47.1.60 with the release jar
+        run: |
+          set -o pipefail
+          python3 .github/scripts/boot_neoforge_server.py \
+            --server-dir server --log neoforge-4710-gametest.log --timeout 420 --expect-mod skylla
+
+      - name: Publish NeoForge 47.1.60 report
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          LOG_FILES: probe-summary.log,probe-47.1.56-mod.log
+          LOG_FILES: neoforge-4710-build.log,neoforge-4710-gametest.log
         run: python3 .github/scripts/publish_check_log.py
 
   oldest-fabric-loader:

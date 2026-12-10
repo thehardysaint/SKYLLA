@@ -10,7 +10,7 @@ v0.3.6 ships one jar per loader. Upload them as separate files, each tagged with
 | Loader | File | Declared range |
 | :--- | :--- | :--- |
 | Forge | `skylla-0.3.6-forge-1.20.1.jar` | `[47,)` — any 1.20.1 Forge build |
-| NeoForge | `skylla-0.3.6-neoforge-1.20.1.jar` | `[47.1,)` — every NeoForge 1.20.1 build (47.1.106 is the newest) |
+| NeoForge | `skylla-0.3.6-neoforge-1.20.1.jar` | `[47.1.60,)` — every NeoForge 1.20.1 build that boots (47.1.60 is the first) |
 | Fabric | `skylla-0.3.6-fabric-1.20.1.jar` | Minecraft `~1.20.1`; needs Fabric Loader 0.15.6+ and Fabric API |
 
 - **Download them from:** https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.6/<file>

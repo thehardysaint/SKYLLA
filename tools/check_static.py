@@ -148,11 +148,18 @@ def main() -> int:
         # Both Forge targets promise a line of loader builds, not the single build they were compiled
         # on: the Forge range is open at the top, and so is the NeoForge range (47.1.106 is the last
         # NeoForge 1.20.1 build, so pinning it would reject nothing and promise less for no reason).
-        for key, expected in (("forge_version_range", "[47,)"), ("neoforge_version_range", "[47.1,)")):
-            if props.get(key) != expected:
-                errors.append(
-                    f"gradle.properties: {key} must be {expected} so every build on that line loads the jar, "
-                    f"found {props.get(key)!r}")
+        # The NeoForge floor is 47.1.60, not 47.1.0: every build up to 47.1.59 ships FancyModLoader 47.1.41,
+        # which crashes on "Duplicate key ...loader-47.1.41.jar" with zero mods installed (CI-proven), so
+        # declaring 47.1 would promise builds that cannot start at all.
+        if props.get("forge_version_range") != "[47,)":
+            errors.append(
+                "gradle.properties: forge_version_range must be [47,) so every Forge 1.20.1 build loads the "
+                f"jar, found {props.get('forge_version_range')!r}")
+        if props.get("neoforge_version_range") != "[47.1.60,)":
+            errors.append(
+                "gradle.properties: neoforge_version_range must be [47.1.60,) — every NeoForge 1.20.1 build "
+                "from the first one that boots (47.1.60; 47.1.0-47.1.59 ship broken FML 47.1.41), found "
+                f"{props.get('neoforge_version_range')!r}")
         build_gradle = pathlib.Path("build.gradle")
         if build_gradle.exists():
             bg = build_gradle.read_text(encoding="utf-8")
