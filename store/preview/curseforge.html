@@ -38,7 +38,58 @@ strong { color: #f4f6ff; }
 .version > summary { cursor: pointer; font-size: 15px; color: #cdd6f4; padding: 12px 0; }
 .version > summary::marker { color: #4a5680; }
 .meta { color: #6f7a96; font-size: 12px; }
-</style></head><body><header class="bar"><b>SKYLLA</b><span>store copy preview · curseforge</span><nav><a href="curseforge.html" class="on">CurseForge</a><a href="modrinth.html">Modrinth</a><a href="https://github.com/thehardysaint/SKYLLA/releases">GitHub</a></nav></header><div class="wrap"><div class="panel"><h1>SKYLLA — curseforge changelogs</h1><p class="meta">Rendered from <code>store/curseforge/&lt;version&gt;-changelog.md</code>. Copy the Markdown, not this page.</p></div><div class="chips"><a href="#v0.3.2">0.3.2</a><a href="#v0.3.1">0.3.1</a><a href="#v0.3.0">0.3.0</a><a href="#v0.2.5">0.2.5</a><a href="#v0.2.4">0.2.4</a><a href="#v0.2.3">0.2.3</a><a href="#v0.2.2">0.2.2</a><a href="#v0.2.1">0.2.1</a><a href="#v0.2.0">0.2.0</a><a href="#v0.1.1">0.1.1</a><a href="#v0.1.0">0.1.0</a><a href="#v0.0.3">0.0.3</a><a href="#v0.0.2">0.0.2</a><a href="#v0.0.1">0.0.1</a></div><div class="version" id="v0.3.2"><div class="panel"><p><strong>SKYLLA 0.3.2</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+</style></head><body><header class="bar"><b>SKYLLA</b><span>store copy preview · curseforge</span><nav><a href="curseforge.html" class="on">CurseForge</a><a href="modrinth.html">Modrinth</a><a href="https://github.com/thehardysaint/SKYLLA/releases">GitHub</a></nav></header><div class="wrap"><div class="panel"><h1>SKYLLA — curseforge changelogs</h1><p class="meta">Rendered from <code>store/curseforge/&lt;version&gt;-changelog.md</code>. Copy the Markdown, not this page.</p></div><div class="chips"><a href="#v0.3.3">0.3.3</a><a href="#v0.3.2">0.3.2</a><a href="#v0.3.1">0.3.1</a><a href="#v0.3.0">0.3.0</a><a href="#v0.2.5">0.2.5</a><a href="#v0.2.4">0.2.4</a><a href="#v0.2.3">0.2.3</a><a href="#v0.2.2">0.2.2</a><a href="#v0.2.1">0.2.1</a><a href="#v0.2.0">0.2.0</a><a href="#v0.1.1">0.1.1</a><a href="#v0.1.0">0.1.0</a><a href="#v0.0.3">0.0.3</a><a href="#v0.0.2">0.0.2</a><a href="#v0.0.1">0.0.1</a></div><div class="version" id="v0.3.3"><div class="panel"><p><strong>SKYLLA 0.3.3</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
+<p><strong>SKYLLA now ships two jars: one for Forge, one for NeoForge.</strong> Same mod, same content, same protocol — built, booted and tested separately on each loader so neither is a guess. Fabric is coming next as v0.4.0; it is a genuine port rather than a repackage, so it gets its own release instead of a jar that crashes on launch.</p>
+<p><strong>✦ Downloads</strong></p>
+<ul>
+<li><strong>Forge</strong> — File: <code>skylla-0.3.3-forge-1.20.1.jar</code> · Declared Forge range: <code>[47,)</code> — every 1.20.1 Forge build · Built against: 47.4.29</li>
+<li><strong>NeoForge</strong> — File: <code>skylla-0.3.3-neoforge-1.20.1.jar</code> · Declared Forge range: <code>[47.1,47.2)</code> — NeoForge 1.20.1 only · Built against: 47.1.106</li>
+</ul>
+<p>Pick the jar that matches your loader. <strong>They are not interchangeable.</strong></p>
+<hr>
+<p><strong>✦ Why two jars instead of one</strong></p>
+<p>On Minecraft 1.20.1, NeoForge is a fork of Forge 47.1 — it kept the <code>net.minecraftforge</code> packages and the <code>forge</code> mod ID, which is why one 1.20.1 file often carries both tags. Two things still make a separate file the honest option:</p>
+<p>1. <strong>NeoForge stopped at 47.1.106</strong> (May 2024). The Forge jar declares <code>[47,)</code> and is built against 47.4.29, so its declared range is a promise NeoForge cannot keep. The NeoForge jar is capped at <code>[47.1,47.2)</code> — it only claims what it was actually tested against.</p>
+<p>2. <strong>The loaders load different things.</strong> A jar verified to boot on Forge 47.4.29 is not thereby verified on a NeoForge runtime, even a binary-compatible one. The NeoForge jar is compiled against <code>net.neoforged:forge:1.20.1-47.1.106</code> and booted on a real NeoForge server before it is published.</p>
+<p>Both jars come from the identical source set. The only differences are the dependency coordinate, the jar name and the declared range, all selected by <code>-Ploader=forge|neoforge</code>.</p>
+<hr>
+<p><strong>✦ What is verified, and how</strong></p>
+<p>Three CI jobs run on every push, and the release repeats the work before publishing:</p>
+<ul>
+<li><code>Build &amp; GameTest (Forge 1.20.1)</code> — What it proves: 85/85 GameTests on <strong>Forge 47.4.29</strong></li>
+<li><code>Compat · oldest 1.20.1 Forge (47.0.0)</code> — What it proves: 85/85 on the <strong>oldest</strong> supported Forge build</li>
+<li><code>NeoForge 1.20.1 (47.1.106)</code> — What it proves: 85/85 on a <strong>real NeoForge server</strong></li>
+</ul>
+<p>The NeoForge job is not theoretical: its log shows <code>Forge mod loading, version 47.1.106</code> with <code>net.neoforged.fancymodloader</code> on the classpath, then <code>All 85 required tests passed</code>.</p>
+<p>Each jar is also audited before upload. <code>tools/verify_release_jar.py</code> now takes <code>--loader</code> and fails if a jar declares the wrong range for its loader, or if any single build number leaks into the declared dependency range.</p>
+<hr>
+<p><strong>✦ Fabric — the honest status</strong></p>
+<p>Fabric support is <strong>not</strong> in this release, and the reason is scope rather than priority. Of 104 non-client source files, <strong>42</strong> import Forge directly; the client layer adds <strong>14,215 lines across 36 files</strong> of Forge-only UI (screens, HUD overlays, keybinds). On top of that: capabilities have no Fabric equivalent, <code>SimpleChannel</code> becomes Fabric networking, both <code>ForgeConfigSpec</code>s need replacing, and the 85 GameTests run on Forge's harness.</p>
+<p>That is a multi-week port with real behavioural risk in the GUI. Shipping a stub jar would have crashed on launch, so Fabric is scheduled as <strong>v0.4.0 with full parity</strong> — every screen, every mechanic, all 85 tests — and from v0.4.0 onward all three loaders will be kept in step.</p>
+<hr>
+<p><strong>✦ Upgrade notes</strong></p>
+<ul>
+<li><strong>Nothing changes in play.</strong> Same 360 runes, 373 tree nodes, 12 categories, 85 GameTests.</li>
+<li><strong>Network protocol stays <code>9</code>.</strong> No packet, field or payload changed, so 0.3.2 and 0.3.3 interoperate. A Forge client and a NeoForge server are <em>not</em> a supported pairing in general — match your loader.</li>
+<li><strong>Configs and saves carry over.</strong> Profile schema <code>3</code>, sealed rune schema <code>2</code>, both TOMLs, runes, coins, Resonance and Attunement Sets are untouched.</li>
+<li><strong>Delete the old jar first.</strong> Putting both new jars in one <code>mods/</code> folder is wrong: install only the one for your loader.</li>
+</ul>
+<hr>
+<p><strong>How this build was tested</strong></p>
+<ul>
+<li><strong><code>tools/check_static.py</code>:</strong> 141 Java classes, plus guards on the shared range, the NeoForge pin, the per-loader declared ranges, and CI coverage of both jars.</li>
+<li><strong>255 GameTest runs</strong> across the three jobs (85 × 3).</li>
+<li><strong><code>tools/verify_release_jar.py --loader forge|neoforge</code></strong> audits each published jar's metadata and declared range.</li>
+</ul>
+<hr>
+<p><strong>Links</strong></p>
+<ul>
+<li>GitHub release (jar + <code>.sha256</code> + 3200×1800 poster): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.3</li>
+<li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
+<li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
+<li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
+</ul>
+<p>Verify your download with <code>sha256sum -c skylla-0.3.3-forge-1.20.1.jar.sha256</code>, or on Windows <code>certutil -hashfile skylla-0.3.3-forge-1.20.1.jar SHA256</code>.</p></div></div><div class="version" id="v0.3.2"><div class="panel"><p><strong>SKYLLA 0.3.2</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · Java 17 · Client &amp; Server · 2026-12-06</p>
 <p><em>One jar. Every 1.20.1 Forge build.</em></p>
 <p>SKYLLA no longer demands the newest Forge. The jar now declares <strong><code>forge_version_range=[47,)</code></strong>, so it loads on <strong>every</strong> Minecraft 1.20.1 Forge build — from the first release, <strong>47.0.0</strong>, all the way to <strong>47.4.29</strong> — instead of refusing to start on anything older than 47.4.27.</p>
 <p><strong>✦ Highlights</strong></p>

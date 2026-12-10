@@ -1430,3 +1430,76 @@ silently breaking old servers.
   over. The Java diff is 19 mechanical call-site swaps to `ForgeCompat` — identical semantics.
 - Historical release notes and store changelogs keep their original `47.4.27+` wording — only the *current*
   requirement was rewritten. Rewriting published changelogs would have been revisionist.
+
+## Milestone 17 — v0.3.3: Second Forge (Forge + NeoForge) (2026-12-06)
+
+**Goal:** "Fabric + NeoForge 1.20.1 support… we will be working fabric+forge+neoforge from now on."
+
+### 1. What was actually achievable, established before writing code
+
+Three facts changed the plan, and all three came from checking rather than assuming:
+
+1. **NeoForge's 1.20.1 line is Forge 47.1 forked.** It is published as `net.neoforged:forge:1.20.1-47.1.5`
+   through `1.20.1-47.1.106` (last build May 2024), keeps the `net.minecraftforge` packages and the `forge`
+   mod id. So a NeoForge jar is the *same code*, not a port.
+2. **It stopped at 47.1.106.** A `[47,)` NeoForge jar would promise 47.4 APIs that build never had. The
+   NeoForge jar therefore declares **`[47.1,47.2)`** — it claims only what was tested.
+3. **Fabric is a real port.** 42 of 104 non-client files import Forge directly, and `client/` is 14,215 lines
+   across 36 files. Capabilities, `SimpleChannel`, both `ForgeConfigSpec`s and the GameTest harness have no
+   drop-in Fabric equivalent.
+
+The user chose: ship Forge + NeoForge now, Fabric as v0.4.0 with **full parity**, and no stub jar.
+
+### 2. One source set, two targets
+
+`build.gradle` takes `-Ploader=forge|neoforge`. The switch selects exactly three things:
+
+| | Forge | NeoForge |
+| :--- | :--- | :--- |
+| Dependency | `net.minecraftforge:forge:1.20.1-47.4.29` | `net.neoforged:forge:1.20.1-47.1.106` |
+| Declared range | `[47,)` | `[47.1,47.2)` |
+| Jar name | `skylla-<v>-forge-1.20.1.jar` | `skylla-<v>-neoforge-1.20.1.jar` |
+
+No loader-specific source directories were needed. The only API that differed — `FMLJavaModLoadingContext#getContainer()`,
+added in Forge 47.4 and absent from NeoForge's 47.1 fork — was already routed through `ForgeCompat.modContainer()`,
+which resolves the container from `ModList`, so it compiles identically on both.
+
+### 3. What CI proves
+
+`build.yml` gained a third job, `NeoForge 1.20.1 (47.1.106)`, that builds with `-Ploader=neoforge` and boots a
+dedicated server, gated on 85/85. The three jobs now cover: newest Forge (47.4.29), oldest Forge (47.0.0), and
+NeoForge (47.1.106) — **255 GameTest runs per push**. The NeoForge log confirms it is a real NeoForge runtime
+(`Forge mod loading, version 47.1.106`, `net.neoforged.fancymodloader` 47.2.2 on the classpath), not a Forge
+build wearing a different filename.
+
+### 4. Resolution had to be earned
+
+Getting `net.neoforged:forge` userdev to resolve took three attempts, each caught by CI:
+
+1. `Could not resolve net.neoforged:forge:…:userdev` — the repo was only in `buildscript`, but ForgeGradle's
+   `minecraft` configuration resolves from *project* repositories. Added `maven.neoforged.net/releases`.
+2. `Could not find net.neoforged.fancymodloader:*:47.2.2` — a `content { includeGroup 'net.neoforged' }` filter
+   excluded the `net.neoforged.fancymodloader` group.
+3. **Self-inflicted, and it broke all three jobs:** replacing that filter with `includeGroupByRegex 'net\.neoforged(\..*)?'`
+   is not legal Groovy — `\(` is an invalid escape in a single-quoted string, so `build.gradle` failed to compile
+   for *every* target. The filter was removed entirely; it was only an optimisation.
+
+The lesson is recorded here deliberately: a build-script edit that cannot be syntax-checked locally should be
+made as small as possible, because it fails globally and costs a full CI cycle.
+
+### 5. Release plumbing
+
+- `release.yml` builds, boot-tests and stages **both** jars, running `verify_release_jar.py --loader <name>` on each.
+- `verify_release_jar.py` knows each loader's legal range and fails if neither matches, or if any concrete build
+  number appears inside the declared dependency range.
+- `sync_release_platforms.py` gained `LOADER_JARS`/`jar_names()`/`primary_jar()` so the links table and both
+  upload sheets list two files with their distinct ranges instead of one hardcoded name.
+- `render_release_trees.py` gained a v0.3.3 poster and a `loaders` badge field, so dual-loader releases read
+  `PROTOCOL 9 · FORGE + NEOFORGE 1.20.1` instead of implying Forge only.
+
+### Notes
+
+- **Protocol stays `9`.** No packet, field or payload changed. A Forge client and a NeoForge server are not a
+  supported pairing in general — users must match their loader — but 0.3.2 ↔ 0.3.3 remain wire-compatible.
+- **No data or config migration.** Profile schema 3, sealed rune schema 2, both TOMLs, all progression carry over.
+- Fabric work starts after this release; nothing in v0.3.3 pretends otherwise.

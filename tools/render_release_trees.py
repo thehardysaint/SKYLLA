@@ -257,6 +257,21 @@ RELEASES = {
         ],
         rev="HEAD",
     ),
+    "v0.3.3": dict(
+        title="Second Forge",
+        tagline="One Mod · Forge + NeoForge",
+        accent=0x7BE0C4,
+        secondary=0xFFC94D,
+        era="tree_v031",
+        protocol="9",
+        loaders="FORGE + NEOFORGE 1.20.1",
+        bullets=[
+            "Two jars: forge-1.20.1 [47,) and neoforge-1.20.1 [47.1,47.2)",
+            "Each built, booted and 85/85-tested on its own loader in CI",
+            "Fabric arrives as v0.4.0 with full parity, not as a stub",
+        ],
+        rev="HEAD",
+    ),
 }
 
 MODERN_TREE_ERAS = ("tree_v021", "tree_v022", "tree_v023", "tree_v030", "tree_v031")
@@ -1434,7 +1449,7 @@ def render_poster(tag: str, meta: dict, tex_root: pathlib.Path, out_path: pathli
     if tag == "v0.3.0":
         assert len(runes) == 252 and len(nodes) == 265 and len(active_cats) == 12, (
             f"v0.3.0 poster roster mismatch: {len(runes)} runes / {len(nodes)} nodes / {len(active_cats)} cats")
-    if tag in ("v0.3.1", "v0.3.2"):
+    if tag in ("v0.3.1", "v0.3.2", "v0.3.3"):
         assert len(runes) == 360 and len(nodes) == 373 and len(active_cats) == 12, (
             f"{tag} poster roster mismatch: {len(runes)} runes / {len(nodes)} nodes / {len(active_cats)} cats")
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1592,7 +1607,8 @@ def draw_editorial_column(
     vw = d.textlength(vt, font=fv)
     d.text((x0 + (pill_w - vw) / 2, y + 9), vt, font=fv, fill=rgba(mix_rgb(meta["accent"], 0xFFFFFF, 0.45), 255))
     fp = fonts.get("sans", 22)
-    proto = f"PROTOCOL {meta['protocol']}  ·  FORGE 1.20.1"
+    loaders = meta.get("loaders", "FORGE 1.20.1")
+    proto = f"PROTOCOL {meta['protocol']}  ·  {loaders}"
     d.text((x0 + pill_w + 22, y + 12), proto, font=fp, fill=(189, 179, 207, 235))
 
     y += 78
@@ -1836,6 +1852,12 @@ def draw_detail_panel(
             "ScissorMath: 4-corner affine AABB + window clamp",
             "finally-unwind on Screen & throttled HUD error guard",
             "Includes v0.2.4 caches & depth fix · protocol 7 / schema 2",
+        ]),
+        "v0.3.3": ("SECOND FORGE · 85/85 GAMETESTS ×3", [
+            "Forge [47,) built on 47.4.29; NeoForge [47.1,47.2) built on 47.1.106",
+            "Checks: 85/85 on Forge 47.4.29, 85/85 on Forge 47.0.0, 85/85 on NeoForge 47.1.106",
+            "Identical sources, one -Ploader switch, two audited jars",
+            "Protocol stays 9 — no wire change from 0.3.2",
         ]),
         "v0.3.2": ("WHOLE-LINE FORGE · 85/85 GAMETESTS ×2", [
             "forge_version_range [47,) — 1.20.1 builds 47.0.0 → 47.4.29 all load",
