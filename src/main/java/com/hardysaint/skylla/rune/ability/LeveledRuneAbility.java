@@ -10,8 +10,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MobType;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
 
 import java.util.List;
 import java.util.Objects;
@@ -69,8 +67,8 @@ public final class LeveledRuneAbility implements RuneAbility {
 
     @Override
     public void onSuccessfulHit(
-            final ServerPlayer attacker, final LivingEntity target, final LivingDamageEvent event) {
-        if (attacker.isDeadOrDying() || !target.isAlive() || event.getAmount() <= 0.0F) {
+            final ServerPlayer attacker, final LivingEntity target, final DamageContext event) {
+        if (attacker.isDeadOrDying() || !target.isAlive() || event.amount() <= 0.0F) {
             return;
         }
         RuneLevelSpec s = SkyllaConfig.effectiveSpec(runeId);
@@ -308,7 +306,7 @@ public final class LeveledRuneAbility implements RuneAbility {
 
     @Override
     public void onValidKill(
-            final ServerPlayer killer, final LivingEntity target, final LivingDeathEvent event) {
+            final ServerPlayer killer, final LivingEntity target, final LivingEntity victim) {
         if (killer.isDeadOrDying()) {
             return;
         }
@@ -389,14 +387,14 @@ public final class LeveledRuneAbility implements RuneAbility {
 
     @Override
     public void onDamaged(
-            final ServerPlayer victim, final LivingEntity attacker, final LivingDamageEvent event) {
-        if (victim.isDeadOrDying() || event.getAmount() <= 0.0F) {
+            final ServerPlayer victim, final LivingEntity attacker, final DamageContext event) {
+        if (victim.isDeadOrDying() || event.amount() <= 0.0F) {
             return;
         }
         RuneLevelSpec s = SkyllaConfig.effectiveSpec(runeId);
         switch (family.mechanic()) {
             case AEGIS -> {
-                if (!RuneMath.isHeavyHit(event.getAmount(), victim.getMaxHealth(), s.secondary())
+                if (!RuneMath.isHeavyHit(event.amount(), victim.getMaxHealth(), s.secondary())
                         || !RuneCooldowns.isReady(victim, family.id())) {
                     return;
                 }
@@ -408,10 +406,10 @@ public final class LeveledRuneAbility implements RuneAbility {
             case STONEGUARD -> RuneCombatContext.reduceWithCap(event, s.power());
             case THORNS -> {
                 // Direct melee retaliation only (reflected arrows cannot proc Thorns).
-                if (event.getSource().getDirectEntity() != attacker) {
+                if (event.source().getDirectEntity() != attacker) {
                     return;
                 }
-                float reflect = (float) Math.min(s.secondary(), event.getAmount() * (s.power() / 100.0D));
+                float reflect = (float) Math.min(s.secondary(), event.amount() * (s.power() / 100.0D));
                 if (RuneEffects.dealThorns(victim, attacker, reflect)) {
                     proc(victim, attacker);
                 }
@@ -443,7 +441,7 @@ public final class LeveledRuneAbility implements RuneAbility {
             }
             case UNDYING -> {
                 float effectivePool = victim.getHealth() + victim.getAbsorptionAmount();
-                if (event.getAmount() < effectivePool || !RuneCooldowns.isReady(victim, family.id())) {
+                if (event.amount() < effectivePool || !RuneCooldowns.isReady(victim, family.id())) {
                     return;
                 }
                 if (!RuneCooldowns.tryStart(victim, family.id(), s.cooldownTicks())) {
@@ -460,7 +458,7 @@ public final class LeveledRuneAbility implements RuneAbility {
             case PHOENIX -> {
                 if (!RuneMath.wouldBeAtOrBelowHealthPercent(
                         victim.getHealth(), victim.getAbsorptionAmount(), victim.getMaxHealth(),
-                        event.getAmount(), s.secondary())
+                        event.amount(), s.secondary())
                         || !RuneCooldowns.tryStart(victim, family.id(), s.cooldownTicks())) {
                     return;
                 }
@@ -494,7 +492,7 @@ public final class LeveledRuneAbility implements RuneAbility {
                 }
             }
             case REWIND -> {
-                float incoming = event.getAmount();
+                float incoming = event.amount();
                 if (!RuneMath.isHeavyHit(incoming, victim.getMaxHealth(), s.secondary())
                         || !RuneCooldowns.isReady(victim, family.id())) {
                     return;
@@ -511,7 +509,7 @@ public final class LeveledRuneAbility implements RuneAbility {
             }
             case NULLVEIL -> {
                 // Anti-ranged / indirect ward: arrows, tridents, magic & indirect sources (directEntity != attacker).
-                if (event.getSource().getDirectEntity() == attacker || !RuneCooldowns.isReady(victim, family.id())) {
+                if (event.source().getDirectEntity() == attacker || !RuneCooldowns.isReady(victim, family.id())) {
                     return;
                 }
                 float veiled = RuneCombatContext.reduceWithCap(event, s.power());
@@ -531,7 +529,7 @@ public final class LeveledRuneAbility implements RuneAbility {
                 }
             }
             case UNDERTOW -> {
-                if (event.getSource().getDirectEntity() != attacker
+                if (event.source().getDirectEntity() != attacker
                         || !RuneCooldowns.tryStart(victim, family.id(), s.cooldownTicks())) {
                     return;
                 }
@@ -608,8 +606,8 @@ public final class LeveledRuneAbility implements RuneAbility {
         RuneTriggerEffects.onProc(family, level, player, focus);
     }
 
-    private static void amplify(final LivingDamageEvent event, final double bonusPercent) {
-        float before = event.getAmount();
+    private static void amplify(final DamageContext event, final double bonusPercent) {
+        float before = event.amount();
         float after = RuneMath.amplifyDamage(before, bonusPercent);
         if (after > before) {
             event.setAmount(after);

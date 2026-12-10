@@ -7,7 +7,6 @@ import net.minecraftforge.common.capabilities.Capability;
 import net.minecraftforge.common.capabilities.CapabilityManager;
 import net.minecraftforge.common.capabilities.CapabilityToken;
 import net.minecraftforge.common.capabilities.RegisterCapabilitiesEvent;
-import net.minecraftforge.common.util.LazyOptional;
 
 /**
  * Forge capability attaching {@link PlayerRuneProfile} to every {@link Player}.
@@ -26,7 +25,8 @@ public final class PlayerProfileCapability {
         event.register(PlayerRuneProfile.class);
     }
 
-    public static LazyOptional<PlayerRuneProfile> get(final Player player) {
-        return player.getCapability(PLAYER_PROFILE);
+    /** Installs the capability as the shared {@link ProfileAttachment} provider. */
+    public static void installProvider() {
+        ProfileAttachment.install(player -> player.getCapability(PLAYER_PROFILE).resolve());
     }
 }

@@ -29,7 +29,7 @@ public final class ProfileService {
     }
 
     public static Optional<PlayerRuneProfile> get(final ServerPlayer player) {
-        return player == null ? Optional.empty() : PlayerProfileCapability.get(player).resolve();
+        return player == null ? Optional.empty() : ProfileAttachment.get(player);
     }
 
     public static void initializeAndSync(final ServerPlayer player) {

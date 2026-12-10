@@ -17,7 +17,7 @@ import com.hardysaint.skylla.client.RuneLiveStatus;
 import com.hardysaint.skylla.client.UiAnimMath;
 import com.hardysaint.skylla.config.SkyllaConfig;
 import com.hardysaint.skylla.data.ActivationResult;
-import com.hardysaint.skylla.data.PlayerProfileCapability;
+import com.hardysaint.skylla.data.ProfileAttachment;
 import com.hardysaint.skylla.data.PlayerRuneProfile;
 import com.hardysaint.skylla.data.ProfileService;
 import com.hardysaint.skylla.discovery.DecipherResult;
@@ -102,7 +102,6 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.gametest.GameTestHolder;
 
@@ -136,7 +135,7 @@ public final class SkyllaGameTests {
     }
 
     private static PlayerRuneProfile profileOf(final GameTestHelper helper, final ServerPlayer player) {
-        PlayerRuneProfile profile = PlayerProfileCapability.get(player).orElse(null);
+        PlayerRuneProfile profile = ProfileAttachment.get(player).orElse(null);
         helper.assertTrue(profile != null, "Player capability was not attached");
         return profile;
     }
@@ -472,14 +471,12 @@ public final class SkyllaGameTests {
     public static void shura_restores_full_health_when_procced(final GameTestHelper helper) {
         ServerPlayer player = mockPlayerAt(helper);
         Zombie zombie = helper.spawn(EntityType.ZOMBIE, 1, 1, 2);
-        DamageSource attack = player.damageSources().playerAttack(player);
-        LivingDeathEvent killEvent = new LivingDeathEvent(zombie, attack);
         var shura = (LeveledRuneAbility) RuneRegistry.get(SkyllaRunes.id("shura", 5)).orElseThrow().ability();
 
         int procs = 0;
         for (int i = 0; i < 2000; i++) {
             player.setHealth(5.0F);
-            shura.onValidKill(player, zombie, killEvent);
+            shura.onValidKill(player, zombie, zombie);
             float hp = player.getHealth();
             helper.assertTrue(Math.abs(hp - 5.0F) < EPS || Math.abs(hp - player.getMaxHealth()) < EPS,
                     "Shura must leave HP at 5 or restore to max (20); got " + hp);
@@ -493,7 +490,7 @@ public final class SkyllaGameTests {
         // Already at full health: must never exceed max health.
         player.setHealth(player.getMaxHealth());
         for (int i = 0; i < 200; i++) {
-            shura.onValidKill(player, zombie, killEvent);
+            shura.onValidKill(player, zombie, zombie);
             helper.assertTrue(player.getHealth() <= player.getMaxHealth(), "Shura overhealed player");
         }
         helper.succeed();

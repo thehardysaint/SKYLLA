@@ -10,6 +10,7 @@ import com.hardysaint.skylla.rune.RuneDefinition;
 import com.hardysaint.skylla.rune.RuneLoadout;
 import com.hardysaint.skylla.rune.RuneRegistry;
 import com.hardysaint.skylla.rune.ability.RuneAbility;
+import com.hardysaint.skylla.rune.ability.DamageContext;
 import com.hardysaint.skylla.rune.ability.RuneCombatContext;
 import com.hardysaint.skylla.rune.ability.RuneCooldowns;
 import net.minecraft.resources.ResourceLocation;
@@ -61,15 +62,16 @@ public final class CombatEventHandler {
                 List<ResourceLocation> effective = RuneLoadout
                         .forProfile(profile, requireActivation)
                         .forPhase(RuneLoadout.Phase.OFFENSIVE_HIT);
+                DamageContext damage = toDamageContext(event, target);
                 for (ResourceLocation runeId : effective) {
-                    if (event.getAmount() <= 0.0F) {
+                    if (damage.amount() <= 0.0F) {
                         break;
                     }
                     RuneDefinition def = RuneRegistry.get(runeId).orElse(null);
                     if (def == null || def.ability() == null || !allowsHitSource(runeId, def.ability(), directHit)) {
                         continue;
                     }
-                    def.ability().onSuccessfulHit(attacker, target, event);
+                    def.ability().onSuccessfulHit(attacker, target, damage);
                 }
             }
         }
@@ -93,13 +95,14 @@ public final class CombatEventHandler {
                         .forPhase(RuneLoadout.Phase.DEFENSIVE);
                 RuneCombatContext.beginMitigation(event.getAmount());
                 try {
+                    DamageContext damage = toDamageContext(event, victim);
                     for (ResourceLocation runeId : effective) {
-                        if (event.getAmount() <= 0.0F) {
+                        if (damage.amount() <= 0.0F) {
                             break;
                         }
                         RuneDefinition def = RuneRegistry.get(runeId).orElse(null);
                         if (def != null && def.ability() != null) {
-                            def.ability().onDamaged(victim, livingSource, event);
+                            def.ability().onDamaged(victim, livingSource, damage);
                         }
                     }
                 } finally {
@@ -140,11 +143,32 @@ public final class CombatEventHandler {
             if (!directHit && !def.ability().allowsProjectiles()) {
                 continue;
             }
-            def.ability().onValidKill(killer, target, event);
+            def.ability().onValidKill(killer, target, target);
         }
 
         // Discovery depends on a valid player kill, not on owning/activating ability runes.
         DiscoveryService.onEntityKilledByPlayer(killer, target);
+    }
+
+    /**
+     * Wraps Forge's damage event in the loader-neutral shape the shared abilities take. Writes go straight
+     * back to the event, so a rune that amplifies or mitigates damage changes the hit being resolved.
+     */
+    private static DamageContext toDamageContext(final LivingDamageEvent event, final LivingEntity victim) {
+        return new DamageContext(
+                new DamageContext.Amount() {
+                    @Override
+                    public float get() {
+                        return event.getAmount();
+                    }
+
+                    @Override
+                    public void set(final float value) {
+                        event.setAmount(value);
+                    }
+                },
+                event.getSource(),
+                victim);
     }
 
     private static boolean allowsHitSource(

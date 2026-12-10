@@ -4,8 +4,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraftforge.event.entity.living.LivingDamageEvent;
-import net.minecraftforge.event.entity.living.LivingDeathEvent;
 
 import java.util.List;
 
@@ -49,17 +47,17 @@ public interface RuneAbility {
     }
 
     /** Called when {@code attacker} has successfully dealt final (> 0) damage to {@code target}. */
-    default void onSuccessfulHit(ServerPlayer attacker, LivingEntity target, LivingDamageEvent event) {
+    default void onSuccessfulHit(ServerPlayer attacker, LivingEntity target, DamageContext event) {
     }
 
     /** Called once when {@code killer} has validly killed {@code target}. */
-    default void onValidKill(ServerPlayer killer, LivingEntity target, LivingDeathEvent event) {
+    default void onValidKill(ServerPlayer killer, LivingEntity target, LivingEntity victim) {
     }
 
     /**
-     * Called at {@code LivingDamageEvent} LOWEST when {@code victim} is being damaged by another living
+     * Called at the loader's damage callback at LOWEST when {@code victim} is being damaged by another living
      * entity's damage source. Implementations may reduce {@code event.setAmount(...)} (clamped >= 0).
      */
-    default void onDamaged(ServerPlayer victim, LivingEntity attacker, LivingDamageEvent event) {
+    default void onDamaged(ServerPlayer victim, LivingEntity attacker, DamageContext event) {
     }
 }
