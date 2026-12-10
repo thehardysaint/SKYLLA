@@ -3,9 +3,17 @@ package com.hardysaint.skylla.client;
 import com.hardysaint.skylla.Skylla;
 import com.hardysaint.skylla.SkyllaFabricNetwork;
 import com.hardysaint.skylla.network.PacketSender;
+import com.hardysaint.skylla.client.gui.RuneMenuScreen;
+import com.hardysaint.skylla.client.gui.RuneUiStateCache;
+import com.hardysaint.skylla.client.gui.SkillTreeView;
+import com.hardysaint.skylla.client.keybind.SkyllaKeyBindings;
+import com.hardysaint.skylla.config.SkyllaClientConfig;
 import com.hardysaint.skylla.network.packet.PacketContext;
+import com.hardysaint.skylla.rune.tree.SkillTreeGraphCache;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.networking.v1.PacketByteBufs;
 import net.minecraft.client.Minecraft;
@@ -36,12 +44,52 @@ public final class SkyllaFabricClient implements ClientModInitializer {
 
         SkyllaFabricNetwork.registerClientReceivers(SkyllaFabricClient::receive);
 
+        // Same per-frame and per-tick work as Forge's SkyllaClientEvents, from Fabric's own events.
+        ClientTickEvents.END_CLIENT_TICK.register(SkyllaFabricClient::onEndClientTick);
+        ClientTickEvents.START_CLIENT_TICK.register(client -> UiClock.onFrameStart());
+
+        // The ability HUD. Fabric draws after vanilla's own HUD, which is where Forge's hotbar-overlay
+        // hook sits, so the chips land in the same place on both loaders.
+        HudRenderCallback.EVENT.register((guiGraphics, tickDelta) -> SkyllaHudOverlay.onRenderOverlay(
+                guiGraphics, Minecraft.getInstance().getWindow()));
+
         // HUD state must not survive a world change, or a stale profile paints the next server's HUD.
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
-            ClientProfileCache.clear();
-            ClientEconomyCache.clear();
-            ClientRuneStatusCache.clear();
-        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> resetClientState());
+    }
+
+    /**
+     * Forge's {@code TickEvent.ClientTickEvent} equivalent: debounced config saves and the menu keybind.
+     */
+    private static void onEndClientTick(final Minecraft mc) {
+        SkyllaClientConfig.tickPendingSave();
+        while (SkyllaKeyBindings.OPEN_MENU.consumeClick()) {
+            if (mc.player == null) {
+                continue;
+            }
+            if (mc.screen instanceof RuneMenuScreen menu) {
+                // Never close the menu while the player is typing in a search box (e.g. "lifesteal").
+                if (!menu.isTextInputFocused()) {
+                    mc.screen.onClose();
+                }
+            } else if (mc.screen == null) {
+                mc.setScreen(new RuneMenuScreen());
+            }
+        }
+    }
+
+    /** Mirrors Forge's {@code ClientPlayerNetworkEvent.LoggingOut} handler, call for call. */
+    private static void resetClientState() {
+        ClientProfileCache.clear();
+        ClientEconomyCache.clear();
+        ClientEconomySnapshot.clearDerivedCaches();
+        ClientRuneStatusCache.clear();
+        SkillTreeView.clearSessionCamera();
+        SkillTreeGraphCache.clear();
+        RuneUiStateCache.clearSessionCache();
+        SkyllaClientConfig.flushPendingSave();
+        SkyllaHudOverlay.resetAnimations();
+        UiClock.reset();
+        ClientLang.clear();
     }
 
     /** Applies one client-bound payload, then lets the shared rules decide where the work runs. */

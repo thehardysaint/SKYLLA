@@ -1,0 +1,119 @@
+package com.hardysaint.skylla.event;
+
+import com.hardysaint.skylla.chest.ChestService;
+import com.hardysaint.skylla.data.FabricProfileStore;
+import com.hardysaint.skylla.data.ProfileService;
+import com.hardysaint.skylla.economy.EconomyService;
+import com.hardysaint.skylla.network.RuneProcService;
+import com.hardysaint.skylla.network.RuneStatusService;
+import com.hardysaint.skylla.network.packet.C2SAscendRunePacket;
+import com.hardysaint.skylla.network.packet.C2SLoadoutPresetPacket;
+import com.hardysaint.skylla.rune.ability.RuneCooldowns;
+import com.hardysaint.skylla.rune.ability.RunePassiveTicker;
+import com.hardysaint.skylla.rune.ability.RuneRewindTracker;
+import com.hardysaint.skylla.rune.ability.RuneTempoTracker;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+
+/**
+ * Fabric's player lifecycle, tick, and shutdown wiring.
+ *
+ * <p>Mirrors Forge's {@code PlayerLifecycleEvents} and {@code ForgePassiveTickHook}. The per-event bodies
+ * are the same calls in the same order, because the ordering is what the profile/economy caches depend on;
+ * only the event sources differ.</p>
+ */
+public final class FabricLifecycleHooks {
+    private FabricLifecycleHooks() {
+    }
+
+    public static void register() {
+        ServerLifecycleEvents.SERVER_STARTED.register(FabricLifecycleHooks::onServerStarted);
+        ServerLifecycleEvents.SERVER_STOPPING.register(FabricLifecycleHooks::onServerStopping);
+
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            ServerPlayer player = handler.getPlayer();
+            FabricProfileStore.onPlayerJoin(player);
+            ProfileService.initializeAndSync(player);
+        });
+
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            Player player = handler.getPlayer();
+            clearPerPlayerState(player);
+            FabricProfileStore.onPlayerLeft(player);
+        });
+
+        // Respawning produces a new ServerPlayer instance whose profile must be re-attached and re-synced;
+        // Fabric reports the copy as COPY_FROM, which is the equivalent of Forge's PlayerEvent.Clone.
+        ServerPlayerEvents.COPY_FROM.register((oldPlayer, newPlayer, alive) -> {
+            FabricProfileStore.copyProfile(oldPlayer, newPlayer);
+            if (!alive) {
+                // Death resets family cooldowns and out-of-combat timers, as vanilla clears potion effects.
+                RuneCooldowns.clearPlayer(oldPlayer.getUUID());
+                RuneRewindTracker.clearPlayer(oldPlayer.getUUID());
+                RuneTempoTracker.clearPlayer(oldPlayer.getUUID());
+                RuneTriggerEffects.clearPlayer(oldPlayer.getUUID());
+            }
+            RunePassiveTicker.refreshPlayer(newPlayer);
+        });
+
+        ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) ->
+                ProfileService.initializeAndSync(newPlayer));
+
+        // Dimension changes keep the same instance on Fabric, so only the derived state is refreshed.
+        ServerPlayerEvents.AFTER_CHANGE_WORLD.register(player -> {
+            RunePassiveTicker.refreshPlayer(player);
+            ProfileService.sync(player);
+            RuneStatusService.sync(player);
+        });
+
+        ServerTickEvents.END_SERVER_TICK.register(FabricLifecycleHooks::onEndTick);
+    }
+
+    private static void onServerStarted(final MinecraftServer server) {
+        FabricProfileStore.onServerStarted(server);
+    }
+
+    private static void onServerStopping(final MinecraftServer server) {
+        RuneTriggerEffects.clearAll();
+        EconomyService.clearAll();
+        ChestService.clearAll();
+        RuneCooldowns.clearAll();
+        RuneRewindTracker.clearAll();
+        RuneTempoTracker.clearAll();
+        RuneProcService.clearAll();
+        C2SAscendRunePacket.clearAll();
+        C2SLoadoutPresetPacket.clearAll();
+        FabricProfileStore.onServerStopping();
+    }
+
+    /**
+     * Periodic passive runes. The cadence and the interval gate live in the shared
+     * {@link RunePassiveTicker}; unlike Forge there is no {@code FakePlayer} to filter, because Fabric has no
+     * equivalent player subclass.
+     */
+    private static void onEndTick(final MinecraftServer server) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            RunePassiveTicker.onPlayerTick(player);
+        }
+    }
+
+    private static void clearPerPlayerState(final Player player) {
+        RuneTriggerEffects.clearPlayer(player.getUUID());
+        EconomyService.clearPlayer(player.getUUID());
+        ChestService.clearPlayer(player.getUUID());
+        RuneCooldowns.clearPlayer(player.getUUID());
+        RuneRewindTracker.clearPlayer(player.getUUID());
+        RuneTempoTracker.clearPlayer(player.getUUID());
+        RuneProcService.clearPlayer(player.getUUID());
+        C2SAscendRunePacket.clearPlayer(player.getUUID());
+        C2SLoadoutPresetPacket.clearPlayer(player.getUUID());
+        if (player instanceof ServerPlayer serverPlayer) {
+            RunePassiveTicker.clearAttributes(serverPlayer);
+        }
+    }
+}

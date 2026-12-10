@@ -27,11 +27,29 @@ public final class DamageContext {
     private final Amount amount;
     private final DamageSource source;
     private final LivingEntity victim;
+    private final boolean mutable;
 
     public DamageContext(final Amount amount, final DamageSource source, final LivingEntity victim) {
+        this(amount, source, victim, true);
+    }
+
+    /**
+     * @param mutable whether {@link #setAmount} changes the hit being resolved. Forge's damage event owns
+     *                the amount, so it is mutable. Fabric's pre-damage callback receives it by value and is
+     *                read-only; saying so here keeps that difference visible to the rune code instead of
+     *                letting a write vanish silently.
+     */
+    public DamageContext(final Amount amount, final DamageSource source, final LivingEntity victim,
+                         final boolean mutable) {
         this.amount = amount;
         this.source = source;
         this.victim = victim;
+        this.mutable = mutable;
+    }
+
+    /** Whether a write to {@link #setAmount} affects the hit, or is only a local calculation. */
+    public boolean mutable() {
+        return mutable;
     }
 
     /** The damage about to be applied. Writes go straight through to the underlying event. */
