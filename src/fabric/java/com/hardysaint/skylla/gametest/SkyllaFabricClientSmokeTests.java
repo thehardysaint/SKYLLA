@@ -15,88 +15,78 @@ import java.lang.reflect.Modifier;
  * {@code client} entrypoint reflectively, so every player crashed during "Initializing game" with
  * {@code IllegalAccessException … modifiers "private"} while all server GameTests stayed green. These
  * tests run from the {@code fabric-gametest} entrypoint, which <em>is</em> invoked on the server, so they
- * can assert the construction contract the loader relies on without a GL context.</p>
+ * can assert what the loader needs without a GL context.</p>
  *
- * <p>What is covered here: the constructor <em>shape</em> the loader requires on both entrypoints, the
- * metadata that declares them, and the shared client-side clock. Actual construction of the client
- * entrypoint cannot happen on a server JVM — its body references client screens, which the dedicated
- * server refuses to load — so that is done by {@code EntrypointProbe} in the client-runtime CI job.</p>
+ * <p>What is covered here: real construction of the loader-free main entrypoint, the metadata that declares
+ * both stages, and the shared client-side clock. Client entrypoint construction cannot happen on a server
+ * JVM — Fabric refuses to load client screens there — so {@code EntrypointProbe} does it in the
+ * client-runtime CI job.</p>
  */
 public final class SkyllaFabricClientSmokeTests implements FabricGameTest {
 
     /**
-     * The loader's contract, checked without initialising the class.
+     * The main entrypoint must be constructible the way the loader does it.
      *
-     * <p>A server JVM cannot construct the client entrypoint: its body references {@code Minecraft} client
-     * screens, and the dedicated server refuses to load {@code net.minecraft.client.gui.screens.Screen}
-     * ("Cannot load class … in environment type SERVER"). That is expected and correct. What can be checked
-     * here — and what 0.3.6 got wrong — is the <em>shape</em>: public class, not abstract, with a public
-     * no-argument constructor. {@code Class.forName(..., false, ...)} resolves the type without initialising
-     * it, so no client class is touched.</p>
-     *
-     * <p>The actual instantiation happens in the `Fabric client entrypoints` CI job, which runs
-     * {@code EntrypointProbe} inside Loom's client runtime — see build.gradle.</p>
-     */
-    private static void assertLoaderCanInstantiate(final GameTestHelper helper, final String className) {
-        Class<?> type;
-        try {
-            type = Class.forName(className, false, SkyllaFabricClientSmokeTests.class.getClassLoader());
-        } catch (ClassNotFoundException missing) {
-            helper.fail(className + " is not on the classpath: " + missing);
-            return;
-        }
-        if (!Modifier.isPublic(type.getModifiers())) {
-            helper.fail(className + " must be public for Fabric to instantiate it");
-        }
-        if (Modifier.isAbstract(type.getModifiers())) {
-            helper.fail(className + " must not be abstract");
-        }
-        java.lang.reflect.Constructor<?> ctor;
-        try {
-            ctor = type.getDeclaredConstructor();
-        } catch (NoSuchMethodException missing) {
-            helper.fail(className + " has no no-argument constructor: " + missing.getMessage());
-            return;
-        }
-        if (!Modifier.isPublic(ctor.getModifiers())) {
-            // This is precisely the 0.3.6 crash: Fabric calls newInstance on a normally resolved
-            // constructor, so a private one throws IllegalAccessException during "Initializing game".
-            helper.fail(className + " constructor is not public (" + Modifier.toString(ctor.getModifiers())
-                    + ") — Fabric will throw IllegalAccessException when it creates this entrypoint");
-        }
-    }
-
-    /**
-     * Both entrypoints, with the loader's own reflection rules.
-     *
-     * <p>This is the regression test for 0.3.6: a private constructor on either class fails here instead
-     * of on a player's first launch.</p>
+     * <p>{@code SkyllaFabric} is loader-free, so a server JVM can load and construct it — and a private
+     * constructor there would break every dedicated server (it was private in 0.3.6 too). The
+     * <em>client</em> entrypoint cannot be touched on a server at all: Fabric refuses to load
+     * {@code net.minecraft.client.gui.screens.Screen} in SERVER environment, before any reflection happens.
+     * That one is covered by {@code tools/check_static.py} and by the client-runtime CI job running
+     * {@code EntrypointProbe}.</p>
      */
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
-    public void entrypoints_are_instantiable_by_the_loader(final GameTestHelper helper) {
-        // By name, not by class literal: a literal would resolve the client class on a server JVM.
-        assertLoaderCanInstantiate(helper, "com.hardysaint.skylla.client.SkyllaFabricClient");
-        assertLoaderCanInstantiate(helper, "com.hardysaint.skylla.SkyllaFabric");
-
-        if (!ModInitializer.class.isAssignableFrom(com.hardysaint.skylla.SkyllaFabric.class)) {
+    public void main_entrypoint_is_constructible_by_the_loader(final GameTestHelper helper) {
+        Class<?> type;
+        try {
+            type = Class.forName("com.hardysaint.skylla.SkyllaFabric", false,
+                    SkyllaFabricClientSmokeTests.class.getClassLoader());
+        } catch (ClassNotFoundException missing) {
+            helper.fail("SkyllaFabric is not on the classpath: " + missing);
+            return;
+        }
+        if (!Modifier.isPublic(type.getModifiers()) || Modifier.isAbstract(type.getModifiers())) {
+            helper.fail("SkyllaFabric must be a public, non-abstract class for Fabric to instantiate it");
+        }
+        if (!ModInitializer.class.isAssignableFrom(type)) {
             helper.fail("SkyllaFabric no longer implements ModInitializer");
+        }
+        try {
+            Object instance = type.getDeclaredConstructor().newInstance();
+            if (instance == null) {
+                helper.fail("SkyllaFabric constructed to null");
+            }
+        } catch (NoSuchMethodException missing) {
+            helper.fail("SkyllaFabric has no no-argument constructor: " + missing);
+        } catch (ReflectiveOperationException failure) {
+            // A non-public constructor lands here: the 0.3.6 crash in its server-side form.
+            helper.fail("Fabric could not construct SkyllaFabric: " + failure);
         }
         helper.succeed();
     }
 
     /**
-     * The metadata Fabric reads must still declare both stages, and the client one must point at the class
-     * whose constructor the test above checks. Removing an entrypoint silently disables that half of the mod.
+     * Our own {@code fabric.mod.json} must still declare both stages and name the right classes.
+     *
+     * <p>Read through the loader's mod container, not {@code getResourceAsStream("/fabric.mod.json")}: that
+     * path returns whichever mod wins the classpath, which in the dev run is Fabric API's metadata. The
+     * first version of this test did exactly that and reported our own entrypoint as missing.</p>
      */
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     public void metadata_declares_both_entrypoint_stages(final GameTestHelper helper) {
+        net.fabricmc.loader.api.ModContainer container =
+                net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("skylla").orElse(null);
+        if (container == null) {
+            helper.fail("the skylla mod container is not registered");
+            return;
+        }
+        java.nio.file.Path metadata = container.findPath("fabric.mod.json").orElse(null);
+        if (metadata == null) {
+            helper.fail("skylla's fabric.mod.json is not readable from the mod container");
+            return;
+        }
         String json;
-        try (java.io.InputStream in = SkyllaFabricClientSmokeTests.class.getResourceAsStream("/fabric.mod.json")) {
-            if (in == null) {
-                helper.fail("fabric.mod.json is not on the runtime classpath");
-                return;
-            }
-            json = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        try {
+            json = java.nio.file.Files.readString(metadata, java.nio.charset.StandardCharsets.UTF_8);
         } catch (java.io.IOException failure) {
             helper.fail("could not read fabric.mod.json: " + failure);
             return;
