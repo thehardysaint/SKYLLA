@@ -1,3 +1,20 @@
+## [0.3.7] - 2026-12-11
+
+A Fabric hotfix: the 0.3.6 Fabric jar crashed every player at "Initializing game" because Fabric could not create the mod's client entrypoint.
+
+### Fixed
+
+- Make both Fabric entrypoint constructors public, so Fabric's reflective instantiation no longer throws `IllegalAccessException` before the title screen.
+- Add a CI job that instantiates every Fabric entrypoint in a client runtime, and Fabric tests for loader-shaped construction and client-class loading; Fabric's suite is now 78 tests.
+
+### Changed
+
+- `check_static.py` fails if an entrypoint is not publicly instantiable, or if the client-entrypoint job is removed.
+
+### Notes
+
+- Only the Fabric jar changes behaviour; protocol `9`, schema `3`/`2`, 360 runes and all configs are unchanged. Full details: [`releases/v0.3.7/release-notes.md`](releases/v0.3.7/release-notes.md).
+
 # Changelog
 
 Every released version of SKYLLA, newest first. Minecraft 1.20.1 only.

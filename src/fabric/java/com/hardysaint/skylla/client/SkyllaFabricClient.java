@@ -29,7 +29,17 @@ import net.minecraft.resources.ResourceLocation;
  * stays purely mechanical.</p>
  */
 public final class SkyllaFabricClient implements ClientModInitializer {
-    private SkyllaFabricClient() {
+    /**
+     * Must be {@code public}, and the class must not be {@code final}-with-no-visible-constructor.
+     *
+     * <p>Fabric instantiates entrypoints reflectively through {@code DefaultLanguageAdapter}, which calls
+     * {@code Constructor.newInstance} on a normally resolved constructor. A private constructor throws
+     * {@code IllegalAccessException: …cannot access a member of class … with modifiers "private"} and the
+     * game dies during "Initializing game" before any of this method runs. The dedicated-server GameTest
+     * run never invokes the {@code client} entrypoint, so nothing caught it until a player launched the
+     * jar; a CI job now runs the client initializer directly.</p>
+     */
+    public SkyllaFabricClient() {
     }
 
     @Override

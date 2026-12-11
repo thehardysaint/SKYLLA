@@ -81,6 +81,51 @@ jobs:
           retention-days: 14
 
   # SKYLLA declares `forge_version_range=[47,)`, i.e. every 1.20.1 Forge build. The main job compiles and
+  fabric-client-entrypoints:
+    name: Fabric client entrypoints
+    runs-on: ubuntu-latest
+    # The dedicated-server GameTest run never invokes the `client` entrypoint, which is how v0.3.6 shipped a
+    # Fabric jar that crashed every player at "Initializing game" with
+    # `IllegalAccessException … modifiers "private"` while all server tests were green.
+    # This job builds the jar, then loads and instantiates every declared entrypoint the way Fabric's own
+    # DefaultLanguageAdapter does, on a *client* classpath.
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build the Fabric jar
+        run: |
+          set -o pipefail
+          ./gradlew build --no-daemon --console=plain -Ploader=fabric 2>&1 | tee fabric-client-build.log
+
+      - name: Load every entrypoint from the built jar
+        # Runs inside Loom's client runtime so ClientModInitializer, KeyMapping and the Minecraft client
+        # classes are all resolvable, then constructs each entrypoint exactly as the loader does.
+        run: |
+          set -o pipefail
+          ./gradlew checkClientEntrypoints --no-daemon --console=plain -Ploader=fabric \
+            2>&1 | tee fabric-client-entrypoints.log
+          python3 tools/check_entrypoints.py build/libs/skylla-*-fabric-*.jar
+
+      - name: Publish Fabric client report
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          LOG_FILES: fabric-client-build.log,fabric-client-entrypoints.log
+        run: python3 .github/scripts/publish_check_log.py
+
   # Range declarations are only worth what is tested, so both new v0.3.6 boundaries are exercised here.
   # Fabric: 0.15.6 is Fabric API 0.92.3's own floor. NeoForge: 47.1.60 is the first 1.20.1 build that
   # boots at all — 47.1.0-47.1.59 ship FancyModLoader 47.1.41, which dies on "Duplicate key
@@ -169,7 +214,7 @@ jobs:
           set -o pipefail
           ./gradlew runGametest --no-daemon --console=plain \
             -Ploader=fabric -Pfabric_loader_version=0.15.6 2>&1 | tee fabric-0150-gametest.log
-          python3 .github/scripts/verify_gametest_log.py fabric-0150-gametest.log --expected 75
+          python3 .github/scripts/verify_gametest_log.py fabric-0150-gametest.log --expected 78
 
       - name: Publish Fabric 0.15.6 report
         if: always()
@@ -342,7 +387,7 @@ jobs:
           # reader against a Forge-authored file, and the /skylla tree actually being registered. The
           # other 12 assert on a mutated damage amount and stay on Forge until Fabric can rewrite it;
           # the count only goes up, never down.
-          python3 .github/scripts/verify_gametest_log.py fabric-gametest.log --expected 75
+          python3 .github/scripts/verify_gametest_log.py fabric-gametest.log --expected 78
 
       - name: Publish Fabric build report
         if: always()

@@ -1,29 +1,29 @@
-# CurseForge upload sheet — 0.3.6
+# CurseForge upload sheet — 0.3.7
 
 Generated from the newest GitHub release by `tools/sync_release_platforms.py`. Every value below is
 copied from the repository, so the only things left are the platform's own dropdowns.
 
 ## 1. The files
 
-v0.3.6 ships one jar per loader. Upload them as separate files, each tagged with its own loader:
+v0.3.7 ships one jar per loader. Upload them as separate files, each tagged with its own loader:
 
 | Loader | File | Declared range |
 | :--- | :--- | :--- |
-| Forge | `skylla-0.3.6-forge-1.20.1.jar` | `[47,)` — any 1.20.1 Forge build |
-| NeoForge | `skylla-0.3.6-neoforge-1.20.1.jar` | `[47.1.60,)` — every NeoForge 1.20.1 build that boots (47.1.60 is the first) |
-| Fabric | `skylla-0.3.6-fabric-1.20.1.jar` | Minecraft `~1.20.1`; needs Fabric Loader 0.15.6+ and Fabric API |
+| Forge | `skylla-0.3.7-forge-1.20.1.jar` | `[47,)` — any 1.20.1 Forge build |
+| NeoForge | `skylla-0.3.7-neoforge-1.20.1.jar` | `[47.1.60,)` — every NeoForge 1.20.1 build that boots (47.1.60 is the first) |
+| Fabric | `skylla-0.3.7-fabric-1.20.1.jar` | Minecraft `~1.20.1`; needs Fabric Loader 0.15.6+ and Fabric API |
 
-- **Download them from:** https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.6/<file>
-- **Preview image, if the platform asks for one:** `docs/art/posters/v0.3.6.png` (3200×1800, in the repo).
+- **Download them from:** https://github.com/thehardysaint/SKYLLA/releases/download/v0.3.7/<file>
+- **Preview image, if the platform asks for one:** `docs/art/posters/v0.3.7.png` (3200×1800, in the repo).
 
 ## 2. Fields to fill
 
 | Field | Value |
 | :--- | :--- |
-| Version name / title | `SKYLLA 0.3.6` |
-| Version number | `0.3.6` |
+| Version name / title | `SKYLLA 0.3.7` |
+| Version number | `0.3.7` |
 | Release type | Release (use Beta only for hotfixes you want flagged) |
-| Changelog | paste `store/curseforge/0.3.6-changelog.md` |
+| Changelog | paste `store/curseforge/0.3.7-changelog.md` |
 
 ## 3. Compatibility dropdowns
 
@@ -50,7 +50,7 @@ platform library and is listed as a dependency in `fabric.mod.json`.
 ## 5. Before you publish
 
 - [ ] Jar downloads and unzips (a jar is a zip — sanity check it once).
-- [ ] Version string in the jar matches `0.3.6` (`mods.toml` for Forge/NeoForge, `fabric.mod.json` for Fabric).
+- [ ] Version string in the jar matches `0.3.7` (`mods.toml` for Forge/NeoForge, `fabric.mod.json` for Fabric).
 - [ ] Changelog pasted and previewed in the store editor.
 - [ ] Preview image only if the platform requires one: use `docs/art/posters/<version>.png`.
 - [ ] Game version and loader selected — wrong loader is the #1 upload mistake.
@@ -59,7 +59,7 @@ platform library and is listed as a dependency in `fabric.mod.json`.
 
 - [ ] Open the live CurseForge page and confirm the changelog renders.
 - [ ] Copy the platform file ID into `store/links.md` if you want stable permalinks.
-- [ ] Announce it: `GitHub v0.3.6` · https://www.curseforge.com/minecraft/mc-mods/skylla · https://modrinth.com/mod/skylla
+- [ ] Announce it: `GitHub v0.3.7` · https://www.curseforge.com/minecraft/mc-mods/skylla · https://modrinth.com/mod/skylla
 
-_Source of truth: `releases/v0.3.6/release-notes.md`. Regenerate with_
+_Source of truth: `releases/v0.3.7/release-notes.md`. Regenerate with_
 `python3 tools/sync_release_platforms.py --all`.
