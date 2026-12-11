@@ -15,7 +15,7 @@ server-authoritative for multiplayer and dedicated servers.
 
 ## Current Release — v0.3.7
 
-![SKYLLA v0.3.6 — 360-rune constellation](docs/art/posters/v0.3.7.png)
+![SKYLLA v0.3.7 — 360-rune constellation](docs/art/posters/v0.3.7.png)
 
 **Three jars, one mod.** Pick the one for your loader — they are not interchangeable:
 

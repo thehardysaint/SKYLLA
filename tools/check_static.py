@@ -866,6 +866,11 @@ def _check_readme_current_release(path: pathlib.Path, version: str) -> list[str]
             f"{path}: 'Current Release' says v{heading.group(1).strip()} but gradle.properties says "
             f"{version} — update the README when the version moves")
     poster = f"docs/art/posters/v{version}.png"
+    # The alt text names a version too, and it drifted from the file it points at in v0.3.7.
+    alt = re.search(r"!\[SKYLLA v([0-9][^\s]*)\s", text)
+    if alt is not None and alt.group(1).strip() != version:
+        errors.append(
+            f"{path}: the poster alt text says v{alt.group(1).strip()} but the release is {version}")
     if f"]({poster})" not in text:
         errors.append(f"{path}: does not embed {poster} under 'Current Release'")
     for stale in sorted(set(re.findall(r"skylla-([0-9][0-9.]*)-(?:forge|neoforge|fabric)-", text))):
