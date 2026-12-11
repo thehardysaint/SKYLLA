@@ -42,7 +42,7 @@ Fabric server are **not** a supported pairing.
 
 > **Fabric is real, and it differs in one way.** The port registers its item, config, network channels,
 > all five datapack listeners, per-player profile storage and the full `/skylla` command tree, and runs
-> **77 tests** on a Fabric server (73 of the 85 shared GameTests plus 4 Fabric-only ones). The
+> **78 tests** on a Fabric server (73 of the 85 shared GameTests plus 5 Fabric-only ones). The
 > difference: Forge hands SKYLLA a damage event it can rewrite, so amplify/mitigate runes change the hit
 > before it lands. Fabric's pre-damage callback receives the amount **by value**, so the port applies the
 > difference as follow-up damage on the next tick — same tick, suppressed so it cannot re-trigger runes,
@@ -61,8 +61,8 @@ Fabric server are **not** a supported pairing.
   before the title screen. Both entrypoints are now publicly constructible.
 - **The client half is tested.** Every earlier Fabric check ran a dedicated server, which never invokes the
   `client` entrypoint — that gap is why a jar that crashed on launch passed CI. A new job instantiates every
-  declared entrypoint in a client runtime, and four Fabric-only tests cover entrypoint construction and
-  client-class loading.
+  declared entrypoint in a client runtime, and five Fabric-only tests cover constructor shape, metadata and
+  the shared UI clock.
 - **Forge and NeoForge jars are unchanged in behaviour**, rebuilt from the same sources. Their declared ranges
   stay `[47,)` and `[47.1.60,)`; Fabric still needs loader `0.15.6+` (= Fabric API 0.92.3's floor) with Fabric
   API `*`.

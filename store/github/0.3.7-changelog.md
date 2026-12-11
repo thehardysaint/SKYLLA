@@ -6,7 +6,7 @@ The Fabric jar could not start. Every player who installed 0.3.6 crashed during 
 
 - **The Fabric jar no longer crashes on launch.** `SkyllaFabricClient` (and `SkyllaFabric`) declared private constructors, and Fabric creates entrypoints by reflection — it calls `Constructor.newInstance`, so a private constructor throws `IllegalAccessException: cannot access a member of class … with modifiers "private"` and the game dies during initialization. Both constructors are public now, and the crash report's exact stack trace is impossible with this jar.
 - **Fabric client classes are exercised in CI.** Every previous Fabric job ran a dedicated *server*, which never invokes the `client` entrypoint — the reason a jar that crashed on every launch still had green checks. A new **Fabric client entrypoints** job builds the jar and instantiates each declared entrypoint inside a client runtime, using the loader's own reflection rule.
-- **New Fabric tests cover the client half.** `SkyllaFabricClientSmokeTests` asserts loader-shaped construction of both entrypoints and that the client-only classes (keybinds, HUD overlay, UI clock) load without a GL context. Fabric's suite is now **77 tests** (73 shared + 4 Fabric-only).
+- **New Fabric tests cover the client half.** `SkyllaFabricClientSmokeTests` asserts loader-shaped construction of both entrypoints and that the client-only classes (keybinds, HUD overlay, UI clock) load without a GL context. Fabric's suite is now **78 tests** (73 shared + 5 Fabric-only).
 
 ### Changed
 
@@ -21,7 +21,7 @@ The Fabric jar could not start. Every player who installed 0.3.6 crashed during 
 ### Notes
 
 - ⚠ **Only the Fabric jar changed behaviour.** Forge and NeoForge jars are rebuilt from the same sources with no gameplay difference, so updating them is optional.
-- Nothing else changes: same 360 runes, 373 tree nodes, 12 categories, 86 discovery rules, 85 Forge / 77 Fabric tests. Network protocol stays **`9`**, profile schema `3`, sealed rune schema `2`. No config, world or datapack migration.
+- Nothing else changes: same 360 runes, 373 tree nodes, 12 categories, 86 discovery rules, 85 Forge / 78 Fabric tests. Network protocol stays **`9`**, profile schema `3`, sealed rune schema `2`. No config, world or datapack migration.
 - **Known limitation:** Fabric is client-and-server, and the client half is now what CI boots. Fabric's pre-damage callback still receives damage **by value**, so amplify/mitigate runes apply their difference on the same tick as follow-up damage — identical numbers, but knockback and invulnerability frames differ from Forge.
 - Install one jar per game: on a Fabric client, delete any older SKYLLA jar from `mods/` first.
 

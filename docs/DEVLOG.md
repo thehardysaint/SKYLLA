@@ -1845,7 +1845,12 @@ The crash report said it exactly:
     entrypoint with the loader's rule — the exact call that failed in production.
   - `SkyllaFabricClientSmokeTests` adds two server-runnable regression tests: loader-shaped construction of
     both entrypoints, and client classes (keybinds, HUD overlay, `UiClock`) loading without a GL context.
-    Fabric's suite: 73 shared + 4 Fabric-only = **77**.
+    Fabric's suite: 73 shared + 5 Fabric-only = **78**. The first attempt asserted construction of the
+    client entrypoint inside the server test run and failed with `Cannot load class
+    net.minecraft.client.gui.screens.Screen in environment type SERVER` — the server cannot even load the
+    client class, which is the same structural gap in another form. The in-game tests now assert the
+    constructor *shape* (via `Class.forName(..., false, ...)`, which does not initialise) and the metadata;
+    real construction stays in the client-runtime job.
 - **Release:** `releases/v0.3.7/`, `CHANGELOG.md`, store copy regenerated, poster
   `docs/art/posters/v0.3.7.png`. Only the Fabric jar changes behaviour.
 

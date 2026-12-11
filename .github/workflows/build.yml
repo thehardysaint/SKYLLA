@@ -214,7 +214,7 @@ jobs:
           set -o pipefail
           ./gradlew runGametest --no-daemon --console=plain \
             -Ploader=fabric -Pfabric_loader_version=0.15.6 2>&1 | tee fabric-0150-gametest.log
-          python3 .github/scripts/verify_gametest_log.py fabric-0150-gametest.log --expected 77
+          python3 .github/scripts/verify_gametest_log.py fabric-0150-gametest.log --expected 78
 
       - name: Publish Fabric 0.15.6 report
         if: always()
@@ -387,7 +387,7 @@ jobs:
           # reader against a Forge-authored file, and the /skylla tree actually being registered. The
           # other 12 assert on a mutated damage amount and stay on Forge until Fabric can rewrite it;
           # the count only goes up, never down.
-          python3 .github/scripts/verify_gametest_log.py fabric-gametest.log --expected 77
+          python3 .github/scripts/verify_gametest_log.py fabric-gametest.log --expected 78
 
       - name: Publish Fabric build report
         if: always()

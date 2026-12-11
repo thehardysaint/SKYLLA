@@ -1,16 +1,11 @@
 package com.hardysaint.skylla.gametest;
 
-import com.hardysaint.skylla.client.SkyllaFabricClient;
-import com.hardysaint.skylla.client.SkyllaHudOverlay;
 import com.hardysaint.skylla.client.UiClock;
-import com.hardysaint.skylla.client.keybind.SkyllaFabricKeyBindings;
-import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Modifier;
 
 /**
@@ -22,44 +17,52 @@ import java.lang.reflect.Modifier;
  * tests run from the {@code fabric-gametest} entrypoint, which <em>is</em> invoked on the server, so they
  * can assert the construction contract the loader relies on without a GL context.</p>
  *
- * <p>What is covered: loader-shaped construction of both entrypoints, the client-only classes the client
- * entrypoint wires (keybinds, HUD overlay, UI clock), and the mod metadata contract that Fabric's
- * {@code DefaultLanguageAdapter} demands.</p>
+ * <p>What is covered here: the constructor <em>shape</em> the loader requires on both entrypoints, the
+ * metadata that declares them, and the shared client-side clock. Actual construction of the client
+ * entrypoint cannot happen on a server JVM — its body references client screens, which the dedicated
+ * server refuses to load — so that is done by {@code EntrypointProbe} in the client-runtime CI job.</p>
  */
 public final class SkyllaFabricClientSmokeTests implements FabricGameTest {
 
     /**
-     * The exact call Fabric's {@code DefaultLanguageAdapter} makes: a public no-argument constructor,
-     * resolved on the class it was handed, invoked through {@code Constructor.newInstance}.
+     * The loader's contract, checked without initialising the class.
+     *
+     * <p>A server JVM cannot construct the client entrypoint: its body references {@code Minecraft} client
+     * screens, and the dedicated server refuses to load {@code net.minecraft.client.gui.screens.Screen}
+     * ("Cannot load class … in environment type SERVER"). That is expected and correct. What can be checked
+     * here — and what 0.3.6 got wrong — is the <em>shape</em>: public class, not abstract, with a public
+     * no-argument constructor. {@code Class.forName(..., false, ...)} resolves the type without initialising
+     * it, so no client class is touched.</p>
+     *
+     * <p>The actual instantiation happens in the `Fabric client entrypoints` CI job, which runs
+     * {@code EntrypointProbe} inside Loom's client runtime — see build.gradle.</p>
      */
-    private static void assertLoaderCanInstantiate(final GameTestHelper helper, final Class<?> type) {
+    private static void assertLoaderCanInstantiate(final GameTestHelper helper, final String className) {
+        Class<?> type;
+        try {
+            type = Class.forName(className, false, SkyllaFabricClientSmokeTests.class.getClassLoader());
+        } catch (ClassNotFoundException missing) {
+            helper.fail(className + " is not on the classpath: " + missing);
+            return;
+        }
         if (!Modifier.isPublic(type.getModifiers())) {
-            helper.fail(type.getName() + " must be public for Fabric to instantiate it");
+            helper.fail(className + " must be public for Fabric to instantiate it");
         }
         if (Modifier.isAbstract(type.getModifiers())) {
-            helper.fail(type.getName() + " must not be abstract");
+            helper.fail(className + " must not be abstract");
         }
-        Constructor<?> ctor;
+        java.lang.reflect.Constructor<?> ctor;
         try {
             ctor = type.getDeclaredConstructor();
         } catch (NoSuchMethodException missing) {
-            helper.fail(type.getName() + " has no no-argument constructor: " + missing.getMessage());
+            helper.fail(className + " has no no-argument constructor: " + missing.getMessage());
             return;
         }
         if (!Modifier.isPublic(ctor.getModifiers())) {
-            // A private/protected ctor is what crashed 0.3.6; getDeclaredConstructor would still find it,
-            // but newInstance from outside the package cannot call it.
-            helper.fail(type.getName() + " constructor is not public — Fabric will throw "
-                    + "IllegalAccessException when it creates this entrypoint");
-        }
-        try {
-            ctor.setAccessible(false);
-            Object instance = ctor.newInstance();
-            if (instance == null) {
-                helper.fail(type.getName() + " constructed to null");
-            }
-        } catch (ReflectiveOperationException failure) {
-            helper.fail(type.getName() + " could not be constructed the way Fabric does it: " + failure);
+            // This is precisely the 0.3.6 crash: Fabric calls newInstance on a normally resolved
+            // constructor, so a private one throws IllegalAccessException during "Initializing game".
+            helper.fail(className + " constructor is not public (" + Modifier.toString(ctor.getModifiers())
+                    + ") — Fabric will throw IllegalAccessException when it creates this entrypoint");
         }
     }
 
@@ -71,12 +74,10 @@ public final class SkyllaFabricClientSmokeTests implements FabricGameTest {
      */
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     public void entrypoints_are_instantiable_by_the_loader(final GameTestHelper helper) {
-        assertLoaderCanInstantiate(helper, SkyllaFabricClient.class);
-        assertLoaderCanInstantiate(helper, com.hardysaint.skylla.SkyllaFabric.class);
+        // By name, not by class literal: a literal would resolve the client class on a server JVM.
+        assertLoaderCanInstantiate(helper, "com.hardysaint.skylla.client.SkyllaFabricClient");
+        assertLoaderCanInstantiate(helper, "com.hardysaint.skylla.SkyllaFabric");
 
-        if (!ClientModInitializer.class.isAssignableFrom(SkyllaFabricClient.class)) {
-            helper.fail("SkyllaFabricClient no longer implements ClientModInitializer");
-        }
         if (!ModInitializer.class.isAssignableFrom(com.hardysaint.skylla.SkyllaFabric.class)) {
             helper.fail("SkyllaFabric no longer implements ModInitializer");
         }
@@ -84,22 +85,41 @@ public final class SkyllaFabricClientSmokeTests implements FabricGameTest {
     }
 
     /**
-     * The client-only classes the entrypoint wires must load and initialise on a server JVM.
-     *
-     * <p>They are reachable from the server because the entrypoint references them; any static-initialiser
-     * crash in them is a client boot crash. Keybind registration itself is a client API, so only the
-     * field declarations are touched here.</p>
+     * The metadata Fabric reads must still declare both stages, and the client one must point at the class
+     * whose constructor the test above checks. Removing an entrypoint silently disables that half of the mod.
      */
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
-    public void client_classes_load_without_a_gl_context(final GameTestHelper helper) {
-        if (SkyllaFabricKeyBindings.class.getName().isEmpty()) {
-            helper.fail("SkyllaFabricKeyBindings did not resolve");
+    public void metadata_declares_both_entrypoint_stages(final GameTestHelper helper) {
+        String json;
+        try (java.io.InputStream in = SkyllaFabricClientSmokeTests.class.getResourceAsStream("/fabric.mod.json")) {
+            if (in == null) {
+                helper.fail("fabric.mod.json is not on the runtime classpath");
+                return;
+            }
+            json = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException failure) {
+            helper.fail("could not read fabric.mod.json: " + failure);
+            return;
         }
-        if (SkyllaHudOverlay.class.getName().isEmpty()) {
-            helper.fail("SkyllaHudOverlay did not resolve");
+        if (!json.contains("\"client\"")) {
+            helper.fail("fabric.mod.json declares no 'client' entrypoint");
         }
-        // UiClock is ticked from the client entrypoint; its static state must be initialisable without a
-        // frame loop, and a reset must not leave a negative delta for the HUD to animate against.
+        if (!json.contains("com.hardysaint.skylla.client.SkyllaFabricClient")) {
+            helper.fail("fabric.mod.json no longer lists SkyllaFabricClient as the client entrypoint");
+        }
+        if (!json.contains("com.hardysaint.skylla.SkyllaFabric")) {
+            helper.fail("fabric.mod.json no longer lists SkyllaFabric as the main entrypoint");
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Shared client-side state must initialise without a frame loop, because the client entrypoint resets
+     * it on every disconnect. Only loader-free classes are touched here; anything that needs
+     * {@code net.minecraft.client} is covered by the client-runtime job instead.
+     */
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    public void shared_client_state_initialises_off_gl(final GameTestHelper helper) {
         UiClock.reset();
         double dt = UiClock.dt();
         if (!(dt >= 0.0D)) {

@@ -5,7 +5,7 @@ A Fabric hotfix: the 0.3.6 Fabric jar crashed every player at "Initializing game
 ### Fixed
 
 - Make both Fabric entrypoint constructors public, so Fabric's reflective instantiation no longer throws `IllegalAccessException` before the title screen.
-- Add a CI job that instantiates every Fabric entrypoint in a client runtime, and Fabric tests for loader-shaped construction and client-class loading; Fabric's suite is now 77 tests.
+- Add a CI job that instantiates every Fabric entrypoint in a client runtime, and Fabric tests for loader-shaped construction and client-class loading; Fabric's suite is now 78 tests.
 
 ### Changed
 

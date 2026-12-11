@@ -338,7 +338,7 @@ RELEASES = {
             "Fabric client crash fixed: private ctor to public",
             "Loader instantiates entrypoints by reflection, not by hand",
             "New CI job builds a client runtime and constructs each one",
-            "4 Fabric-only tests cover client classes off-GL",
+            "5 Fabric-only tests cover shape and metadata",
             "Forge and NeoForge jars unchanged in behaviour",
             "No gameplay, config or save changes; protocol 9",
         ],
