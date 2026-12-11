@@ -326,6 +326,24 @@ RELEASES = {
         ],
         rev="HEAD",
     ),
+    "v0.3.7": dict(
+        title="Client Entrypoints",
+        tagline="Fabric Boots · Reflection-Safe Wiring",
+        accent=0x9BD7FF,
+        secondary=0xFFC9A8,
+        era="tree_v031",
+        protocol="9",
+        loaders="FORGE + NEOFORGE + FABRIC 1.20.1",
+        bullets=[
+            "Fabric client crash fixed: private ctor to public",
+            "Loader instantiates entrypoints by reflection, not by hand",
+            "New CI job builds a client runtime and constructs each one",
+            "4 Fabric-only tests cover client classes off-GL",
+            "Forge and NeoForge jars unchanged in behaviour",
+            "No gameplay, config or save changes; protocol 9",
+        ],
+        rev="HEAD",
+    ),
 }
 
 MODERN_TREE_ERAS = ("tree_v021", "tree_v022", "tree_v023", "tree_v030", "tree_v031")

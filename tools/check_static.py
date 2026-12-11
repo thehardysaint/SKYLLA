@@ -205,6 +205,7 @@ def main() -> int:
             if "${fabric_loader_min_version}" not in fj:
                 errors.append(
                     "src/fabric/resources/fabric.mod.json: missing the ${fabric_loader_min_version} floor")
+        errors.extend(_check_fabric_entrypoints())
         if props.get("minecraft_version_range") != "[1.20.1,1.21)":
             errors.append(
                 "gradle.properties: minecraft_version_range must be [1.20.1,1.21); nothing is tested on other "
@@ -220,6 +221,22 @@ def main() -> int:
         if "-Ploader=neoforge" not in wf_text:
             errors.append(".github/workflows/build.yml: no CI job builds the NeoForge jar (-Ploader=neoforge)")
     release_wf = pathlib.Path(".github/workflows/release.yml")
+    build_gradle_path = pathlib.Path("build.gradle")
+    if build_gradle_path.exists():
+        bg_text = build_gradle_path.read_text(encoding="utf-8")
+        if "checkClientEntrypoints" not in bg_text:
+            errors.append(
+                "build.gradle: the checkClientEntrypoints task is gone — that is the only job that "
+                "instantiates the Fabric *client* entrypoint, and its absence is what shipped the 0.3.6 "
+                "launch crash")
+        if "EntrypointProbe" not in bg_text:
+            errors.append("build.gradle: checkClientEntrypoints no longer points at EntrypointProbe")
+        build_wf_path = pathlib.Path(".github/workflows/build.yml")
+        wf = build_wf_path.read_text(encoding="utf-8") if build_wf_path.exists() else ""
+        if "checkClientEntrypoints" not in wf:
+            errors.append(
+                ".github/workflows/build.yml: no job runs checkClientEntrypoints; the Fabric client entrypoint "
+                "is then never constructed in CI")
     if release_wf.exists():
         rel_text = release_wf.read_text(encoding="utf-8")
         for loader_name in ("forge", "neoforge"):
@@ -763,6 +780,72 @@ def main() -> int:
 
 NOTES_HEADING_RE = re.compile(r"^##\s+\[(?P<version>[0-9][^\]]*)\]\s+-\s+(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2})$")
 NOTES_STATUS = ("Production release.", "Pre-release.")
+
+
+FABRIC_ENTRYPOINT_CLASSES = pathlib.Path("src/fabric/java")
+
+
+def _check_fabric_entrypoints() -> list[str]:
+    """Every class in `fabric.mod.json#entrypoints` must be instantiable by Fabric's reflection rule.
+
+    v0.3.6 shipped a Fabric jar whose `client` entrypoint had a private constructor. Fabric's
+    `DefaultLanguageAdapter` calls `Constructor.newInstance` on a normally resolved constructor, so the
+    game died with `IllegalAccessException … modifiers "private"` during "Initializing game" — for every
+    player, on a jar whose server GameTests were green, because the server never invokes `client`.
+
+    The rule enforced here matches the loader: public class, not abstract, with a public no-argument
+    constructor (or no constructor at all, which is an implicit public one). A `::method` suffix is allowed.
+    """
+    mod_json = pathlib.Path("src/fabric/resources/fabric.mod.json")
+    if not mod_json.exists():
+        return []
+    try:
+        mod = json.loads(mod_json.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        return [f"{mod_json}: invalid JSON ({exc})"]
+    entrypoints = mod.get("entrypoints") or {}
+    if not entrypoints:
+        return [f"{mod_json}: declares no entrypoints"]
+
+    errors: list[str] = []
+    for stage, entries in entrypoints.items():
+        for entry in entries:
+            class_name = str(entry).split("::", 1)[0]
+            rel = FABRIC_ENTRYPOINT_CLASSES / (class_name.replace(".", "/") + ".java")
+            if not rel.is_file():
+                errors.append(f"{mod_json}: {stage} entrypoint {class_name} has no source at {rel}")
+                continue
+            text = rel.read_text(encoding="utf-8")
+            # The declaration line only: a nested class named the same would otherwise match.
+            decl = re.search(
+                rf"^\s*((?:public|protected|private)?\s*(?:static\s+)?(?:final\s+)?(?:abstract\s+)?class\s+"
+                rf"{re.escape(class_name.rsplit('.', 1)[-1])}\b)", text, re.M)
+            if decl is None:
+                errors.append(f"{rel}: {class_name} is not declared as a class")
+                continue
+            if "public" not in decl.group(1) or "abstract" in decl.group(1):
+                errors.append(
+                    f"{rel}: {class_name} must be a public, non-abstract class — Fabric instantiates "
+                    "entrypoints reflectively")
+            ctor = re.search(
+                rf"^\s*(public|protected|private)\s+{re.escape(class_name.rsplit('.', 1)[-1])}\s*\(\s*\)",
+                text, re.M)
+            if ctor is None:
+                # No explicit no-arg constructor: only acceptable when the class declares none at all, so
+                # the implicit public default constructor is what Fabric finds.
+                any_ctor = re.search(
+                    rf"^\s*(?:public|protected|private)\s+{re.escape(class_name.rsplit('.', 1)[-1])}\s*\(",
+                    text, re.M)
+                if any_ctor is not None:
+                    errors.append(
+                        f"{rel}: {class_name} has no public no-argument constructor — Fabric's "
+                        "DefaultLanguageAdapter cannot create the entrypoint")
+            elif ctor.group(1) != "public":
+                errors.append(
+                    f"{rel}: {class_name} constructor must be public, found '{ctor.group(1)}' — this "
+                    "is the v0.3.6 client crash (IllegalAccessException: cannot access a member with "
+                    f"modifiers '{ctor.group(1)}')")
+    return errors
 
 
 def _check_readme_current_release(path: pathlib.Path, version: str) -> list[str]:

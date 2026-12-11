@@ -38,7 +38,43 @@ strong { color: #f4f6ff; }
 .version > summary { cursor: pointer; font-size: 15px; color: #cdd6f4; padding: 12px 0; }
 .version > summary::marker { color: #4a5680; }
 .meta { color: #6f7a96; font-size: 12px; }
-</style></head><body><header class="bar"><b>SKYLLA</b><span>store copy preview · curseforge</span><nav><a href="curseforge.html" class="on">CurseForge</a><a href="modrinth.html">Modrinth</a><a href="https://github.com/thehardysaint/SKYLLA/releases">GitHub</a></nav></header><div class="wrap"><div class="panel"><h1>SKYLLA — curseforge changelogs</h1><p class="meta">Rendered from <code>store/curseforge/&lt;version&gt;-changelog.md</code>. Copy the Markdown, not this page.</p></div><div class="chips"><a href="#v0.3.6">0.3.6</a><a href="#v0.3.5">0.3.5</a><a href="#v0.3.4">0.3.4</a><a href="#v0.3.3">0.3.3</a><a href="#v0.3.2">0.3.2</a><a href="#v0.3.1">0.3.1</a><a href="#v0.3.0">0.3.0</a><a href="#v0.2.5">0.2.5</a><a href="#v0.2.4">0.2.4</a><a href="#v0.2.3">0.2.3</a><a href="#v0.2.2">0.2.2</a><a href="#v0.2.1">0.2.1</a><a href="#v0.2.0">0.2.0</a><a href="#v0.1.1">0.1.1</a><a href="#v0.1.0">0.1.0</a><a href="#v0.0.3">0.0.3</a><a href="#v0.0.2">0.0.2</a><a href="#v0.0.1">0.0.1</a></div><div class="version" id="v0.3.6"><div class="panel"><p><strong>SKYLLA 0.3.6</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · NeoForge 47.1.60+ · Fabric 0.15.6+ + Fabric API · Java 17 · Client &amp; Server · 2026-12-10</p>
+</style></head><body><header class="bar"><b>SKYLLA</b><span>store copy preview · curseforge</span><nav><a href="curseforge.html" class="on">CurseForge</a><a href="modrinth.html">Modrinth</a><a href="https://github.com/thehardysaint/SKYLLA/releases">GitHub</a></nav></header><div class="wrap"><div class="panel"><h1>SKYLLA — curseforge changelogs</h1><p class="meta">Rendered from <code>store/curseforge/&lt;version&gt;-changelog.md</code>. Copy the Markdown, not this page.</p></div><div class="chips"><a href="#v0.3.7">0.3.7</a><a href="#v0.3.6">0.3.6</a><a href="#v0.3.5">0.3.5</a><a href="#v0.3.4">0.3.4</a><a href="#v0.3.3">0.3.3</a><a href="#v0.3.2">0.3.2</a><a href="#v0.3.1">0.3.1</a><a href="#v0.3.0">0.3.0</a><a href="#v0.2.5">0.2.5</a><a href="#v0.2.4">0.2.4</a><a href="#v0.2.3">0.2.3</a><a href="#v0.2.2">0.2.2</a><a href="#v0.2.1">0.2.1</a><a href="#v0.2.0">0.2.0</a><a href="#v0.1.1">0.1.1</a><a href="#v0.1.0">0.1.0</a><a href="#v0.0.3">0.0.3</a><a href="#v0.0.2">0.0.2</a><a href="#v0.0.1">0.0.1</a></div><div class="version" id="v0.3.7"><div class="panel"><p><strong>SKYLLA 0.3.7</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · NeoForge 47.1.60+ · Fabric 0.15.6+ + Fabric API · Java 17 · Client &amp; Server · 2026-12-11</p>
+<p>The Fabric jar could not start. Every player who installed 0.3.6 crashed during "Initializing game", before the title screen, because Fabric could not create the mod's client entrypoint. This release fixes that crash and adds the checks that would have caught it.</p>
+<p><strong>✦ Fixed</strong></p>
+<ul>
+<li><strong>The Fabric jar no longer crashes on launch.</strong> <code>SkyllaFabricClient</code> (and <code>SkyllaFabric</code>) declared private constructors, and Fabric creates entrypoints by reflection — it calls <code>Constructor.newInstance</code>, so a private constructor throws <code>IllegalAccessException: cannot access a member of class … with modifiers "private"</code> and the game dies during initialization. Both constructors are public now, and the crash report's exact stack trace is impossible with this jar.</li>
+<li><strong>Fabric client classes are exercised in CI.</strong> Every previous Fabric job ran a dedicated <em>server</em>, which never invokes the <code>client</code> entrypoint — the reason a jar that crashed on every launch still had green checks. A new <strong>Fabric client entrypoints</strong> job builds the jar and instantiates each declared entrypoint inside a client runtime, using the loader's own reflection rule.</li>
+<li><strong>New Fabric tests cover the client half.</strong> <code>SkyllaFabricClientSmokeTests</code> asserts loader-shaped construction of both entrypoints and that the client-only classes (keybinds, HUD overlay, UI clock) load without a GL context. Fabric's suite is now <strong>77 tests</strong> (73 shared + 4 Fabric-only).</li>
+</ul>
+<hr>
+<p><strong>✦ Changed</strong></p>
+<ul>
+<li><strong>Guards against a repeat.</strong> <code>check_static.py</code> now fails if any entrypoint class in <code>fabric.mod.json</code> is not public, not instantiable, or loses its public no-argument constructor, and fails if the client-entrypoint CI job (or its Gradle task) is removed.</li>
+</ul>
+<hr>
+<p><strong>✦ Notes</strong></p>
+<ul>
+<li>⚠ <strong>Only the Fabric jar changed behaviour.</strong> Forge and NeoForge jars are rebuilt from the same sources with no gameplay difference, so updating them is optional.</li>
+<li>Nothing else changes: same 360 runes, 373 tree nodes, 12 categories, 86 discovery rules, 85 Forge / 77 Fabric tests. Network protocol stays <strong><code>9</code></strong>, profile schema <code>3</code>, sealed rune schema <code>2</code>. No config, world or datapack migration.</li>
+<li><strong>Known limitation:</strong> Fabric is client-and-server, and the client half is now what CI boots. Fabric's pre-damage callback still receives damage <strong>by value</strong>, so amplify/mitigate runes apply their difference on the same tick as follow-up damage — identical numbers, but knockback and invulnerability frames differ from Forge.</li>
+<li>Install one jar per game: on a Fabric client, delete any older SKYLLA jar from <code>mods/</code> first.</li>
+</ul>
+<hr>
+<p><strong>Downloads</strong></p>
+<ul>
+<li><strong>Forge:</strong> <code>skylla-0.3.7-forge-1.20.1.jar</code> — <code>[47,)</code>, every 1.20.1 Forge build; built against 47.4.29.</li>
+<li><strong>NeoForge:</strong> <code>skylla-0.3.7-neoforge-1.20.1.jar</code> — <code>[47.1.60,)</code>, every NeoForge 1.20.1 build that boots; built against 47.1.106.</li>
+<li><strong>Fabric:</strong> <code>skylla-0.3.7-fabric-1.20.1.jar</code> — Minecraft <code>~1.20.1</code>, Fabric Loader 0.15.6 or newer, Fabric API 0.92.3 on 1.20.1.</li>
+</ul>
+<hr>
+<p><strong>Links</strong></p>
+<ul>
+<li>GitHub release (one jar per loader): https://github.com/thehardysaint/SKYLLA/releases/tag/v0.3.7</li>
+<li>Constellation poster: https://github.com/thehardysaint/SKYLLA/blob/main/docs/art/posters/v0.3.7.png</li>
+<li>Source &amp; full changelog: https://github.com/thehardysaint/SKYLLA</li>
+<li>Report an issue: https://github.com/thehardysaint/SKYLLA/issues</li>
+<li>Every version: https://github.com/thehardysaint/SKYLLA/releases</li>
+</ul></div></div><div class="version" id="v0.3.6"><div class="panel"><p><strong>SKYLLA 0.3.6</strong> · Minecraft 1.20.1 · Forge 47.x (any 1.20.1 build) · NeoForge 47.1.60+ · Fabric 0.15.6+ + Fabric API · Java 17 · Client &amp; Server · 2026-12-10</p>
 <p>A loader-range hotfix. The NeoForge jar rejected every 1.20.1 NeoForge build older than 47.1.106, and the Fabric jar advertised the exact loader build it was compiled on (0.16.14) as its minimum, so users on 0.15.6–0.16.13 were told their loader was too old. Neither was true — both were declarations narrower than the code.</p>
 <p><strong>✦ Fixed</strong></p>
 <ul>

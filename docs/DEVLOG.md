@@ -1820,3 +1820,32 @@ release pages carry identical text.
     plus the mod in the log via `.github/scripts/boot_neoforge_server.py` (fails on load crashes).
 - Release: `releases/v0.3.6/`, `CHANGELOG.md` entry, poster `docs/art/posters/v0.3.6.png` (1379 KiB,
   360 runes / 12 categories / 373 nodes).
+
+## Milestone 18 — v0.3.7 Fabric Client Entrypoints
+
+**Reported:** "fabric mod not working" — 0.3.6 crashed every player at `Initializing game`.
+
+The crash report said it exactly:
+
+    DefaultLanguageAdapter cannot access a member of class
+    com.hardysaint.skylla.client.SkyllaFabricClient with modifiers "private"
+
+- **Cause.** `SkyllaFabricClient` and `SkyllaFabric` both declared private constructors. Fabric creates
+  entrypoints reflectively with `Constructor.newInstance`, which cannot call a private constructor, so the
+  client entrypoint blew up before the title screen. Both constructors are public now.
+- **Why CI was green.** Every Fabric job ran a dedicated *server*; the server never invokes the `client`
+  entrypoint, so the failing code path was never executed. The jar also shipped a `fabric.mod.json` that
+  declared `client`, which the jar assertion only checked for presence, not instantiation.
+- **Fix the gap, not just the bug.**
+  - `tools/check_static.py` reads every entrypoint's source and requires a public no-argument constructor,
+    and fails if the new client-entrypoint job or its Gradle task disappears. Negative-tested by reverting
+    each constructor to `private`.
+  - `./gradlew checkClientEntrypoints` (job **Fabric client entrypoints**) runs
+    `com.hardysaint.skylla.dev.EntrypointProbe` inside Loom's *client* runtime and constructs each declared
+    entrypoint with the loader's rule — the exact call that failed in production.
+  - `SkyllaFabricClientSmokeTests` adds two server-runnable regression tests: loader-shaped construction of
+    both entrypoints, and client classes (keybinds, HUD overlay, `UiClock`) loading without a GL context.
+    Fabric's suite: 73 shared + 4 Fabric-only = **77**.
+- **Release:** `releases/v0.3.7/`, `CHANGELOG.md`, store copy regenerated, poster
+  `docs/art/posters/v0.3.7.png`. Only the Fabric jar changes behaviour.
+

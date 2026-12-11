@@ -33,6 +33,11 @@ Rules:
 - `fabric_loader_min_version` is the floor the jar declares in `fabric.mod.json`; `fabric_loader_version` is
   only what CI builds and boots against. The floor is **0.15.6** because Fabric API 0.92.3 (+1.20.1) itself
   refuses to load below it — declaring less would promise a combination that cannot start.
+- The Build workflow's `Fabric client entrypoints` job is the only one that touches the Fabric *client*.
+  Server GameTests never invoke the `client` entrypoint, which is how 0.3.6 shipped a jar whose private
+  constructor crashed every player at launch while CI was green. It runs
+  `./gradlew checkClientEntrypoints`, which instantiates every entrypoint in `fabric.mod.json` through the
+  loader's reflection rule inside Loom's client runtime. Do not delete it.
 - The Build workflow's `Compat · oldest NeoForge 1.20.1 (47.1.60, real server)` job installs a genuine
   47.1.60 server and boots the release jar on it. ForgeGradle's userdev cannot be used for that build
   (its config names an unpublished FML), which is why this one job runs a real server instead.

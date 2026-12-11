@@ -173,6 +173,29 @@ if (fabric) {
             expand replaceProperties
         }
     }
+
+    /*
+     * Load every declared Fabric entrypoint the way the loader does.
+     *
+     * v0.3.6 shipped a jar whose `client` entrypoint had a private constructor: Fabric's
+     * DefaultLanguageAdapter calls Constructor.newInstance, so every player crashed at "Initializing game"
+     * with IllegalAccessException. The server GameTest run never invokes `client`, so CI stayed green.
+     *
+     * This task runs in Loom's client runtime (client classes and ClientModInitializer resolvable) and
+     * instantiates each entrypoint through the same reflection rule — no window, no world, no server. The
+     * class list comes from the built jar's own fabric.mod.json, so a new entrypoint is covered
+     * automatically.
+     */
+    tasks.register('checkClientEntrypoints', JavaExec) {
+        group = 'verification'
+        description = 'Instantiates every Fabric entrypoint the way the loader does (catches private ctors).'
+        dependsOn tasks.named('classes'), tasks.named('processResources')
+        classpath = sourceSets.main.runtimeClasspath
+        mainClass = 'com.hardysaint.skylla.dev.EntrypointProbe'
+        // The loader's rule: public, no-argument constructor, instantiated reflectively. Anything else
+        // fails the run, which is exactly what happens to a player.
+        args = [project.file('src/fabric/resources/fabric.mod.json').absolutePath]
+    }
 } else {
     // ---------------------------------------------------------------------------------------------
     // Forge / NeoForge targets (ForgeGradle)

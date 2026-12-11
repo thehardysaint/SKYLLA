@@ -27,6 +27,15 @@ import org.slf4j.LoggerFactory;
 public final class SkyllaFabric implements ModInitializer {
     private static final Logger LOGGER = LoggerFactory.getLogger("skylla");
 
+    /**
+     * Public and no-argument: Fabric's {@code DefaultLanguageAdapter} reflects on it with
+     * {@code Constructor.newInstance}. There is no implicit default constructor here because the fields
+     * above are static, so the class previously declared a private one and the loader could not create the
+     * entrypoint at all. Server boots used to pass because the GameTest run instantiates nothing by hand.
+     */
+    public SkyllaFabric() {
+    }
+
     @Override
     public void onInitialize() {
         LOGGER.info("SKYLLA bootstrap (Fabric)");

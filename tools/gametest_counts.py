@@ -19,6 +19,7 @@ SOURCES = {
     # what the generator claims.
     "fabric-generated": "src/fabric/java/com/hardysaint/skylla/gametest/SkyllaFabricGameTests.java",
     # Hand-written: the generator rewrites its own target and would delete these.
+    "fabric-client": "src/fabric/java/com/hardysaint/skylla/gametest/SkyllaFabricClientSmokeTests.java",
     "fabric-extra": "src/fabric/java/com/hardysaint/skylla/gametest/SkyllaFabricConfigTests.java",
 }
 
@@ -27,10 +28,10 @@ LOG_TO_SOURCES = {
     "gametest-output.log": ("forge",),
     "compat-gametest.log": ("forge",),
     "neoforge-gametest.log": ("forge",),
-    "fabric-gametest.log": ("fabric-generated", "fabric-extra"),
+    "fabric-gametest.log": ("fabric-generated", "fabric-client", "fabric-extra"),
     # v0.3.6 compat jobs: the same suites, booted on the oldest declared loader build.
     "neoforge-4710-gametest.log": ("forge",),
-    "fabric-0150-gametest.log": ("fabric-generated", "fabric-extra"),
+    "fabric-0150-gametest.log": ("fabric-generated", "fabric-client", "fabric-extra"),
 }
 
 VERIFIER_RE = re.compile(r"verify_gametest_log\.py\s+(\S+)\s+--expected\s+(\d+)")
